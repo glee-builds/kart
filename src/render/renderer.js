@@ -1,6 +1,6 @@
 // Draws a race view. Reads only; never changes race state.
 import * as THREE from 'three';
-import { RACERS } from '../config.js';
+import { RACERS, RAMP } from '../config.js';
 import { buildTrackMesh } from './trackMesh.js';
 import { buildScenery, look } from './scenery.js';
 import { buildKart } from './models.js';
@@ -14,6 +14,8 @@ export function createRenderer(canvas) {
   gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
   const cam = createCamera();
+  const dust = fx.makeDust(scene);
+  let dustCols = ['#d8c08a'];
 
   // Sky/ground light, a key light (sun or moon) and a coloured fill; set per track in setTrack.
   const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), fill = new THREE.DirectionalLight();
@@ -52,6 +54,8 @@ export function createRenderer(canvas) {
     fill.intensity = L.fillI;
     fill.position.set(...L.fillPos);
     fx.setTheme(L);
+    // Dust on a secret path: leaves and earth by day, pale sand under the moon.
+    dustCols = L.day ? ['#d6bd86', '#7ab648', '#b88a4e', '#5e9a3c'] : ['#aab0d8', '#c8c0b0', '#8f96c4'];
     resize();
   }
 
@@ -64,8 +68,8 @@ export function createRenderer(canvas) {
     const color = RACERS.find((r) => r.id === k.racer)?.color ?? '#ffffff';
     const holder = fx.makeHolder(), cloud = fx.makeSlowCloud();
     root.add(holder.root, cloud);
-    return { root, bubble, holder, cloud, flameSc: 1, comet: fx.makeComet(scene, root), tag: null, tagName: null, color, racer: k.racer, kartId: k.kartId,
-      roll: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0 };
+    return { root, shadow, bubble, holder, cloud, flameSc: 1, comet: fx.makeComet(scene, root), tag: null, tagName: null, color, racer: k.racer, kartId: k.kartId,
+      roll: 0, pitch: 0, wasAir: 0, puff: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0 };
   }
   function dropRig(r) {
     scene.remove(r.root);
@@ -74,15 +78,44 @@ export function createRenderer(canvas) {
     r.root.userData.tilt.traverse((m) => m.geometry?.dispose());
   }
 
+  // Dust: a puff at take-off and landing, and a steady spray along a secret path.
+  function kicks(k, r, dt, air) {
+    const pick = () => dustCols[(Math.random() * dustCols.length) | 0], fx0 = Math.sin(k.h), fz0 = Math.cos(k.h);
+    const burst = (n, spd) => {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * TAU, sp = spd * (0.4 + Math.random());
+        dust.emit(k.x - fx0 * 0.8, 0.3, k.z - fz0 * 0.8, Math.cos(a) * sp, 1 + Math.random() * 2, Math.sin(a) * sp, pick(), 0.5 + Math.random() * 0.5);
+      }
+    };
+    if (air > 0 && !r.wasAir) burst(6, 2.5);
+    if (!(air > 0) && r.wasAir) burst(14, 4);
+    r.wasAir = air > 0 ? 1 : 0;
+    if (k.cut >= 0 && Math.abs(k.v) > 2) {
+      r.puff += dt * 36;
+      for (; r.puff >= 1; r.puff -= 1) {
+        const side = Math.random() < 0.5 ? -1 : 1, lx = Math.cos(k.h) * side, lz = -Math.sin(k.h) * side;
+        dust.emit(k.x - fx0 * 1.3 + lx * 0.7, 0.25, k.z - fz0 * 1.3 + lz * 0.7, lx * (0.8 + Math.random() * 1.6) - fx0 * 1.5, 0.8 + Math.random() * 1.8, lz * (0.8 + Math.random() * 1.6) - fz0 * 1.5, pick(), 0.6 + Math.random() * 0.6);
+      }
+    } else r.puff = 0;
+  }
+
   function updateKart(k, r, dt) {
     const u = r.root.userData, speed = Math.abs(k.v);
-    r.root.position.set(k.x, 0, k.z);
+    // After a ramp: a hop along a parabola, nose up then nose down; the shadow stays on the
+    // ground and shrinks a little. Whoever is carried along a secret path kicks up dust.
+    const air = k.air > 0 ? k.air : 0, hop = air > 0 ? Math.min(1, Math.max(0, 1 - air / RAMP.air)) : 0, lift = RAMP.height * 4 * hop * (1 - hop);
+    r.root.position.set(k.x, lift, k.z);
     r.root.rotation.y = k.h;
+    r.shadow.position.y = 0.05 - lift;
+    r.shadow.scale.setScalar(1 - 0.28 * 4 * hop * (1 - hop));
+    r.pitch += ((air > 0 ? -0.24 * Math.cos(Math.PI * hop) : 0) - r.pitch) * Math.min(1, dt * 14);
+    kicks(k, r, dt, air);
 
     // Lean into the turn, bob on the road, shake a little on grass.
     r.roll += (-k.steer * 0.13 * Math.min(1, speed / 14) - r.roll) * Math.min(1, dt * 10);
     const shake = k.offroad ? 0.05 : 0.018, hz = k.offroad ? 38 : 11;
     u.tilt.rotation.z = r.roll;
+    u.tilt.rotation.x = r.pitch;
     u.tilt.position.y = speed > 0.5 ? Math.abs(Math.sin(clock * hz + r.phase)) * shake : 0;
 
     // Spin: keep turning until a whole number of turns, so it never snaps back.
@@ -204,6 +237,7 @@ export function createRenderer(canvas) {
     }
     for (const [id, r] of karts) if (!r.seen) (dropRig(r), karts.delete(id));
 
+    dust.update(dt);
     updateBoxes(view.boxes ?? [], dt);
     updateHazards(view.hazards ?? [], dt);
 
@@ -218,6 +252,7 @@ export function createRenderer(canvas) {
     for (const r of karts.values()) dropRig(r);
     karts.clear();
     for (const o of [trackMesh, scenery]) o?.dispose();
+    dust.dispose();
     gl.dispose();
     gl.forceContextLoss();
   }

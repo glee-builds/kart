@@ -185,13 +185,15 @@ export function nameTexture(name, color) {
 }
 
 // Savanna ground: golden grass with soft patches and short blades. Tiles seamlessly.
-export function groundTexture(base) {
+// `pal` can swap the lit and shaded patch colours (r,g,b strings) and the two blade colours.
+export function groundTexture(base, pal = {}) {
+  const { lit = '255,235,160', dark = '150,120,50', bladeA = 'rgba(255,240,170,0.22)', bladeB = 'rgba(150,115,50,0.2)' } = pal;
   return canvasTexture(512, 512, (g, w, h) => {
     g.fillStyle = base;
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 26; i++) { // big soft patches, drawn wrapped
       const x = Math.random() * w, y = Math.random() * h, r = 50 + Math.random() * 90;
-      const tint = Math.random() < 0.5 ? '255,235,160' : '150,120,50';
+      const tint = Math.random() < 0.5 ? lit : dark;
       for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
         const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
         gr.addColorStop(0, `rgba(${tint},0.16)`);
@@ -203,11 +205,146 @@ export function groundTexture(base) {
     g.lineWidth = 1.5;
     for (let i = 0; i < 3200; i++) {
       const x = Math.random() * w, y = Math.random() * h, l = 6 + Math.random() * 9;
-      g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,240,170,0.22)' : 'rgba(150,115,50,0.2)';
+      g.strokeStyle = Math.random() < 0.5 ? bladeA : bladeB;
       g.beginPath();
       g.moveTo(x, y);
       g.lineTo(x + (Math.random() - 0.5) * 4, y - l);
       g.stroke();
+    }
+  }, { repeat: true });
+}
+
+// Desert sand: soft wind ripples and a few darker patches. Tiles seamlessly.
+export function sandTexture(base) {
+  return canvasTexture(512, 512, (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 22; i++) {
+      const x = Math.random() * w, y = Math.random() * h, r = 60 + Math.random() * 90, tint = Math.random() < 0.5 ? '255,250,230' : '120,100,90';
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
+        const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        gr.addColorStop(0, `rgba(${tint},0.14)`);
+        gr.addColorStop(1, `rgba(${tint},0)`);
+        g.fillStyle = gr;
+        g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+    g.lineWidth = 2;
+    for (let i = 0; i < 90; i++) { // wavy ripple lines, wrapped
+      const x = Math.random() * w, y = Math.random() * h, l = 50 + Math.random() * 90, a = Math.random() * 6;
+      g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,252,238,0.2)' : 'rgba(110,90,80,0.16)';
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
+        g.beginPath();
+        for (let k = 0; k <= 8; k++) g.lineTo(x + dx + (k / 8) * l, y + dy + Math.sin(a + k * 0.8) * 3);
+        g.stroke();
+      }
+    }
+  }, { repeat: true });
+}
+
+// A worn dirt path: u across (soft edges fade out), v along (one repeat = 8 m).
+export function pathTexture(base, day) {
+  return canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,0.13)'; // two wheel ruts
+    g.fillRect(w * 0.28, 0, w * 0.12, h);
+    g.fillRect(w * 0.6, 0, w * 0.12, h);
+    for (let i = 0; i < 170; i++) {
+      g.fillStyle = Math.random() < 0.5 ? (day ? 'rgba(255,235,190,0.3)' : 'rgba(255,255,255,0.14)') : 'rgba(40,25,10,0.28)';
+      g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 2 + Math.random() * 2);
+    }
+    for (let i = 0; i < 26; i++) { // fallen leaves in the middle and along the sides
+      g.fillStyle = ['rgba(110,150,50,0.55)', 'rgba(190,120,40,0.5)', 'rgba(70,110,40,0.5)'][i % 3];
+      g.beginPath();
+      g.ellipse(Math.random() * w, Math.random() * h, 3.5, 1.6, Math.random() * 3, 0, 7);
+      g.fill();
+    }
+    g.globalCompositeOperation = 'destination-in'; // soft, ragged edges
+    const m = g.createLinearGradient(0, 0, w, 0);
+    m.addColorStop(0, 'rgba(0,0,0,0)');
+    m.addColorStop(0.14, 'rgba(0,0,0,1)');
+    m.addColorStop(0.86, 'rgba(0,0,0,1)');
+    m.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = m;
+    g.fillRect(0, 0, w, h);
+  }, { repeat: true });
+}
+
+// Launch ramp surface: a blue base (so it never reads as a boost pad) with bold forward-pointing
+// glow chevrons and pale edge stripes. One tile = one chevron.
+export function rampTexture(base, glow, day) {
+  return canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    g.fillRect(0, 0, 5, h);
+    g.fillRect(w - 5, 0, 5, h);
+    const chev = (y, inset) => {
+      g.beginPath();
+      g.moveTo(inset, y + 60);
+      g.lineTo(w / 2, y);
+      g.lineTo(w - inset, y + 60);
+      g.lineTo(w - inset, y + 100);
+      g.lineTo(w / 2, y + 40);
+      g.lineTo(inset, y + 100);
+      g.closePath();
+    };
+    chev(8, 9);
+    g.fillStyle = glow;
+    g.shadowColor = glow;
+    g.shadowBlur = day ? 0 : 14;
+    g.fill();
+    g.shadowBlur = 0;
+    g.strokeStyle = day ? '#0d2a4a' : '#ffffff';
+    g.globalAlpha = day ? 1 : 0.7;
+    g.lineWidth = day ? 6 : 3;
+    g.lineJoin = 'miter';
+    g.stroke();
+  }, { repeat: true });
+}
+
+// Falling water: pale vertical streaks on a blue-white base, tiling along v.
+export function waterfallTexture() {
+  return canvasTexture(128, 256, (g, w, h) => {
+    g.fillStyle = '#7fd0f0';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      const x = Math.random() * w, y = Math.random() * h, l = 30 + Math.random() * 90;
+      g.strokeStyle = Math.random() < 0.7 ? 'rgba(255,255,255,0.55)' : 'rgba(40,130,210,0.4)';
+      g.lineWidth = 2 + Math.random() * 5;
+      for (const dy of [-h, 0, h]) {
+        g.beginPath();
+        g.moveTo(x, y + dy);
+        g.lineTo(x + (Math.random() - 0.5) * 3, y + dy + l);
+        g.stroke();
+      }
+    }
+    g.globalCompositeOperation = 'destination-in'; // soft sides
+    const m = g.createLinearGradient(0, 0, w, 0);
+    m.addColorStop(0, 'rgba(0,0,0,0)');
+    m.addColorStop(0.18, 'rgba(0,0,0,1)');
+    m.addColorStop(0.82, 'rgba(0,0,0,1)');
+    m.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = m;
+    g.fillRect(0, 0, w, h);
+  }, { repeat: true });
+}
+
+// Pool: teal water with light ripples and sparkles.
+export function poolTexture() {
+  return canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = '#2aa7b8';
+    g.fillRect(0, 0, w, h);
+    g.lineWidth = 2;
+    for (let i = 0; i < 30; i++) {
+      const x = Math.random() * w, y = Math.random() * h, r = 5 + Math.random() * 14;
+      g.strokeStyle = Math.random() < 0.6 ? 'rgba(220,255,255,0.4)' : 'rgba(10,80,120,0.3)';
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
+        g.beginPath();
+        g.ellipse(x + dx, y + dy, r, r * 0.45, 0, 0, 7);
+        g.stroke();
+      }
     }
   }, { repeat: true });
 }

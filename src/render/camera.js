@@ -2,6 +2,7 @@
 // arrives in steps (network snapshots) never makes the picture jerk.
 import * as THREE from 'three';
 import { pointAt } from '../sim/track.js';
+import { RAMP } from '../config.js';
 
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -41,9 +42,11 @@ export function createCamera() {
         const tall = clamp01((1.3 - camera.aspect) / 0.84);
         const dist = 6.2 + speed * 1.0 + (boosting ? 1.2 : 0) + intro * 4 + tall * 2.6;
         const high = 3.0 + intro * 2.5 + tall * 3.4, a = heading + intro * intro * 1.5;
-        want.set(me.x - Math.sin(a) * dist, high, me.z - Math.cos(a) * dist);
+        // Over a ramp the camera rises part of the way with the kart, so the hop reads and the road ahead stays in view.
+        const u = me.air > 0 ? clamp01(1 - me.air / RAMP.air) : 0, lift = RAMP.height * 4 * u * (1 - u);
+        want.set(me.x - Math.sin(a) * dist, high + lift * 0.55, me.z - Math.cos(a) * dist);
         const ahead = 9 + tall * 1.5;
-        aim.set(me.x + Math.sin(heading) * ahead, 1.1, me.z + Math.cos(heading) * ahead);
+        aim.set(me.x + Math.sin(heading) * ahead, 1.1 + lift * 0.8, me.z + Math.cos(heading) * ahead);
         wantFov = 52 + speed * 7 + (boosting ? 7 : 0);
         wantFov += tall * 26; // portrait: vertical fov about 78 to 85 degrees
         place(dt, snap || pos.distanceToSquared(want) > 2500, 10);
