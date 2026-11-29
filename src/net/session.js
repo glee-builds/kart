@@ -6,11 +6,11 @@ import { TICK, SNAP_HZ, MAX_PLAYERS, COUNTDOWN, RACERS, KARTS, CUP } from '../co
 import { buildTrack } from '../sim/track.js';
 import { createRace, stepRace } from '../sim/race.js';
 import { createBoxes } from '../sim/items.js';
-import { kartSpec, makeKart, stepKart } from '../sim/kart.js';
+import { kartSpec, makeKart, stepKart, TIMER_KEYS } from '../sim/kart.js';
 import { trackById, TRACKS } from '../tracks/index.js';
 import { openHost, openGuest } from './transport.js';
 import { newCup as makeCup, restartCup, seatCup, awardCup as scoreCup, advanceCup, cupTrackId } from './cup.js';
-import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, cleanText, cleanLobby, validStart, validSnap, encodeSnap, decodeSnap } from './protocol.js';
+import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, cleanText, cleanLobby, validStart, validSnap, encodeSnap, decodeSnap, KART_FIELDS } from './protocol.js';
 
 const MAX_CATCHUP = 0.25; // seconds of sim a single frame may run (a hidden tab must not spiral)
 const INTERP_DELAY = 0.1; // other karts are drawn this far in the past
@@ -22,7 +22,8 @@ const STALL_MS = 2000; // a guest hears nothing from the host for this long: the
 const LONG_GAP = 1; // seconds: a host frame gap longer than this means its tab was hidden; the race resumes where it stopped
 const HOLD = 30; // seconds a guest's seat is kept after an unannounced drop (host clock)
 const REJOIN_MS = 20000; // how long a guest keeps trying to get back in
-const TIMERS = ['boost', 'bubble', 'comet', 'spin', 'slow', 'air']; // effect timers the host sends
+// Effect timers the host sends. A guest keeps its own `safe`: that one is never on the wire.
+export const TIMERS = TIMER_KEYS.filter((t) => KART_FIELDS.includes(t));
 
 
 const tracks = new Map(); // built tracks are shared and never change

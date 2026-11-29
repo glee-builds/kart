@@ -32,7 +32,6 @@ export default {
     kerbB: '#f3e9d2',
     glow: '#ff9a2e',
     mood: 'night',
-    barrier: 'wood',
     verge: '#b9a98a',
     wood: '#6f4a2a',
     fog: '#232a5e',

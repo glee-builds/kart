@@ -231,12 +231,21 @@ export function makeBox() {
   inner.add(new THREE.Mesh(a.gemGeo, a.gemMat), new THREE.LineSegments(a.gemEdges, a.edgeMat), spark);
   const ring = new THREE.Mesh(a.ringGeo, a.ringMat);
   ring.rotation.x = Math.PI / 2.4;
-  const halo = new THREE.Sprite(a.boxGlowMat);
+  const halo = new THREE.Sprite(a.boxGlowMat.clone()); // its own material: each halo pulses on its own
   halo.scale.setScalar(3.4);
   g.add(inner, ring, halo);
   g.userData = { inner, ring, halo, sc: 0, vel: 0 };
   return g;
 }
+
+// A box made before a theme change picks up the new halo colour and blending from the shared material.
+export function restyleBox(g) {
+  const m = g.userData.halo.material, shared = assets().boxGlowMat;
+  m.color.copy(shared.color);
+  m.blending = shared.blending;
+  m.needsUpdate = true;
+}
+export const disposeBox = (g) => g.userData.halo.material.dispose();
 
 // The glow on the ground under every box: one instanced mesh for all of them (one draw call).
 export function makePadPool(scene) {
@@ -319,7 +328,6 @@ function props() {
     melonGeo: new THREE.SphereGeometry(0.9, 16, 12),
     beeMat: new THREE.PointsMaterial({ map: beeTex, size: 0.55, alphaTest: 0.3, transparent: true, depthWrite: false }),
     dropMat: new THREE.PointsMaterial({ map: dropTex, size: 0.45, alphaTest: 0.3, transparent: true, depthWrite: false }),
-    smallShadowMat: null,
   };
   return propShared;
 }
@@ -415,7 +423,6 @@ const HELD = {
     return g;
   },
 };
-export const heldKinds = () => Object.keys(HELD);
 
 // A holder trailing behind and above the kart; call update(itemId|null, t, dt).
 export function makeHolder() {

@@ -129,6 +129,7 @@ export function createRenderer(canvas) {
     fill.intensity = L.fillI;
     fill.position.set(...L.fillPos);
     fx.setTheme(L);
+    for (const g of boxes.values()) fx.restyleBox(g);
     // Dust on a secret path: leaves and earth by day, pale sand under the moon.
     dustCols = L.day ? ['#d6bd86', '#7ab648', '#b88a4e', '#5e9a3c'] : ['#aab0d8', '#c8c0b0', '#8f96c4'];
     resize();
@@ -277,7 +278,7 @@ export function createRenderer(canvas) {
       d.halo.material.opacity = fx.haloBase() * (0.65 + 0.2 * Math.sin(clock * 4 + b.z));
       if (g.visible) pads.add(b.x, b.z, d.sc);
     }
-    for (const [id, g] of boxes) if (!g.userData.seen) (scene.remove(g), boxes.delete(id));
+    for (const [id, g] of boxes) if (!g.userData.seen) (scene.remove(g), fx.disposeBox(g), boxes.delete(id));
     pads.end();
   }
 
@@ -360,6 +361,8 @@ export function createRenderer(canvas) {
   function dispose() {
     for (const r of karts.values()) dropRig(r);
     karts.clear();
+    for (const g of boxes.values()) fx.disposeBox(g);
+    boxes.clear();
     for (const o of [trackMesh, scenery, tunnels, crossings]) o?.dispose();
     dust.dispose();
     streaks.dispose();

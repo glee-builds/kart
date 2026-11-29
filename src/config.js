@@ -1,5 +1,6 @@
 // Every tunable number and every piece of pick-list content lives here.
-// To add a racer, a kart or an item, add one entry to its list.
+// A racer, kart or item is one entry in its list here, plus its look and behaviour elsewhere:
+// see "Adding things" in docs/architecture.md.
 
 export const TICK = 1 / 60; // sim step, seconds
 export const SNAP_HZ = 20; // host snapshots per second

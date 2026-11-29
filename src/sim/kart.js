@@ -51,6 +51,11 @@ export function kartSpec(player, laps = Infinity) {
 // Top speed on a clear road, with the help a trailing kart gets and its slipstream.
 export const cruise = (kart, spec) => spec.maxSpeed * (1 + CATCH_UP.speed * spec.catchUp * (kart.help || 0) + (kart.surge || 0) + DRAFT.speed * (kart.draft || 0));
 
+// Countdown timers, in seconds, all ticked down by stepKart and all starting at 0: boost, bubble shield,
+// comet, spin, slow (capped top speed: bees, rain), safe (after a hit nothing else can hit this kart),
+// air (left in the air after a ramp). The host sends every one but safe (see KART_FIELDS in net/protocol.js).
+export const TIMER_KEYS = ['boost', 'bubble', 'comet', 'spin', 'slow', 'safe', 'air'];
+
 // A kart on the starting grid. Needs the track to find its slot.
 export function makeKart(id, slot, track) {
   const p = gridSlot(track, slot);
@@ -63,16 +68,13 @@ export function makeKart(id, slot, track) {
     offroad: false, isBot: false,
     item: null, rolling: 0,
     holding: false, // item button down with an item ready: released = used
-    boost: 0, bubble: 0, comet: 0, spin: 0,
-    slow: 0, // seconds of capped top speed (bees, rain)
-    safe: 0, // seconds after a hit when nothing else can hit this kart
+    ...Object.fromEntries(TIMER_KEYS.map((t) => [t, 0])),
     help: 0, // 0..1, how far behind the leader (the race sets it): adds top speed
     draft: 0, // 0..1, how charged the slipstream is (the race sets it): adds top speed
     lane: clamp(loc.lat / track.half, -1, 1),
     back: 0, // seconds facing or rolling the wrong way (see TURN_AROUND)
     dodge: null, // lane guided steering takes to pass an animal crossing (the race sets it)
     pad: -1, // boost pad being touched, so one pass counts once
-    air: 0, // seconds left in the air after a ramp
     cut: -1, // secret path being driven (index in track.cuts), or -1
     cutT: 0, // metres travelled along it
   };
@@ -133,7 +135,7 @@ function followPath(kart, track, spec, dt) {
 export function stepKart(kart, input, track, spec, dt) {
   const out = { pad: -1, jump: false, secret: -1 };
   const flying = kart.air > 0;
-  for (const t of ['boost', 'bubble', 'comet', 'spin', 'slow', 'safe', 'air']) kart[t] = Math.max(0, kart[t] - dt);
+  for (const t of TIMER_KEYS) kart[t] = Math.max(0, kart[t] - dt);
   if (kart.cut >= 0) { followPath(kart, track, spec, dt); return out; }
   let inp = driverInput(kart, input || NEUTRAL, track, spec, dt);
 

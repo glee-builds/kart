@@ -1,7 +1,6 @@
-// The road and everything attached to it: kerbs, verge or deck, barrier, start line,
-// arch, boost pads and lamp posts. Built once per track from the sampled centre line.
-// Day tracks get a grass verge, a wooden fence and a wooden gate; night tracks keep
-// the rooftop deck, neon barrier and lamps.
+// The road and everything attached to it: kerbs, verge, fence, start line,
+// gate and boost pads. Built once per track from the sampled centre line.
+// Every track gets a grass verge, a wooden fence and a wooden gate.
 import * as THREE from 'three';
 import { PHYS, RAMP } from '../config.js';
 import { pointAt, lapDelta } from '../sim/track.js';
@@ -41,7 +40,7 @@ function tint(g, c) {
 
 const STEP = 2; // use every 2nd centre-line sample: plenty for a smooth ribbon
 const KERB_W = 1.1;
-const DECK_W = 5; // how far the rooftop deck reaches past the barrier
+const VERGE_W = 5; // how far the verge reaches past the fence
 
 // A flat strip between lateral offsets latA..latB (left positive) at height y.
 function ribbon(track, latA, latB, y, uv, skip) {
@@ -158,27 +157,6 @@ function woodFence(track, wallLat, wood, night, add, group) {
     posts.setMatrixAt(i, o.matrix);
   });
   group.add(posts);
-}
-
-// The old night gate: dark posts with neon strips and a glowing banner.
-function neonArch(half, T) {
-  const arch = new THREE.Group(), span = 2 * (half + 2.2);
-  const dark = new THREE.MeshLambertMaterial({ color: '#1a2150' });
-  const neon = basic({ color: T.glow });
-  for (const sx of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(1.1, 9, 1.1), dark);
-    post.position.set(sx * (span / 2), 4.5, 0);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 9, 0.2), neon);
-    strip.position.set(sx * (span / 2) - sx * 0.62, 4.5, 0);
-    arch.add(post, strip);
-  }
-  const bn = new THREE.MeshBasicMaterial({ map: tex.bannerTexture('COMET KART', T.glow) });
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 1.1, 2.2, 1), [dark, dark, dark, dark, bn, bn]);
-  beam.position.y = 9.6;
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(span + 1.1, 0.18, 1.1), neon);
-  rail.position.y = 8.45;
-  arch.add(beam, rail);
-  return arch;
 }
 
 // Safari gate: rope-lashed log posts, a crossbeam, bunting and a painted sign with the track name.
@@ -396,7 +374,6 @@ function pathMeshes(track, T, L) {
 export function buildTrackMesh(track) {
   const T = track.def.theme, half = track.half, L0 = track.length, L = look(T);
   const wallLat = half + PHYS.wallMargin;
-  const glowL = new THREE.Color(T.glow), glowR = new THREE.Color(T.kerbA);
   const group = new THREE.Group();
   const add = (geo, mat, order = 0) => {
     const m = new THREE.Mesh(geo, mat);
@@ -415,39 +392,13 @@ export function buildTrackMesh(track) {
   const kA = new THREE.Color(T.kerbA), kB = new THREE.Color(T.kerbB);
   add(join([kerb(track, half, half + KERB_W, 0.02, kA, kB), kerb(track, -half - KERB_W, -half, 0.02, kA, kB)]), kerbMat);
 
-  const edge = wallLat + DECK_W; // how far the verge or deck reaches
-  if (L.verge) {
-    // Grass between the kerb and the fence, a hair above the far ground.
-    const vm = basic({ map: tex.vergeTexture(L.verge), color: L.day ? '#ffffff' : '#dcdcf0', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-    const vUV = (lat, d) => [lat / 6, d / 6];
-    add(join([ribbon(track, half + KERB_W, edge, -0.03, vUV), ribbon(track, -edge, -half - KERB_W, -0.03, vUV)]), vm);
-  } else {
-    // Rooftop deck out to past the barrier, and a dark skirt dropping to the city.
-    const deckMat = basic({ map: tex.deckTexture(T) });
-    const deckUV = (lat, d) => [lat / 6, d / 6];
-    add(join([ribbon(track, half + KERB_W, edge, -0.1, deckUV), ribbon(track, -edge, -half - KERB_W, -0.1, deckUV)]), deckMat);
-    const skirtTop = new THREE.Color(T.ground).multiplyScalar(0.8), skirtBot = new THREE.Color(T.skyTop).multiplyScalar(0.4);
-    const skirtMat = basic({ vertexColors: true, side: THREE.DoubleSide });
-    add(join([wall(track, edge, -0.1, -14, skirtTop, skirtBot), wall(track, -edge, -0.1, -14, skirtTop, skirtBot)]), skirtMat);
-  }
+  const edge = wallLat + VERGE_W;
+  // Grass between the kerb and the fence, a hair above the far ground.
+  const vm = basic({ map: tex.vergeTexture(L.verge), color: L.day ? '#ffffff' : '#dcdcf0', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const vUV = (lat, d) => [lat / 6, d / 6];
+  add(join([ribbon(track, half + KERB_W, edge, -0.03, vUV), ribbon(track, -edge, -half - KERB_W, -0.03, vUV)]), vm);
 
-  if (L.barrier === 'wood') woodFence(track, wallLat, L.wood, !L.day, add, group);
-  else {
-    // Glowing barrier: a gradient wall plus a bright top rail.
-    const gap = gaps(track, wallLat);
-    const walls = [], tops = [];
-    const bar = (lat, c) => {
-      const base = c.clone().multiplyScalar(0.12), skip = gap.skip(Math.sign(lat));
-      walls.push(wall(track, lat, 0, 1.1, base, c.clone().multiplyScalar(0.7), skip));
-      const g = tint(ribbon(track, lat - 0.22, lat + 0.22, 1.12, () => [0, 0], skip), c.clone().lerp(new THREE.Color('#fff'), 0.35));
-      g.deleteAttribute('uv');
-      tops.push(g);
-    };
-    bar(wallLat, glowL);
-    bar(-wallLat, glowR);
-    add(join(walls), basic({ vertexColors: true, side: THREE.DoubleSide }));
-    add(join(tops), basic({ vertexColors: true }));
-  }
+  woodFence(track, wallLat, L.wood, !L.day, add, group);
 
   // Start/finish line and arch at s = 0.
   const p0 = pointAt(track, 0, 0);
@@ -460,7 +411,7 @@ export function buildTrackMesh(track) {
   const archHint = track.def.scenery?.find((s) => s.type === 'arch');
   if (archHint) {
     const pa = pointAt(track, (archHint.at ?? 0) * L0, 0);
-    const arch = L.barrier === 'wood' ? woodGate(half, T, track.def.name, L.wood) : neonArch(half, T);
+    const arch = woodGate(half, T, track.def.name, L.wood);
     arch.position.set(pa.x, 0, pa.z);
     arch.rotation.y = pa.h;
     group.add(arch);
@@ -488,28 +439,6 @@ export function buildTrackMesh(track) {
   });
 
   for (const m of [...rampMeshes(track, T, L), ...pathMeshes(track, T, L)]) group.add(m);
-
-  // Lamp posts along the outside of the barrier, with a glow pool on the deck.
-  const spots = [];
-  for (let s = 10; !L.day && L.barrier !== 'wood' && s < L0 - 5; s += 30) for (const side of [1, -1]) {
-    const p = pointAt(track, s, side * (wallLat + 2));
-    spots.push({ x: p.x, z: p.z, c: side > 0 ? glowL : glowR });
-  }
-  const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.16, 5, 6).translate(0, 2.5, 0), new THREE.MeshLambertMaterial({ color: '#2a3170' }), spots.length);
-  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 8, 6).translate(0, 5.1, 0), basic({}), spots.length);
-  const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(0, -0.05, 0),
-    basic({ map: tex.glowTexture(), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }), spots.length);
-  const o = new THREE.Object3D();
-  spots.forEach((p, i) => {
-    o.position.set(p.x, 0, p.z);
-    o.updateMatrix();
-    post.setMatrixAt(i, o.matrix);
-    head.setMatrixAt(i, o.matrix);
-    pool.setMatrixAt(i, o.matrix);
-    head.setColorAt(i, p.c.clone().lerp(new THREE.Color('#fff'), 0.4));
-    pool.setColorAt(i, p.c);
-  });
-  if (spots.length) group.add(post, head, pool);
 
   return {
     group,
