@@ -5,6 +5,10 @@
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
   },
+  // 60 connection attempts a minute per address. A household of four devices reconnecting stays
+  // far under it, and sweeping all 160,000 codes from one address would take about two days.
+  // The Rate Limiting binding needs Wrangler 4.36.0 or later.
+  "ratelimits": [{ "name": "JOIN_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
   // Required on the free plan: Durable Objects must use SQLite storage.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
 }

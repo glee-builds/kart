@@ -14,6 +14,7 @@ A small, original kart racer that runs in the browser. Up to four players on the
 - **Rocket start:** while the numbers count down, hold Brake (the on-screen Brake button, or Down on a keyboard) and let go just after GO for a burst of speed. With Auto accelerate off, press Gas just after GO instead. Let go too early or too late and the kart simply starts normally. A short hint shows during the countdown until you have done three rocket starts.
 - **Slipstream:** drive close behind another kart, in its path, and a small meter near your place fills. When it is full the kart gets a little extra speed until you pull out or pass.
 - **Cup:** the host switches on "Cup: all tracks" in the lobby. The group races every track in the order shown on the track cards. Points go by finishing place (10, 7, 5, 3), CPU racers included. The host taps "Next race" after each one; after the last race the final standings show a winner and a cup.
+- **Lock room:** once everyone is in, the host taps "Room open" in the lobby to close the door. Nobody new can join that room until it is opened again; a guest whose connection dropped can still come back. Guests see a small "Room locked" note.
 - **Best times and trophies:** your best race time and best lap on each track, and a gold, silver or bronze trophy for your best finish (1st, 2nd or 3rd), show on the track cards. They are saved on this device only and are never sent anywhere.
 
 ## Play

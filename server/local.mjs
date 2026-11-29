@@ -6,7 +6,7 @@ import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { join, parseRoomUrl } from './relay-core.mjs';
+import { join, parseRoomUrl, MAX_BYTES } from './relay-core.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -14,6 +14,10 @@ const TYPES = {
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.webmanifest': 'application/manifest+json',
 };
+// What the app serves: the same list as TOP_FILES and TOP_DIRS in tools/stamp.mjs, plus sw.js (a test checks).
+// Everything else (.git, tests, server, package.json) stays private.
+const TOP_FILES = ['index.html', 'styles.css', 'manifest.webmanifest', 'sw.js'];
+const TOP_DIRS = ['assets', 'vendor', 'src'];
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Tells the game to use this machine as its relay.
@@ -29,6 +33,10 @@ function fileServer(root) {
     try { rel = decodeURIComponent(req.url.split(/[?#]/)[0]); } catch { return plain(400, 'Bad request'); }
     if (rel.includes('\0')) return plain(400, 'Bad request');
     if (rel.split(/[\\/]/).includes('..')) return plain(403, 'Forbidden');
+    const segs = rel.split(/[\\/]/).filter(Boolean);
+    if (segs.some((s) => s.startsWith('.'))) return plain(404, 'Not found');
+    // The first segment must be an app file or folder ("/" is index.html).
+    if (segs.length && !TOP_FILES.includes(segs[0]) && !TOP_DIRS.includes(segs[0])) return plain(404, 'Not found');
     let file = path.join(root, rel);
     // Anything that resolves outside the project folder is refused.
     if (file !== root && !file.startsWith(root + path.sep)) return plain(403, 'Forbidden');
@@ -49,7 +57,7 @@ function fileServer(root) {
 
 export function start({ port = 8080, root = DEFAULT_ROOT } = {}) {
   const server = http.createServer(fileServer(path.resolve(root)));
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BYTES });
   server.on('upgrade', (req, socket, head) => {
     const target = parseRoomUrl(req.url);
     if (!target) return socket.destroy();

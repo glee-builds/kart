@@ -3,7 +3,7 @@
 // Strategy: network-first (about 3 s), fall back to the saved copy. See docs/offline.md.
 
 // STAMP:BEGIN
-const VERSION = '26263b420b';
+const VERSION = 'fe179273e4';
 const FILES = [
   './assets/apple-touch-icon.png',
   './assets/favicon-32.png',
@@ -87,8 +87,11 @@ self.addEventListener('fetch', (event) => {
 async function respond(req, url) {
   const cache = await caches.open(CACHE);
   // Ask the network to revalidate (the browser's own cache may be minutes old).
+  // A navigation is saved under the page URL without its query string.
+  const key = req.mode === 'navigate' ? url.origin + url.pathname : req;
   const net = fetch(url.href, { cache: 'no-cache' }).then((res) => {
-    if (res.ok && res.type === 'basic') cache.put(req.mode === 'navigate' ? url.href : req, res.clone());
+    // Query-string variants of a file are not saved, so they cannot pile up.
+    if (res.ok && res.type === 'basic' && (req.mode === 'navigate' || !url.search)) cache.put(key, res.clone());
     return res;
   });
   net.catch(() => {}); // a late failure after the timeout is not an error
@@ -96,9 +99,11 @@ async function respond(req, url) {
   try {
     res = await Promise.race([net, new Promise((done) => setTimeout(done, NETWORK_WAIT_MS))]);
   } catch (err) { /* offline: use the saved copy */ }
-  if (res) return res;
+  if (res && res.ok) return res;
   const saved = (await cache.match(req, { ignoreSearch: true }))
     || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
+  // A brief hosting error (404, 5xx) must not replace a good saved copy.
   if (saved) return saved;
+  if (res) return res;
   return net; // nothing saved: keep waiting for the network
 }
