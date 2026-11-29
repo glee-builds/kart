@@ -1,0 +1,63 @@
+// A track is plain data. Copy this file, change the numbers, add it to
+// tracks/index.js, and it shows up in the game.
+//
+// points   closed loop of [x, z] control points in metres; the road is a
+//          smooth curve through them. Karts start at the first point,
+//          driving toward the second.
+// boosts   speed pads: `at` is the fraction of the lap (0..1), `lane` is
+//          -1 (right edge) .. 1 (left edge).
+// itemRows rows of item boxes across the road at these lap fractions.
+// scenery  hints for the renderer; unknown types are ignored.
+// theme    colours for the renderer. Optional keys, each with a default:
+//          mood       'day' | 'night' (default 'night'): picks lights, fog, stars
+//          barrier    'wood' | 'neon' (default: wood by day, neon by night)
+//          verge      grass colour between kerb and fence (day default: ground)
+//          wood       fence and gate wood colour (default '#a8672f')
+//          fog        haze colour (default: skyBottom nudged to skyTop)
+//          fogNear, fogFar    haze range in metres (day 140..1000, night 90..700)
+//          skyLight, groundLight   hemisphere light colours
+//          sunColor   key light colour
+
+export default {
+  id: 'savanna-loop',
+  name: 'Savanna Loop',
+  laps: 3,
+  width: 16,
+  points: [
+    [0, 0], [0, 80], [0, 150],
+    [20, 205], [70, 225], [120, 200],
+    [135, 150], [110, 110], [70, 90],
+    [60, 50], [90, 20], [140, 10],
+    [175, -20], [170, -70], [130, -95],
+    [70, -90], [20, -70], [0, -40],
+  ],
+  boosts: [
+    { at: 0.1, lane: 0 },
+    { at: 0.47, lane: 0.4 },
+    { at: 0.8, lane: -0.4 },
+  ],
+  itemRows: [0.16, 0.4, 0.62, 0.88],
+  theme: {
+    skyTop: '#3fa9f5',
+    skyBottom: '#ffe3a3',
+    ground: '#d9b86a',
+    road: '#a08766',
+    line: '#fff6dc',
+    kerbA: '#e8553d',
+    kerbB: '#fff6dc',
+    glow: '#ffd23f',
+    mood: 'day',
+    barrier: 'wood',
+    verge: '#9db84a',
+    wood: '#a8672f',
+    fog: '#ffe3a3',
+    skyLight: '#cfe6ff',
+    groundLight: '#e8c070',
+    sunColor: '#fff0cc',
+  },
+  scenery: [
+    { type: 'savanna', density: 1 },
+    { type: 'sun' },
+    { type: 'arch', at: 0 },
+  ],
+};

@@ -1,0 +1,119 @@
+// Wires the layers together: menus start a session, the session reports a
+// view each frame, the renderer and the HUD draw it, the controls feed it.
+
+import { createSession } from './net/session.js';
+import { createRenderer } from './render/renderer.js';
+import { createMenus } from './ui/menus.js';
+import { createHud } from './ui/hud.js';
+import { createControls } from './input/controls.js';
+import { buildTrack } from './sim/track.js';
+import { trackById } from './tracks/index.js';
+import { RELAY_URL } from './config.js';
+
+const ui = document.getElementById('ui');
+const renderer = createRenderer(document.getElementById('game'));
+const hud = createHud(ui);
+const controls = createControls(ui);
+
+let session = null;
+let racing = false;
+
+// The lobby and title screens show the track turning slowly behind them.
+const backdrop = buildTrack(trackById());
+renderer.setTrack(backdrop);
+const idleView = { phase: 'lobby', time: 0, laps: 0, track: backdrop, karts: [], me: null, boxes: [], hazards: [] };
+
+const menus = createMenus(ui, {
+  onSolo: (profile) => open({ mode: 'solo', profile }),
+  onHost: (profile) => open({ mode: 'host', profile }),
+  onJoin: (code, profile) => open({ mode: 'join', code, profile }),
+});
+
+// Where races meet. A laptop running `npm run local` marks its pages so the
+// game uses that laptop; otherwise the public relay from config.js.
+// Test hooks: ?net=local keeps everything inside one browser, ?relay= picks a relay.
+function netOptions() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('net') === 'local') return { kind: 'local' };
+  const here = location.origin.replace(/^http/, 'ws');
+  return { kind: 'relay', url: q.get('relay') || (window.KART_RELAY === 'same-origin' ? here : RELAY_URL) };
+}
+
+async function open({ mode, code, profile }) {
+  // iOS only grants motion access from inside a tap, and this runs in one.
+  controls.setAutoGas(profile.autoGas);
+  if (profile.scheme === 'tilt') controls.enableTilt().then((ok) => controls.setScheme(ok ? 'tilt' : 'buttons'));
+  else controls.setScheme('buttons');
+
+  const net = netOptions();
+  if (mode !== 'solo' && net.kind === 'relay' && !net.url) {
+    return menus.showTitle('Racing together is not set up yet. "Race now" works.');
+  }
+  try {
+    session = await createSession({ mode, code, profile, net });
+  } catch (err) {
+    return menus.showTitle(err.message || 'Could not connect. Try again.');
+  }
+  session.on('phase', onPhase);
+  session.on('closed', (why) => leave(why || 'The race was closed.'));
+  session.on('error', (why) => hud.toast(why));
+  session.on('lobby', (note) => note && hud.toast(note));
+  onPhase(session.phase);
+}
+
+// Tilt steering means nobody touches the screen, so stop it from dimming
+// mid-race. Not every browser has this; the race goes on without it.
+let wake = null;
+function keepAwake(on) {
+  if (on && !wake) navigator.wakeLock?.request('screen').then((w) => (wake = w), () => {});
+  if (!on && wake) wake.release().then(() => (wake = null), () => (wake = null));
+}
+
+function onPhase(phase) {
+  const wasRacing = racing;
+  racing = phase === 'countdown' || phase === 'racing';
+  keepAwake(racing);
+  if (phase === 'lobby') {
+    hud.hide();
+    controls.hide();
+    menus.showLobby(session);
+  } else if (racing && !wasRacing) {
+    menus.hide();
+    hud.show();
+    controls.show();
+    controls.calibrate();
+  } else if (phase === 'finished') {
+    controls.hide();
+    menus.showResults(session.update(performance.now()), session);
+  }
+}
+
+function leave(message) {
+  session = null;
+  racing = false;
+  keepAwake(false);
+  hud.hide();
+  controls.hide();
+  renderer.setTrack(backdrop);
+  menus.showTitle(message);
+}
+
+let last = performance.now();
+let shownTrack = backdrop;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  let view = idleView;
+  if (session && session.phase !== 'lobby') {
+    if (racing) session.setInput(controls.read());
+    view = session.update(now);
+    if (view.track !== shownTrack) renderer.setTrack((shownTrack = view.track));
+    hud.update(view);
+  }
+  renderer.render(view, dt);
+  requestAnimationFrame(frame);
+}
+
+addEventListener('resize', () => renderer.resize());
+menus.showTitle();
+requestAnimationFrame(frame);

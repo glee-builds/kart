@@ -1,0 +1,198 @@
+// Draws a race view. Reads only; never changes race state.
+import * as THREE from 'three';
+import { RACERS } from '../config.js';
+import { buildTrackMesh } from './trackMesh.js';
+import { buildScenery, look } from './scenery.js';
+import { buildKart } from './models.js';
+import { createCamera } from './camera.js';
+import * as fx from './effects.js';
+
+const TAU = Math.PI * 2;
+
+export function createRenderer(canvas) {
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const scene = new THREE.Scene();
+  const cam = createCamera();
+
+  // Sky/ground light, a key light (sun or moon) and a coloured fill; set per track in setTrack.
+  const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), fill = new THREE.DirectionalLight();
+  scene.add(hemi, key, fill);
+
+  let track = null, trackMesh = null, scenery = null;
+  const karts = new Map(), boxes = new Map(), puddles = new Map();
+  let clock = 0, w = 0, h = 0;
+
+  function resize() {
+    const cw = canvas.clientWidth || canvas.width, ch = canvas.clientHeight || canvas.height;
+    if (!cw || !ch) return;
+    gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    gl.setSize(cw, ch, false);
+    cam.setAspect(cw / ch);
+    w = cw;
+    h = ch;
+  }
+
+  function setTrack(t) {
+    for (const o of [trackMesh, scenery]) if (o) (scene.remove(o.group), o.dispose());
+    track = t;
+    trackMesh = buildTrackMesh(t);
+    scenery = buildScenery(t);
+    scene.add(trackMesh.group, scenery.group);
+    const L = look(t.def.theme);
+    scene.fog = new THREE.Fog(L.fog, L.fogNear, L.fogFar);
+    gl.setClearColor(L.fog);
+    hemi.color.set(L.skyLight);
+    hemi.groundColor.set(L.groundLight);
+    hemi.intensity = L.skyI;
+    key.color.set(L.sunColor);
+    key.intensity = L.sunI;
+    key.position.copy(L.sunDir).multiplyScalar(100);
+    fill.color.set(L.fillColor);
+    fill.intensity = L.fillI;
+    fill.position.set(...L.fillPos);
+    fx.setTheme(L);
+    resize();
+  }
+
+  // ------------------------------------------------------------- karts
+  function makeRig(k) {
+    const root = buildKart(k.racer, k.kartId);
+    const shadow = fx.makeShadow(), bubble = fx.makeBubble();
+    root.add(shadow, bubble);
+    scene.add(root);
+    const color = RACERS.find((r) => r.id === k.racer)?.color ?? '#ffffff';
+    return { root, bubble, comet: fx.makeComet(scene, root), tag: null, tagName: null, color, racer: k.racer, kartId: k.kartId,
+      roll: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0 };
+  }
+  function dropRig(r) {
+    scene.remove(r.root);
+    r.comet.dispose();
+    r.root.userData.tilt.traverse((m) => m.geometry?.dispose());
+  }
+
+  function updateKart(k, r, dt) {
+    const u = r.root.userData, speed = Math.abs(k.v);
+    r.root.position.set(k.x, 0, k.z);
+    r.root.rotation.y = k.h;
+
+    // Lean into the turn, bob on the road, shake a little on grass.
+    r.roll += (-k.steer * 0.13 * Math.min(1, speed / 14) - r.roll) * Math.min(1, dt * 10);
+    const shake = k.offroad ? 0.05 : 0.018, hz = k.offroad ? 38 : 11;
+    u.tilt.rotation.z = r.roll;
+    u.tilt.position.y = speed > 0.5 ? Math.abs(Math.sin(clock * hz + r.phase)) * shake : 0;
+
+    // Spin: keep turning until a whole number of turns, so it never snaps back.
+    if (k.spin > 0 || r.spinAngle > 0) {
+      r.spinAngle += dt * 11;
+      if (k.spin <= 0 && r.spinAngle >= Math.ceil(r.spinAngle / TAU - 0.0001) * TAU) r.spinAngle = 0;
+    }
+    u.spinner.rotation.y = r.spinAngle;
+
+    for (const wl of u.wheels) {
+      wl.roll.rotation.x += (k.v * dt) / wl.r;
+      if (wl.steers) wl.pivot.rotation.y = -k.steer * 0.5;
+    }
+
+    u.flame.visible = k.boost > 0;
+    if (u.flame.visible) u.flame.scale.set(1, 1, 0.8 + 0.5 * Math.abs(Math.sin(clock * 40 + r.phase)));
+
+    r.bubbleSc += ((k.bubble > 0 ? 1 : 0) - r.bubbleSc) * Math.min(1, dt * 12);
+    r.bubble.visible = r.bubbleSc > 0.02;
+    r.bubble.scale.setScalar(Math.max(0.01, r.bubbleSc) * (1 + 0.025 * Math.sin(clock * 5 + r.phase)));
+
+    r.comet.update(dt, k.x, k.z, k.comet > 0);
+
+    if (k.isMe) (r.tag && (r.tag.visible = false));
+    else {
+      if (r.tagName !== k.name) {
+        if (r.tag) r.root.remove(r.tag);
+        r.tag = fx.makeTag(k.name ?? '', r.color);
+        r.tag.position.y = 2.7;
+        r.root.add(r.tag);
+        r.tagName = k.name;
+      }
+      r.tag.visible = true;
+    }
+  }
+
+  function updateBoxes(list, dt) {
+    for (const r of boxes.values()) r.seen = 0;
+    for (const b of list) {
+      let g = boxes.get(b.id);
+      if (!g) (g = fx.makeBox()), boxes.set(b.id, g), scene.add(g);
+      const d = g.userData;
+      d.seen = 1;
+      // A spring with a little overshoot gives the pop when a box returns.
+      d.vel += ((b.active ? 1 : 0) - d.sc) * 160 * dt - d.vel * 9 * dt;
+      d.sc = Math.max(0, d.sc + d.vel * dt);
+      g.visible = d.sc > 0.02;
+      g.scale.setScalar(d.sc);
+      g.position.set(b.x, 1.5 + Math.sin(clock * 2.2 + b.x) * 0.18, b.z);
+      d.inner.rotation.y = clock * 1.8 + b.z;
+      d.ring.rotation.z = clock * 2.4;
+      d.halo.material.opacity = fx.haloBase() * (0.65 + 0.2 * Math.sin(clock * 4 + b.z));
+      // The ground glow is a child of the floating gem, so cancel the height and scale.
+      d.pad.position.set(0, (0.07 - g.position.y) / Math.max(d.sc, 0.05), 0);
+    }
+    for (const [id, g] of boxes) if (!g.userData.seen) (scene.remove(g), boxes.delete(id));
+  }
+
+  function updatePuddles(list, dt) {
+    const live = new Set();
+    for (const p of list) {
+      live.add(p.id);
+      let m = puddles.get(p.id);
+      if (!m) {
+        m = fx.makePuddle(puddles.size + p.x);
+        puddles.set(p.id, m);
+        scene.add(m);
+      }
+      m.userData.age += dt;
+      m.position.x = p.x;
+      m.position.z = p.z;
+      const grow = Math.min(1, m.userData.age * 5);
+      m.scale.setScalar(2.2 * (1 - (1 - grow) ** 2) * (1 + 0.025 * Math.sin(clock * 3 + p.x)));
+    }
+    for (const [id, m] of puddles) if (!live.has(id)) (scene.remove(m), m.geometry.dispose(), puddles.delete(id));
+  }
+
+  // ------------------------------------------------------------- frame
+  function render(view, dt = 1 / 60) {
+    if (!track) return;
+    if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize();
+    dt = Math.min(Math.max(dt, 0), 0.1);
+    clock += dt;
+
+    const list = view.karts ?? [];
+    for (const r of karts.values()) r.seen = 0;
+    for (const k of list) {
+      let r = karts.get(k.id);
+      if (r && (r.racer !== k.racer || r.kartId !== k.kartId)) (dropRig(r), karts.delete(k.id), (r = null));
+      if (!r) karts.set(k.id, (r = makeRig(k)));
+      r.seen = 1;
+      updateKart(k, r, dt);
+    }
+    for (const [id, r] of karts) if (!r.seen) (dropRig(r), karts.delete(id));
+
+    updateBoxes(view.boxes ?? [], dt);
+    updatePuddles((view.hazards ?? []).filter((x) => x.type === 'puddle'), dt);
+
+    const me = view.me ? (typeof view.me === 'object' ? view.me : list.find((k) => k.id === view.me)) ?? null : null;
+    cam.update(view, me, track, dt, clock);
+    trackMesh.update(clock);
+    scenery.update(cam.camera.position, clock);
+    gl.render(scene, cam.camera);
+  }
+
+  function dispose() {
+    for (const r of karts.values()) dropRig(r);
+    karts.clear();
+    for (const o of [trackMesh, scenery]) o?.dispose();
+    gl.dispose();
+    gl.forceContextLoss();
+  }
+
+  resize();
+  return { setTrack, render, resize, dispose };
+}

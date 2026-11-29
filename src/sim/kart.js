@@ -1,0 +1,131 @@
+// One kart, one step. Depends only on its arguments, so a guest can use it to
+// predict its own kart. Conventions: heading h, forward = (sin h, cos h);
+// steer +1 is RIGHT, which makes h smaller.
+import { PHYS, ITEMS, KARTS } from '../config.js';
+import { locate, gridSlot, lapDelta } from './track.js';
+import { guide } from './assist.js';
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const COMET = ITEMS.find((i) => i.id === 'comet');
+const PUDDLE = ITEMS.find((i) => i.id === 'puddle');
+
+const PAD_BOOST = 1.2; // seconds of boost from a pad
+const PAD_HALF_LEN = 3.5, PAD_HALF_WIDTH = 3; // metres
+const WALL_SCRUB = 0.97; // speed kept after sliding along the barrier
+const NEUTRAL = { steer: 0, gas: 0, brake: 0, use: 0 };
+
+// The kart's tunables: PHYS scaled by the chosen kart, plus how it is driven.
+// `laps` caps the lap counter (the race supplies it).
+export function kartSpec(player, laps = Infinity) {
+  const k = KARTS.find((x) => x.id === player.kart) || KARTS[0];
+  return {
+    ...PHYS,
+    maxSpeed: PHYS.maxSpeed * k.speed,
+    boostSpeed: PHYS.boostSpeed * k.speed,
+    accel: PHYS.accel * k.accel,
+    turnRate: PHYS.turnRate * k.turn,
+    assist: !!(player.assist || player.isBot),
+    autoGas: !!player.autoGas,
+    laps,
+  };
+}
+
+// A kart on the starting grid. Needs the track to find its slot.
+export function makeKart(id, slot, track) {
+  const p = gridSlot(track, slot);
+  const loc = locate(track, p.x, p.z, -1);
+  return {
+    id, x: p.x, z: p.z, h: p.h, v: 0, steer: 0,
+    s: loc.s, lat: loc.lat, hint: loc.i,
+    prog: loc.s - track.length, // negative: behind the line
+    lap: 1, place: slot + 1, finished: false, finishTime: null,
+    offroad: false, isBot: false,
+    item: null, rolling: 0,
+    boost: 0, bubble: 0, comet: 0, spin: 0,
+    lane: clamp(loc.lat / track.half, -1, 1),
+    pad: -1, // boost pad being touched, so one pass counts once
+  };
+}
+
+// Raw player input to what actually drives the kart.
+function driverInput(kart, input, track, spec, dt) {
+  const raw = { steer: input.steer || 0, gas: input.gas ? 1 : 0, brake: input.brake ? 1 : 0, use: input.use ? 1 : 0 };
+  if (spec.autoGas && !raw.brake) raw.gas = 1;
+  return spec.assist ? guide(kart, raw, track, dt) : raw;
+}
+
+// Returns the index of a boost pad newly driven over, or -1.
+export function stepKart(kart, input, track, spec, dt) {
+  const inp = driverInput(kart, input || NEUTRAL, track, spec, dt);
+  for (const t of ['boost', 'bubble', 'comet', 'spin']) kart[t] = Math.max(0, kart[t] - dt);
+
+  // The wheel follows the input smoothly.
+  kart.steer += (clamp(inp.steer, -1, 1) - kart.steer) * Math.min(1, spec.steerResponse * dt);
+
+  // Top speed: the best of the speed-ups, then the slow-downs.
+  let top = spec.maxSpeed;
+  if (kart.offroad) top = Math.min(top, spec.offroadMax);
+  if (kart.comet > 0) top = Math.max(top, COMET.speed);
+  if (kart.boost > 0) top = Math.max(top, spec.boostSpeed);
+  if (kart.spin > 0) top = Math.min(top, PUDDLE.slow * spec.maxSpeed); // slow, never a stop
+
+  let v = kart.v;
+  if (inp.brake) {
+    // Brake while moving forward, then back up from a standstill.
+    if (v > 0.5) v = Math.max(0, v - spec.brake * dt);
+    else v = Math.max(-spec.reverseMax, v - spec.accel * dt);
+  } else if (inp.gas) {
+    if (v < 0) v = Math.min(top, v + spec.brake * dt); // turn around quickly
+    else if (v < top) v = Math.min(top, v + spec.accel * (kart.boost > 0 || kart.comet > 0 ? 3 : 1) * dt);
+  } else {
+    v -= Math.sign(v) * Math.min(Math.abs(v), spec.coast * dt);
+  }
+  if (v > top) v = Math.max(top, v - (kart.offroad ? spec.offroadDrag : 10) * dt);
+  kart.v = v;
+
+  // Turning: weaker at a standstill, reversed when backing up.
+  const grip = 0.2 + 0.8 * Math.min(1, Math.abs(v) / 5);
+  kart.h += -kart.steer * spec.turnRate * grip * (v < -0.3 ? -1 : 1) * dt;
+  kart.x += Math.sin(kart.h) * v * dt;
+  kart.z += Math.cos(kart.h) * v * dt;
+
+  // Where are we on the road? A barrier keeps us in.
+  let loc = locate(track, kart.x, kart.z, kart.hint);
+  const limit = track.half + spec.wallMargin;
+  if (Math.abs(loc.lat) > limit) {
+    const side = Math.sign(loc.lat), over = Math.abs(loc.lat) - limit;
+    const ox = side * track.tz[loc.i], oz = -side * track.tx[loc.i]; // outward, unit length
+    kart.x -= ox * over;
+    kart.z -= oz * over;
+    // Remove only the outward part of the velocity, so we slide along the wall.
+    const dir = Math.sign(kart.v) || 1;
+    let vx = Math.sin(kart.h) * kart.v, vz = Math.cos(kart.h) * kart.v;
+    const out = vx * ox + vz * oz;
+    if (out > 0) {
+      vx -= out * ox;
+      vz -= out * oz;
+      const sp = Math.hypot(vx, vz);
+      if (sp > 0.5) kart.h = Math.atan2(dir * vx, dir * vz); // line up with the wall
+      kart.v = dir * sp * WALL_SCRUB;
+    }
+    loc = locate(track, kart.x, kart.z, loc.i);
+  }
+  kart.prog += lapDelta(track, loc.s, kart.s);
+  kart.s = loc.s;
+  kart.lat = loc.lat;
+  kart.hint = loc.i;
+  kart.offroad = Math.abs(loc.lat) > track.half;
+  kart.lap = clamp(Math.floor(kart.prog / track.length) + 1, 1, spec.laps);
+
+  // Boost pads.
+  let hit = -1;
+  const pads = track.def.boosts || [];
+  for (let i = 0; i < pads.length; i++) {
+    const ds = lapDelta(track, kart.s, pads[i].at * track.length);
+    if (Math.abs(ds) < PAD_HALF_LEN && Math.abs(kart.lat - pads[i].lane * track.half) < PAD_HALF_WIDTH) hit = i;
+  }
+  const fresh = hit >= 0 && hit !== kart.pad;
+  if (fresh) kart.boost = Math.max(kart.boost, PAD_BOOST);
+  kart.pad = hit;
+  return fresh ? hit : -1;
+}

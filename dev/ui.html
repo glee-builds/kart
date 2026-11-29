@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Safari Sprint UI test</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+  /* stand-in for the 3D scene */
+  #game { background: linear-gradient(#150a3a 0%, #5a1d6e 52%, #1b1030 52%, #0a0b1f 100%); }
+  /* ?bg=light paints a bright daytime sky and golden grass instead */
+  body.light #game { background: linear-gradient(#5fb8f2 0%, #bfe6fb 50%, #f3d77a 50%, #e2b640 100%); }
+  #dev { position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%); z-index: 50; display: flex; gap: 4px; opacity: .7; }
+  #dev button { font-size: 11px; padding: 2px 6px; }
+  #log { position: fixed; left: 4px; bottom: 2px; z-index: 50; font: 10px monospace; color: #9f9; pointer-events: none; }
+</style>
+</head><body>
+<canvas id="game"></canvas>
+<div id="ui"></div>
+<div id="rotate"><div class="rotate-icon"></div><p>Turn your device sideways</p></div>
+<div id="dev"></div><div id="log"></div>
+<script type="module">
+import { createMenus } from '../src/ui/menus.js';
+import { createHud } from '../src/ui/hud.js';
+import { createControls } from '../src/input/controls.js';
+import { RACERS, KARTS, ITEMS } from '../src/config.js';
+import { buildTrack } from '../src/sim/track.js';
+import { TRACKS } from '../src/tracks/index.js';
+
+if (new URLSearchParams(location.search).get('bg') === 'light') document.body.classList.add('light');
+const ui = document.getElementById('ui'), log = (m) => (document.getElementById('log').textContent = m);
+const menus = createMenus(ui, {
+  onSolo: (p) => { window.last = ['solo', p]; log('solo ' + JSON.stringify(p)); },
+  onHost: (p) => { window.last = ['host', p]; log('host'); menus.showLobby(fake(true, 'KQZM')); },
+  onJoin: (c, p) => { window.last = ['join', c, p]; log('join ' + c); menus.showLobby(fake(false, c)); },
+});
+const hud = createHud(ui), controls = createControls(ui);
+window.controls = controls; window.hud = hud;
+
+function fake(isHost, code) {
+  const listeners = {};
+  const s = {
+    myId: 'me', code, isHost, phase: 'lobby',
+    lobby: { laps: 3, bots: true, players: [
+      { id: 'me', name: 'Dash', racer: 'cheetah', kart: 'leaf', isHost, isBot: false },
+      { id: 'p2', name: 'Peanut', racer: 'elephant', kart: 'log', isHost: !isHost, isBot: false },
+      { id: 'b1', name: 'Waddles', racer: 'penguin', kart: 'sled', isBot: true },
+    ] },
+    on: (n, f) => (listeners[n] ??= []).push(f),
+    emit: (n) => listeners[n]?.forEach((f) => f()),
+    setProfile: (p) => { Object.assign(s.lobby.players[0], p); s.emit('lobby'); },
+    setOptions: (o) => { Object.assign(s.lobby, o); s.emit('lobby'); },
+    start: () => log('start'), toLobby: () => log('toLobby'), close: () => log('close'),
+  };
+  return s;
+}
+
+const track = buildTrack(TRACKS[0]);
+const N = track.px.length;
+const mkKart = (i, racer, place) => {
+  const j = Math.floor(i * N / 4 + 3) % N;
+  return { id: 'k' + i, x: track.px[j], z: track.pz[j], racer, name: RACERS.find((r) => r.id === racer).name, isMe: i === 0, isBot: i > 0, place, lap: 2, finished: false, finishTime: 0 };
+};
+function hudView(extra = {}) {
+  const karts = ['cheetah', 'elephant', 'penguin', 'raccoon'].map((r, i) => mkKart(i, r, i + 1));
+  const me = { ...karts[0], item: 'boost', rolling: 0, lap: 2, place: 2, ...extra.me };
+  return { phase: 'racing', time: 47.3, laps: 3, track, karts, ...extra, me };
+}
+function resultsView() {
+  const karts = ['elephant', 'cheetah', 'penguin', 'raccoon'].map((r, i) => ({ ...mkKart(i, r, i + 1), isMe: r === 'cheetah', finished: true, finishTime: 71.4 + i * 4.3, name: RACERS.find((x) => x.id === r).name }));
+  return { karts };
+}
+
+const screens = {
+  title: () => { hud.hide(); controls.hide(); menus.showTitle(new URLSearchParams(location.search).get('msg') || undefined); },
+  lobby: () => { hud.hide(); controls.hide(); menus.showLobby(fake(true, 'KQZM')); },
+  solo: () => { hud.hide(); controls.hide(); menus.showLobby(fake(true, null)); },
+  guest: () => { hud.hide(); controls.hide(); menus.showLobby(fake(false, 'KQZM')); },
+  results: () => { hud.hide(); controls.hide(); menus.showResults(resultsView(), fake(true, 'KQZM')); },
+  hud: () => {
+    window.__over = {};
+    menus.hide(); hud.show(); controls.show(); controls.setAutoGas(false); controls.setScheme('buttons');
+    hud.toast('Peanut joined');
+  },
+  hudtilt: () => { screens.hud(); controls.setAutoGas(true); controls.setScheme('tilt'); },
+  count: () => { screens.hud(); window.__over = { phase: 'countdown', time: -2.4 }; },
+  final: () => { screens.hud(); window.__over = { me: { lap: 2 } }; setTimeout(() => (window.__over = { me: { lap: 3 } }), 200); },
+  roll: () => { screens.hud(); window.__over = { me: { item: null, rolling: 1 } }; },
+  finish: () => { screens.hud(); window.__over = { me: { finished: true, place: 2 } }; },
+};
+window.screens = screens;
+const dev = document.getElementById('dev'); if (location.search.includes('nodev')) dev.style.display = 'none';
+for (const k of Object.keys(screens)) dev.append(Object.assign(document.createElement('button'), { textContent: k, onclick: screens[k] }));
+screens[new URLSearchParams(location.search).get('screen') || 'title']();
+let t = 0; // stands in for the real frame loop
+setInterval(() => {
+  if (document.querySelector('.hud')?.hidden !== false) return;
+  t += 0.05;
+  const o = window.__over ?? {};
+  const v = hudView({ time: 47.3 + t, ...o, me: o.me });
+  hud.update(v);
+}, 50);
+</script>
+</body></html>
