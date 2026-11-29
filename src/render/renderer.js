@@ -7,6 +7,7 @@ import { buildTunnels } from './tunnels.js';
 import { buildCrossings } from './animals.js';
 import { buildKart } from './models.js';
 import { createCamera } from './camera.js';
+import { spinStep } from './spin.js';
 import * as fx from './effects.js';
 import * as tex from './textures.js';
 
@@ -220,11 +221,7 @@ export function createRenderer(canvas) {
     u.tilt.rotation.x = r.pitch;
     u.tilt.position.y = speed > 0.5 ? Math.abs(Math.sin(clock * hz + r.phase)) * shake : 0;
 
-    // Spin: keep turning until a whole number of turns, so it never snaps back.
-    if (k.spin > 0 || r.spinAngle > 0) {
-      r.spinAngle += dt * 11;
-      if (k.spin <= 0 && r.spinAngle >= Math.ceil(r.spinAngle / TAU - 0.0001) * TAU) r.spinAngle = 0;
-    }
+    r.spinAngle = spinStep(r.spinAngle, k.spin > 0, dt);
     u.spinner.rotation.y = r.spinAngle;
 
     for (const wl of u.wheels) {

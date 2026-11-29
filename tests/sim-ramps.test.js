@@ -129,7 +129,7 @@ test('on a path, progress only rises and equals the road distance at the exit', 
   assert.ok(Math.abs(k.lat) <= track.half + 0.5);
 });
 
-test('the path saves time over staying on the road', () => {
+test('the path saves a little time over staying on the road, and only a little', () => {
   const c = track.cuts[0], sp = spec({ assist: true, autoGas: true });
   const goal = (k0) => k0.prog + lapDelta(track, c.to, k0.s) + 40;
   const time = (k, lane) => {
@@ -140,7 +140,7 @@ test('the path saves time over staying on the road', () => {
   };
   const viaPath = time(put(c.from - 15, c.side * track.half * 0.55, 20), c.side * 0.55);
   const onRoad = time(put(c.from - 15, 0, 20), 0);
-  assert.ok(viaPath < onRoad - 1, `${viaPath} vs ${onRoad}`);
+  assert.ok(viaPath < onRoad - 0.2 && viaPath > onRoad - 1, `${viaPath} vs ${onRoad}`);
 });
 
 test('laps and the finish count when a path is used on every lap, even across the start line', () => {

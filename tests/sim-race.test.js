@@ -147,7 +147,7 @@ test('bubble blocks a puddle', () => {
   assert.ok(race.events.some((e) => e.type === 'hit' && e.blocked));
 });
 
-test('comet: fast, rides over puddles, spins karts it touches for 0.7 s, bubble absorbs it', () => {
+test('comet: fast, rides over puddles, spins karts it touches for a moment, bubble absorbs it', () => {
   const race = createRace(track, [kid, bot(1), bot(2)], { seed: 5 });
   startRacing(race);
   const [me, a, b] = race.karts;
@@ -163,7 +163,7 @@ test('comet: fast, rides over puddles, spins karts it touches for 0.7 s, bubble 
   // Touch a plain kart.
   Object.assign(a, { x: me.x + 1, z: me.z });
   stepRace(race, {}, DT);
-  assert.ok(a.spin > 0.5 && a.spin <= 0.7);
+  assert.ok(a.spin > 0.3 && a.spin <= 0.45);
   // Touch a bubbled kart: the bubble pops instead.
   b.bubble = 5;
   Object.assign(b, { x: me.x - 1, z: me.z });
