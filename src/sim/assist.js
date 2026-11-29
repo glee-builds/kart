@@ -10,7 +10,8 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // Returns the input to feed stepKart. Mutates only kart.lane.
 export function guide(kart, input, track, dt) {
   // Steering right (+1) moves the lane right, which is a smaller lane value.
-  kart.lane = clamp(kart.lane - input.steer * ASSIST.laneRate * dt, -ASSIST.laneLimit, ASSIST.laneLimit);
+  const rate = kart.isBot ? ASSIST.laneRate : ASSIST.playerLaneRate;
+  kart.lane = clamp(kart.lane - input.steer * rate * dt, -ASSIST.laneLimit, ASSIST.laneLimit);
 
   // Pure pursuit: aim at a point a little way down the road, in our lane.
   const v = Math.max(kart.v, 0);

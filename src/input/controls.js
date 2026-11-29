@@ -1,8 +1,5 @@
 // Keyboard, touch buttons and tilt, merged into one input: { steer, gas, brake, use }.
-const FULL_TURN = 50;  // degrees of wheel turn for full steer (25 felt twitchy on a real phone)
-const DEAD = 7;        // degrees ignored around straight
-const PORTRAIT_SOFT = 0.3; // portrait only: share of the usual response for small turns
-const SMOOTH = 0.15;   // 0..1, higher follows the wheel faster
+import { createTilt } from './tilt.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const isTouch = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
@@ -62,21 +59,20 @@ export function createControls(root) {
   addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) keys.delete(k); });
   addEventListener('blur', () => keys.clear());
 
+  const wheel = createTilt();
+  let lastT = 0;
   function onOrient(e) {
     if (e.beta == null || e.gamma == null) return;
     tiltOn = true;
+    const now = performance.now() / 1000, dt = lastT ? now - lastT : 0;
+    lastT = now;
     const a = wheelAngle(e);
-    if (a == null) return void (tilt *= 1 - SMOOTH); // lying flat: ease back to straight
-    raw = a;
-    if (zero == null) zero = level(a);
-    let d = a - zero;
-    d = ((d + 540) % 360) - 180; // wrap across +-180
-    const mag = Math.max(0, Math.abs(d) - DEAD) / (FULL_TURN - DEAD);
-    let m = clamp(mag, 0, 1);
-    // Upright (portrait) phones are held flatter, which makes a small lean read as a big turn:
-    // there the first part of the turn is 70% gentler, and full lock is still reachable.
-    if (innerHeight > innerWidth) m = PORTRAIT_SOFT * m + (1 - PORTRAIT_SOFT) * m ** 3;
-    tilt += (Math.sign(d) * m - tilt) * SMOOTH;
+    if (a != null) {
+      raw = a;
+      if (zero == null) zero = level(a);
+    }
+    const d = a == null ? null : ((a - zero + 540) % 360) - 180; // wrap across +-180
+    tilt = wheel.update(d, innerHeight > innerWidth, dt);
   }
 
   // Turning the device mid-race changes which way is "level": zero the wheel again once it settles.
@@ -122,7 +118,7 @@ export function createControls(root) {
       (which === 'gas' ? gasBtn : brakeBtn).append(coachEl);
       return true;
     },
-    calibrate() { if (raw != null) { zero = level(raw); tilt = 0; } },
+    calibrate() { if (raw != null) { zero = level(raw); tilt = 0; wheel.reset(); } },
     setAutoGas(v) { autoGas = !!v; paint(); },
     show() { el.hidden = !isTouch(); },
     hide() { el.hidden = true; keys.clear(); },
