@@ -5,8 +5,8 @@ export const TICK = 1 / 60; // sim step, seconds
 export const SNAP_HZ = 20; // host snapshots per second
 export const MAX_PLAYERS = 4;
 // The public relay that lets devices find each other by room code
-// (see docs/multiplayer.md). Empty until the relay is deployed.
-export const RELAY_URL = '';
+// (see docs/multiplayer.md). Empty turns racing together off.
+export const RELAY_URL = 'wss://safari-sprint-relay.glee-builds.workers.dev';
 
 export const COUNTDOWN = 3; // seconds before GO
 
