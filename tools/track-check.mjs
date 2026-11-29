@@ -9,6 +9,7 @@ import { TRACKS } from '../src/tracks/index.js';
 import { buildTrack, pointAt, locate, lapDelta } from '../src/sim/track.js';
 import { PHYS } from '../src/config.js';
 
+const TUNNEL_STYLES = ['rock', 'falls', 'cave'];
 export const LIMITS = {
   minLap: 700, maxLap: 1200,
   minRadius: 16,
@@ -119,6 +120,7 @@ export function checkTrack(def) {
   // (start line, pads, item rows, ramps, crossings, secret path ends).
   (def.tunnels || []).forEach((u, k) => {
     const s0 = u.from * L, len = lapGap(L, s0, u.to * L);
+    if (!TUNNEL_STYLES.includes(u.style)) err(`tunnel ${k} has style ${u.style}, want one of ${TUNNEL_STYLES.join(', ')}`);
     if (len < LIMITS.tunnelMin || len > LIMITS.tunnelMax) err(`tunnel ${k} is ${len.toFixed(0)} m long, want ${LIMITS.tunnelMin} to ${LIMITS.tunnelMax}`);
     const inside = (s) => { const d = ((s - s0) % L + L) % L; return d > L - LIMITS.tunnelClear || d < len + LIMITS.tunnelClear; };
     const marks = [...things, { what: 'the start line', s: 0 }, ...track.cuts.flatMap((c, i) => [{ what: `shortcut ${i} entrance`, s: c.from }, { what: `shortcut ${i} exit`, s: c.to }])];

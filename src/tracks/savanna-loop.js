@@ -16,6 +16,10 @@
 //          the road and crosses no other part of the track.
 // tunnels  covered stretches of road from lap fraction `from` to `to`: a
 //          rocky hill, a cave or the space behind a waterfall. Looks only.
+//          `style` is how it looks: 'rock' (a kopje with an acacia on top, for a
+//          day track), 'falls' (a jungle cliff with a waterfall over the
+//          mouth, which replaces the waterfall scenery hint) or 'cave'
+//          (sandstone with glowing crystals, for a night track).
 // crossings  a small herd of `animal` ('elephant' | 'tortoise' | 'camel')
 //          walks across the road at lap fraction `at` every few seconds.
 //          Touching one is a soft bump; guided steering goes round them.
@@ -52,7 +56,7 @@ export default {
   ramps: [{ at: 0.05 }, { at: 0.84 }],
   // Cuts across the inside of the S-bend through the middle of the lap.
   shortcuts: [{ from: 0.26, to: 0.43, side: 1 }],
-  tunnels: [{ from: 0.645, to: 0.73 }],
+  tunnels: [{ from: 0.645, to: 0.73, style: 'rock' }],
   crossings: [{ at: 0.55, animal: 'elephant' }],
   theme: {
     skyTop: '#3fa9f5',
