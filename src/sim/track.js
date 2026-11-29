@@ -60,7 +60,8 @@ export function buildTrack(def) {
   // crossings: where a herd of animals walks across the road (see sim/crossing.js).
   track.crossings = (def.crossings || []).map((c) => ({ s: c.at * length, animal: c.animal }));
   // tunnels: covered stretches of road, from lap distance s0 to s1 (scenery only).
-  track.tunnels = (def.tunnels || []).map((u) => ({ s0: u.from * length, s1: u.to * length }));
+  // `style` is passed through for the renderer; the sim never reads it.
+  track.tunnels = (def.tunnels || []).map((u) => ({ s0: u.from * length, s1: u.to * length, style: u.style }));
   track.cuts = (def.shortcuts || []).map((c) => {
     const from = c.from * length, to = c.to * length, off = c.side * (track.half + SHOULDER);
     const a = pointAt(track, from, off), b = pointAt(track, to, off), len = Math.hypot(b.x - a.x, b.z - a.z);

@@ -21,7 +21,7 @@ export default {
     { from: 0.35, to: 0.52, side: 1 },
     { from: 0.845, to: 0.971, side: 1 },
   ],
-  tunnels: [{ from: 0.285, to: 0.33 }],
+  tunnels: [{ from: 0.285, to: 0.33, style: 'falls' }],
   crossings: [{ at: 0.66, animal: 'tortoise' }],
   theme: {
     skyTop: '#2f9fb8',

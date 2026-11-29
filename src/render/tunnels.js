@@ -1,7 +1,7 @@
-// Tunnels: a covered stretch of road (track.tunnels = [{ s0, s1 }], lap distances in metres).
-// Three looks, picked from the track: a rocky kopje with grass on top (savanna), a mossy cliff the
-// waterfall pours down in front of (a day track with a waterfall), and a sandstone cave with glowing
-// crystals and lanterns (night). Everything is swept along the centre line and merged: about five
+// Tunnels: a covered stretch of road (track.tunnels = [{ s0, s1, style }], lap distances in metres).
+// Three looks, chosen by each tunnel's `style` in the track data (see savanna-loop.js): a rocky
+// kopje with grass on top ('rock'), a mossy cliff the waterfall pours down in front of ('falls'),
+// and a sandstone cave with glowing crystals and lanterns ('cave'). Everything is swept along the centre line and merged: about five
 // draw calls and a few thousand triangles per tunnel. Inside is dark by vertex colour only, no lights.
 import * as THREE from 'three';
 import { PHYS } from '../config.js';
@@ -82,10 +82,16 @@ function curtainTexture() {
   }, { repeat: true });
 }
 
+// Older track data has no `style` on its tunnels: guess it from the track (a waterfall by day is
+// 'falls', any other day is 'rock', night is 'cave').
+function guessStyle(track, L) {
+  if (L.day && (track.def.scenery ?? []).some((h) => h.type === 'waterfall')) return 'falls';
+  return L.day ? 'rock' : 'cave';
+}
+
 function buildOne(track, u, group, anims, lowHide, id) {
   const T = track.def.theme, L = look(T), rand = rng(31 + id * 17);
-  const hasFalls = (track.def.scenery ?? []).some((h) => h.type === 'waterfall') && L.day;
-  const st = STYLES[hasFalls ? 'falls' : L.day ? 'rock' : 'cave'];
+  const style = STYLES[u.style] ? u.style : guessStyle(track, L), st = STYLES[style];
   const night = !L.day, wallLat = track.half + PHYS.wallMargin, Wi = wallLat + 3.5, len = u.s1 - u.s0;
   const dim = night ? 0.8 : 0.62, C = (h) => new THREE.Color(h);
   const tmp = new THREE.Color();
@@ -98,7 +104,7 @@ function buildOne(track, u, group, anims, lowHide, id) {
     lamps.push({ x: p.x, y: 5.6, z: p.z, c: C(st.lamp), k: st.lampGlow });
   }
   const crystals = [];
-  if (night) {
+  if (style === 'cave') {
     const n = Math.max(4, Math.round(len / 7));
     for (let i = 0; i < n; i++) {
       const s = u.s0 + 3 + ((i + rand() * 0.6) / n) * (len - 6), side = i % 2 ? 1 : -1, p = pointAt(track, s, side * (Wi - 1.4));
@@ -190,17 +196,17 @@ function buildOne(track, u, group, anims, lowHide, id) {
       parts.push([ico, st.boulders[i % 4], xf(q.x, y + 0.3, q.z, 1.7, 1.5, 1.7, i, i * 2, 0)]);
       void p;
     }
-    for (let n = 0; n < (hasFalls ? 22 : 9); n++) {
+    for (let n = 0; n < (style === 'falls' ? 22 : 9); n++) {
       const i = 1 + Math.floor(rand() * (M - 1)), [lat, y] = outside(st.Wo, Hs(s), i), [li, yi] = inside(Wi, HI, i);
       const k = 0.35 + rand() * 0.5, la = li + (lat - li) * k, ya = yi + (y - yi) * k, sc = 1.8 + rand() * 2.2, q = pointAt(track, s + (s === u.s0 ? -0.8 : 0.8), la);
       parts.push([ico, st.boulders[(rand() * 4) | 0], xf(q.x, ya, q.z, sc * 1.1, sc * 0.9, sc, rand() * 3, rand() * 3, rand())]);
     }
   }
-  if (!night && !hasFalls) { // an acacia on top: a trunk and a flat green crown
+  if (style === 'rock') { // an acacia on top: a trunk and a flat green crown
     const s = u.s0 + len * 0.45, [x, y0, z] = at(s, 1.5, Hs(s) - 0.4);
     parts.push([new THREE.CylinderGeometry(0.3, 0.5, 4.2, 6), '#6b4a2c', xf(x, y0 + 2, z, 1, 1, 1, 0, 0, 0.08)], [dome, '#5f8e2e', xf(x + 0.3, y0 + 4.6, z, 4.6, 1.1, 4.2)], [dome, '#76a63a', xf(x - 0.4, y0 + 5.2, z + 0.4, 3, 0.8, 2.8)]);
   }
-  if (hasFalls) { // hanging vines and fern clumps over the cliff face
+  if (style === 'falls') { // hanging vines and fern clumps over the cliff face
     for (let n = 0; n < 8; n++) {
       const i = 2 + Math.floor(rand() * (M - 3)), [lat, y] = outside(st.Wo, Hs(u.s0), i), q = pointAt(track, u.s0 - 1.6, lat * 0.9), l = 4 + rand() * 7;
       parts.push([new THREE.CylinderGeometry(0.07, 0.07, l, 4), '#4a8f3a', xf(q.x, Math.min(y, Hs(u.s0)) - l / 2 - 1.5, q.z)]);
@@ -221,7 +227,7 @@ function buildOne(track, u, group, anims, lowHide, id) {
   if (glow.length) group.add(new THREE.Mesh(mergeParts(glow), new THREE.MeshBasicMaterial({ vertexColors: true })));
 
   // ---- the waterfall: a veil pouring over the mouth, the karts drive through it
-  if (hasFalls) {
+  if (style === 'falls') {
     const wt = curtainTexture();
     wt.repeat.set(4, 3);
     const H = Hs(u.s0) + 1, W = Wi * 1.9, pa = pointAt(track, u.s0 - 1.5, 0), mat = new THREE.MeshBasicMaterial({ map: wt, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.85 });

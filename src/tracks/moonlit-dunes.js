@@ -20,7 +20,7 @@ export default {
   itemRows: [0.18, 0.34, 0.6, 0.88],
   ramps: [{ at: 0.05 }, { at: 0.82 }],
   shortcuts: [{ from: 0.27, to: 0.415, side: 1 }],
-  tunnels: [{ from: 0.19, to: 0.245 }],
+  tunnels: [{ from: 0.19, to: 0.245, style: 'cave' }],
   crossings: [{ at: 0.64, animal: 'camel' }],
   theme: {
     skyTop: '#0b1233',
