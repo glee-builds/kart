@@ -205,7 +205,7 @@ test('race state is plain JSON', () => {
 
 // Easy, but a real race: the quick CPU racer wins some.
 test('a human who never steers often finishes first or second, and wins some', () => {
-  let wins = 0, top2 = 0, seeds = 10;
+  let wins = 0, top2 = 0, seeds = 30; // enough races that one lucky or unlucky item does not decide it
   for (let seed = 1; seed <= seeds; seed++) {
     const race = createRace(track, [kid, bot(1), bot(2), bot(3)], { seed, laps: 3 });
     let s = seed * 7919;
@@ -214,7 +214,7 @@ test('a human who never steers often finishes first or second, and wins some', (
     if (race.karts[0].place === 1) wins++;
     if (race.karts[0].place <= 2) top2++;
   }
-  assert.ok(top2 >= 6 && wins >= 2, `won ${wins}, top two ${top2} of ${seeds}`);
+  assert.ok(top2 >= 15 && wins >= 5, `won ${wins}, top two ${top2} of ${seeds}`);
 });
 
 test('a finished kart keeps driving itself and the race ends 20 s after the first finisher', () => {

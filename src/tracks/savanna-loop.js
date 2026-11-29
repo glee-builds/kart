@@ -14,6 +14,11 @@
 //          fraction `from` is carried straight to lap fraction `to`.
 //          `node tools/track-check.mjs` checks that each one is shorter than
 //          the road and crosses no other part of the track.
+// tunnels  covered stretches of road from lap fraction `from` to `to`: a
+//          rocky hill, a cave or the space behind a waterfall. Looks only.
+// crossings  a small herd of `animal` ('elephant' | 'tortoise' | 'camel')
+//          walks across the road at lap fraction `at` every few seconds.
+//          Touching one is a soft bump; guided steering goes round them.
 // scenery  hints for the renderer; unknown types are ignored.
 // theme    colours for the renderer. Optional keys, each with a default:
 //          mood       'day' | 'night' (default 'night'): picks lights, fog, stars
@@ -48,6 +53,8 @@ export default {
   ramps: [{ at: 0.05 }, { at: 0.84 }],
   // Cuts across the inside of the S-bend through the middle of the lap.
   shortcuts: [{ from: 0.26, to: 0.43, side: 1 }],
+  tunnels: [{ from: 0.645, to: 0.73 }],
+  crossings: [{ at: 0.55, animal: 'elephant' }],
   theme: {
     skyTop: '#3fa9f5',
     skyBottom: '#ffe3a3',

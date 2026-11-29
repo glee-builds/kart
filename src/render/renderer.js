@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { RACERS, RAMP } from '../config.js';
 import { buildTrackMesh } from './trackMesh.js';
 import { buildScenery, look } from './scenery.js';
+import { buildTunnels } from './tunnels.js';
+import { buildCrossings } from './animals.js';
 import { buildKart } from './models.js';
 import { createCamera } from './camera.js';
 import * as fx from './effects.js';
@@ -40,7 +42,7 @@ export function createRenderer(canvas) {
   const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), fill = new THREE.DirectionalLight();
   scene.add(hemi, key, fill);
 
-  let track = null, trackMesh = null, scenery = null;
+  let track = null, trackMesh = null, scenery = null, tunnels = null, crossings = null;
   const karts = new Map(), boxes = new Map(), hazards = new Map();
   let clock = 0, w = 0, h = 0;
 
@@ -65,6 +67,7 @@ export function createRenderer(canvas) {
     dust.setShare(preset.parts);
     tex.setAnisotropy(preset.aniso);
     scenery?.setQuality(level);
+    tunnels?.setQuality(level);
     resize(); // the one place the pixel ratio is applied, so the canvas stays sharp and sized right
     if (!pinned) writeSaved(level);
   }
@@ -101,12 +104,15 @@ export function createRenderer(canvas) {
   }
 
   function setTrack(t) {
-    for (const o of [trackMesh, scenery]) if (o) (scene.remove(o.group), o.dispose());
+    for (const o of [trackMesh, scenery, tunnels, crossings]) if (o) (scene.remove(o.group), o.dispose());
     track = t;
     trackMesh = buildTrackMesh(t);
     scenery = buildScenery(t);
-    scene.add(trackMesh.group, scenery.group);
+    tunnels = buildTunnels(t);
+    crossings = buildCrossings(t);
+    scene.add(trackMesh.group, scenery.group, tunnels.group, crossings.group);
     scenery.setQuality(level);
+    tunnels.setQuality(level);
     trackAt = performance.now();
     resetWindow(trackAt);
     calmMs = 0;
@@ -138,7 +144,7 @@ export function createRenderer(canvas) {
     const holder = fx.makeHolder(), cloud = fx.makeSlowCloud();
     root.add(holder.root, cloud);
     return { root, shadow, bubble, holder, cloud, flameSc: 1, comet: fx.makeComet(scene, root), tag: null, tagName: null, color, racer: k.racer, kartId: k.kartId,
-      roll: 0, pitch: 0, wasAir: 0, puff: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0 };
+      roll: 0, pitch: 0, wobble: 0, safe: 0, wasAir: 0, puff: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0 };
   }
   function dropRig(r) {
     scene.remove(r.root);
@@ -170,6 +176,24 @@ export function createRenderer(canvas) {
     } else r.puff = 0;
   }
 
+  // A soft puff of dust and leaves, and a wobble. Called from a race event or when a bump is seen in the view.
+  const bumpLeaves = ['#f0dcaa', '#8fd04e', '#f6ecc8'];
+  function animalBump(k, r) {
+    if (r.wobble > 0.3) return; // already shown for this bump
+    r.wobble = 0.8;
+    const n = Math.max(4, Math.round(16 * preset.parts)), fx0 = Math.sin(k.h), fz0 = Math.cos(k.h), lx = fz0, lz = -fx0;
+    for (let i = 0; i < n; i++) { // out to both sides and up, where the camera can see it
+      const side = i % 2 ? 1 : -1, sp = 2.2 + Math.random() * 2.2;
+      dust.emit(k.x + fx0 * 0.4 + lx * side * 0.9, 0.4, k.z + fz0 * 0.4 + lz * side * 0.9, lx * side * sp + fx0 * 1.5, 2 + Math.random() * 2, lz * side * sp + fz0 * 1.5, bumpLeaves[i % 3], 0.7 + Math.random() * 0.5);
+    }
+  }
+  // Race events from the session ({ type: 'animal', id }): optional, the view alone is enough to see a bump.
+  function event(e) {
+    if (e?.type !== 'animal') return;
+    const k = [...karts.entries()].find(([id]) => id === e.id);
+    if (k) animalBump({ x: k[1].root.position.x, z: k[1].root.position.z, h: k[1].root.rotation.y }, k[1]);
+  }
+
   function updateKart(k, r, dt) {
     const u = r.root.userData, speed = Math.abs(k.v);
     // After a ramp: a hop along a parabola, nose up then nose down; the shadow stays on the
@@ -185,7 +209,13 @@ export function createRenderer(canvas) {
     // Lean into the turn, bob on the road, shake a little on grass.
     r.roll += (-k.steer * 0.13 * Math.min(1, speed / 14) - r.roll) * Math.min(1, dt * 10);
     const shake = k.offroad ? 0.05 : 0.018, hz = k.offroad ? 38 : 11;
-    u.tilt.rotation.z = r.roll;
+    // After a friendly bump with an animal: a little shake that settles.
+    const bumped = k.safe > r.safe + 0.3 && crossings?.near(k.x, k.z);
+    r.safe = k.safe || 0;
+    if (bumped) animalBump(k, r);
+    r.wobble = Math.max(0, r.wobble - dt);
+    const wob = r.wobble > 0 ? Math.sin(r.wobble * 22) * r.wobble * 0.22 : 0;
+    u.tilt.rotation.z = r.roll + wob;
     u.tilt.rotation.x = r.pitch;
     u.tilt.position.y = speed > 0.5 ? Math.abs(Math.sin(clock * hz + r.phase)) * shake : 0;
 
@@ -322,13 +352,15 @@ export function createRenderer(canvas) {
     streaks.update(me, cam.camera.position, clock, dt, preset.streak);
     trackMesh.update(clock);
     scenery.update(cam.camera.position, clock);
+    tunnels.update(clock);
+    crossings.update(view.time, dt, cam.camera.position);
     gl.render(scene, cam.camera);
   }
 
   function dispose() {
     for (const r of karts.values()) dropRig(r);
     karts.clear();
-    for (const o of [trackMesh, scenery]) o?.dispose();
+    for (const o of [trackMesh, scenery, tunnels, crossings]) o?.dispose();
     dust.dispose();
     streaks.dispose();
     pads.dispose();
@@ -354,5 +386,5 @@ export function createRenderer(canvas) {
     };
   }
   resize();
-  return { setTrack, render, resize, dispose };
+  return { setTrack, render, resize, dispose, event };
 }

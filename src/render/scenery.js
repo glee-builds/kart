@@ -195,6 +195,16 @@ export function pathDistance(track, x, z) {
   return best;
 }
 
+// Where scenery must stay away from every tunnel: discs along the road, wider than the hill.
+export function tunnelKeepOut(track) {
+  const out = [];
+  for (const u of track.tunnels ?? []) for (let s = u.s0 - 12; s <= u.s1 + 12; s += 9) {
+    const p = pointAt(track, s, 0);
+    out.push({ x: p.x, z: p.z, r: 36 });
+  }
+  return out;
+}
+
 // Scatter helpers shared by every ground scenery type: where things may stand
 // (never on the road, inside the fence, or on a secret path) and how to draw them
 // as instanced meshes. Placement uses the seeded random so it is the same every time.
@@ -631,7 +641,9 @@ export function buildScenery(track) {
   if (ground) {
     S = makeScatter(track, rand, group);
     const hint = (t) => hints.find((h) => h.type === t);
-    if (hint('waterfall')) anims.push(...waterfall(S, hint('waterfall'), group)); // first, so it reserves its ground
+    S.block.push(...tunnelKeepOut(track));
+    // A track with a tunnel pours its waterfall over the tunnel mouth instead (tunnels.js).
+    if (hint('waterfall') && !(track.tunnels ?? []).length) anims.push(...waterfall(S, hint('waterfall'), group)); // first, so it reserves its ground
     if (hint('savanna')) savanna(S, hint('savanna'));
     if (hint('jungle')) jungle(S, hint('jungle'));
     if (hint('dunes')) far.add(dunes(S, hint('dunes'), rand, group, T, L));

@@ -99,6 +99,25 @@ export const SHORTCUT = { mouth: 9, lane: 0.5, gain: 1.5, minSpeed: 13, speed: 2
 // Rocket start: hold Brake during the countdown and let go within `window`
 // seconds after GO (with auto gas off: press Gas in that window) for `time`
 // seconds of boost. Letting go early or late just starts normally.
+// Animal crossings: a small herd walks across the road and back on a fixed
+// timetable (worked out from the race clock, so every device agrees). Touching
+// one is a soft bump: the kart drops to `keep` of its speed and cannot be bumped
+// again for `safe` seconds. A bubble or comet shrugs it off; a jump flies over.
+// Guided steering (and the CPU racers) slide around the herd by themselves.
+export const CROSSING = {
+  period: 16, // seconds from one crossing to the next (each one walks the other way)
+  speed: 3.2, // m/s the herd walks
+  margin: 6, // metres beyond the kerb where they start and stop
+  keep: 0.5, safe: 1.5,
+  sight: 1.3, // seconds ahead that guided steering looks for the herd
+  clear: 1.2, // metres of room guided steering leaves around an animal
+  animals: { // r: bump radius in metres; n: herd size; gap: metres between them
+    elephant: { r: 2.1, n: 2, gap: 10 },
+    tortoise: { r: 1.3, n: 3, gap: 4.5 },
+    camel: { r: 1.6, n: 3, gap: 5.5 },
+  },
+};
+
 export const START_BOOST = { window: 0.5, time: 2 };
 // Slipstream: stay within `dist` metres behind another kart, no more than
 // `width` metres to either side, for `build` seconds and the kart gains

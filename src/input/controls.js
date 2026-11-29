@@ -1,6 +1,7 @@
 // Keyboard, touch buttons and tilt, merged into one input: { steer, gas, brake, use }.
 const FULL_TURN = 50;  // degrees of wheel turn for full steer (25 felt twitchy on a real phone)
 const DEAD = 7;        // degrees ignored around straight
+const PORTRAIT_SOFT = 0.3; // portrait only: share of the usual response for small turns
 const SMOOTH = 0.15;   // 0..1, higher follows the wheel faster
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const isTouch = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
@@ -71,7 +72,11 @@ export function createControls(root) {
     let d = a - zero;
     d = ((d + 540) % 360) - 180; // wrap across +-180
     const mag = Math.max(0, Math.abs(d) - DEAD) / (FULL_TURN - DEAD);
-    tilt += (Math.sign(d) * clamp(mag, 0, 1) - tilt) * SMOOTH;
+    let m = clamp(mag, 0, 1);
+    // Upright (portrait) phones are held flatter, which makes a small lean read as a big turn:
+    // there the first part of the turn is 70% gentler, and full lock is still reachable.
+    if (innerHeight > innerWidth) m = PORTRAIT_SOFT * m + (1 - PORTRAIT_SOFT) * m ** 3;
+    tilt += (Math.sign(d) * m - tilt) * SMOOTH;
   }
 
   // Turning the device mid-race changes which way is "level": zero the wheel again once it settles.
