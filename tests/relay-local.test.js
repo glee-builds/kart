@@ -57,6 +57,21 @@ test('host hears leave notices', async () => {
   assert.deepEqual(left, joined);
 });
 
+test('a guest who leaves frees their id for the next one', async () => {
+  const h = await host('VQZH');
+  const joined = [], left = [];
+  h.onJoin((id) => joined.push(id)); h.onLeave((id) => left.push(id));
+  const g1 = await guest('VQZH');
+  await guest('VQZH');
+  await until(() => joined.length === 2);
+  assert.deepEqual(joined, ['g1', 'g2']);
+  g1.close();
+  await until(() => left.length === 1);
+  await guest('VQZH');
+  await until(() => joined.length === 3);
+  assert.deepEqual([left, joined[2]], [['g1'], 'g1']);
+});
+
 test('a fourth guest is refused', async () => {
   await host('FKKM');
   for (let i = 0; i < 3; i++) await guest('FKKM');

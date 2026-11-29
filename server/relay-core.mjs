@@ -1,25 +1,10 @@
 // Room logic for laptop mode (the Cloudflare Worker has its own copy, see cloudflare/worker.js,
 // because Durable Objects have a different socket API).
-//
-// Protocol (shared by both relays)
-//   URL   <base>/room/<CODE>?role=host | guest      CODE = 4 consonants from BCDFGHJKMNPQRSTVWXYZ
-//   One host per room; a second host is closed 4009 "taken".
-//   A guest with no host is closed 4004 "Room not found"; a 4th guest 4003 "Room is full".
-//   Relay -> host:  {"join": id}  {"leave": id}  {"from": id, "d": <guest JSON>}
-//   Host -> relay:  {"to": id | null, "d": <JSON>}   (null = every guest)
-//   Guest -> relay: any JSON; guests receive just "d".
-//   Host leaves: every guest is closed 4001 "Host left".
-//   A socket sending over 1500 messages in 10 seconds is closed 1008 "Too many messages".
-//   Text frames only, over 16 KB dropped. "ping" is answered "pong" and never passed on.
+// The protocol is described once, at the top of cloudflare/rules.js (shared with the Worker).
+import { ROOM_PATH, CLOSE, MAX_GUESTS, MAX_BYTES, MSG_WINDOW_MS, MAX_MSGS, parseHostFrame, freeGuestId, newRate, tooFast } from '../cloudflare/rules.js';
 
-export const MAX_GUESTS = 3;
-export const MAX_BYTES = 16 * 1024;
-// Real play: host 20 a second, guest about 30. The window is long because a phone that
-// stalls on weak wifi delivers everything it queued at once: 40 seconds' worth still fits.
-export const MSG_WINDOW_MS = 10000;
-export const MAX_MSGS = 1500;
-const ROOM_PATH = /^\/room\/([BCDFGHJKMNPQRSTVWXYZ]{4})$/; // same letters as CODE_ALPHABET in src/net/protocol.js
-const rate = new WeakMap(); // ws -> { t, n }, a fixed window
+export { MAX_GUESTS, MAX_BYTES, MSG_WINDOW_MS, MAX_MSGS };
+const rate = new WeakMap(); // ws -> { t, n }
 
 const rooms = new Map(); // code -> { host, guests: Map(id -> ws) }
 
@@ -38,29 +23,26 @@ export function join(ws, { code, role }) {
   let room = rooms.get(code);
   ws.on('error', () => {});
   if (role === 'host') {
-    if (room?.host) return ws.close(4009, 'taken');
-    room = { host: ws, guests: new Map(), next: 1 };
+    if (room?.host) return ws.close(CLOSE.TAKEN.code, CLOSE.TAKEN.reason);
+    room = { host: ws, guests: new Map() };
     rooms.set(code, room);
     ws.on('message', (data, isBinary) => {
       const text = accept(ws, data, isBinary);
       if (text === null) return;
-      try {
-        const m = JSON.parse(text);
-        if (!m || typeof m !== 'object' || m.d === undefined) return;
-        const out = JSON.stringify(m.d);
-        if (m.to == null) room.guests.forEach((g) => send(g, out));
-        else if (room.guests.has(String(m.to))) send(room.guests.get(String(m.to)), out);
-      } catch {} // a bad frame must never throw out of the listener
+      const frame = parseHostFrame(text);
+      if (!frame) return;
+      if (frame.to === null) room.guests.forEach((g) => send(g, frame.out));
+      else if (room.guests.has(frame.to)) send(room.guests.get(frame.to), frame.out);
     });
     ws.on('close', () => {
       rooms.delete(code);
-      room.guests.forEach((g) => g.close(4001, 'Host left'));
+      room.guests.forEach((g) => g.close(CLOSE.HOST_LEFT.code, CLOSE.HOST_LEFT.reason));
     });
     return;
   }
-  if (!room) return ws.close(4004, 'Room not found');
-  if (room.guests.size >= MAX_GUESTS) return ws.close(4003, 'Room is full');
-  const id = 'g' + room.next++;
+  if (!room) return ws.close(CLOSE.NOT_FOUND.code, CLOSE.NOT_FOUND.reason);
+  if (room.guests.size >= MAX_GUESTS) return ws.close(CLOSE.FULL.code, CLOSE.FULL.reason);
+  const id = freeGuestId(room.guests.keys());
   room.guests.set(id, ws);
   send(room.host, JSON.stringify({ join: id }));
   ws.on('message', (data, isBinary) => {
@@ -80,9 +62,8 @@ function accept(ws, data, isBinary) {
   if (isBinary || data.length > MAX_BYTES) return null;
   const text = data.toString();
   if (text === 'ping') { send(ws, 'pong'); return null; }
-  const now = Date.now();
   let r = rate.get(ws);
-  if (!r || now - r.t >= MSG_WINDOW_MS) rate.set(ws, (r = { t: now, n: 0 }));
-  if (++r.n > MAX_MSGS) { ws.close(1008, 'Too many messages'); return null; }
+  if (!r) rate.set(ws, (r = newRate()));
+  if (tooFast(r, Date.now())) { ws.close(CLOSE.TOO_FAST.code, CLOSE.TOO_FAST.reason); return null; }
   return text;
 }

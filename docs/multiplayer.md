@@ -67,6 +67,6 @@ The host can turn on a cup (`session.setOptions({ cup: true })`): one race on ev
 
 ## For programmers
 
-The message format is described at the top of `cloudflare/worker.js` and `server/relay-core.mjs`. The browser side is `src/net/relay.js`. Tests: `npm test` covers laptop mode. To test the Cloudflare version, run `npx wrangler dev` in `cloudflare/`, then `RELAY_WORKER_URL=ws://localhost:8787 node --test tests/relay-worker.test.js`.
+The message format, limits and close codes live once in `cloudflare/rules.js`; `cloudflare/worker.js` and `server/relay-core.mjs` both import it. The browser side is `src/net/relay.js`. Tests: `npm test` covers laptop mode. To test the Cloudflare version, run `npx wrangler dev` in `cloudflare/`, then `RELAY_WORKER_URL=ws://localhost:8787 node --test tests/relay-worker.test.js`.
 
 The tests that cover dropped connections, stalls and the cup are `tests/net-resilience.test.js` and `tests/net-cup.test.js`. The `local` transport has a test hook: `session.cutLink()` on a guest drops its connection, and `net.blocked = true` stops that guest joining again until set back to `false` (`net.backoff` and `net.rejoinMs` shorten the retry timing).
