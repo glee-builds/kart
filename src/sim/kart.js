@@ -1,8 +1,8 @@
 // One kart, one step. Depends only on its arguments, so a guest can use it to
 // predict its own kart. Conventions: heading h, forward = (sin h, cos h);
 // steer +1 is RIGHT, which makes h smaller.
-import { PHYS, ITEMS, KARTS, RACERS, CATCH_UP } from '../config.js';
-import { locate, gridSlot, lapDelta } from './track.js';
+import { PHYS, ITEMS, KARTS, RACERS, CATCH_UP, RAMP, SHORTCUT, ASSIST } from '../config.js';
+import { locate, gridSlot, lapDelta, pointAt } from './track.js';
 import { guide } from './assist.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -14,6 +14,9 @@ const SPIN_SPEED = 0.5; // share of top speed while spinning: slow, never a stop
 const PAD_BOOST = 1.2; // seconds of boost from a pad
 const PAD_HALF_LEN = 3.5, PAD_HALF_WIDTH = 3; // metres
 const WALL_SCRUB = 0.97; // speed kept after sliding along the barrier
+const TAKEOFF = 8; // m/s needed to leave a ramp
+const AIR_TURN = 0.4; // share of the steering that works in the air
+const PATH_EASE = 6; // per second: how fast a kart settles onto a secret path
 const NEUTRAL = { steer: 0, gas: 0, brake: 0, use: 0 };
 
 // The kart's tunables: PHYS scaled by the chosen kart and the racer's perk,
@@ -61,6 +64,9 @@ export function makeKart(id, slot, track) {
     help: 0, // 0..1, how far behind the leader (the race sets it): adds top speed
     lane: clamp(loc.lat / track.half, -1, 1),
     pad: -1, // boost pad being touched, so one pass counts once
+    air: 0, // seconds left in the air after a ramp
+    cut: -1, // secret path being driven (index in track.cuts), or -1
+    cutT: 0, // metres travelled along it
   };
 }
 
@@ -71,10 +77,45 @@ function driverInput(kart, input, track, spec, dt) {
   return spec.assist ? guide(kart, raw, track, dt) : raw;
 }
 
-// Returns the index of a boost pad newly driven over, or -1.
+// Is the kart pointing the way the road runs?
+const forward = (kart, track) => track.tx[kart.hint] * Math.sin(kart.h) + track.tz[kart.hint] * Math.cos(kart.h) > 0;
+const lapOf = (kart, track, spec) => clamp(Math.floor(kart.prog / track.length) + 1, 1, spec.laps);
+
+// On a secret path the kart is carried along the straight line, input ignored.
+// Progress runs from where it entered to the road distance at the exit.
+function followPath(kart, track, spec, dt) {
+  const c = track.cuts[kart.cut], dx = Math.sin(c.h), dz = Math.cos(c.h);
+  kart.steer -= kart.steer * Math.min(1, spec.steerResponse * dt);
+  kart.v = c.speed;
+  kart.cutT += kart.v * dt;
+  kart.h = c.h;
+  const before = kart.s;
+  if (kart.cutT >= c.length) { // back onto the road at the edge, heading along it
+    const e = pointAt(track, c.to, c.side * track.half);
+    Object.assign(kart, { x: e.x, z: e.z, h: e.h, s: c.to, lat: c.side * track.half, hint: e.i, cut: -1, cutT: 0 });
+    kart.lane = clamp(c.side, -ASSIST.laneLimit, ASSIST.laneLimit); // guided steering eases inward from here
+  } else {
+    const w = ((kart.x - c.ax) * dz - (kart.z - c.az) * dx) * Math.exp(-PATH_EASE * dt); // sideways offset fades
+    kart.x = c.ax + dx * kart.cutT + dz * w;
+    kart.z = c.az + dz * kart.cutT - dx * w;
+    const along = c.from + lapDelta(track, c.to, c.from) * (kart.cutT / c.length);
+    kart.s = ((along % track.length) + track.length) % track.length;
+    kart.lat = c.side * track.half;
+    kart.hint = pointAt(track, kart.s).i;
+  }
+  kart.prog += Math.max(0, lapDelta(track, kart.s, before));
+  kart.offroad = false;
+  kart.lap = lapOf(kart, track, spec);
+}
+
+// One step. Returns what happened: { pad: boost pad index or -1, jump: took
+// off from a ramp, secret: index of a secret path entered or -1 }.
 export function stepKart(kart, input, track, spec, dt) {
+  const out = { pad: -1, jump: false, secret: -1 };
+  const flying = kart.air > 0;
+  for (const t of ['boost', 'bubble', 'comet', 'spin', 'slow', 'safe', 'air']) kart[t] = Math.max(0, kart[t] - dt);
+  if (kart.cut >= 0) { followPath(kart, track, spec, dt); return out; }
   const inp = driverInput(kart, input || NEUTRAL, track, spec, dt);
-  for (const t of ['boost', 'bubble', 'comet', 'spin', 'slow', 'safe']) kart[t] = Math.max(0, kart[t] - dt);
 
   // The wheel follows the input smoothly.
   kart.steer += (clamp(inp.steer, -1, 1) - kart.steer) * Math.min(1, spec.steerResponse * dt);
@@ -87,8 +128,11 @@ export function stepKart(kart, input, track, spec, dt) {
   if (kart.spin > 0) top = Math.min(top, SPIN_SPEED * spec.maxSpeed);
   if (kart.slow > 0) top = Math.min(top, SLOW * spec.maxSpeed);
 
+  // In the air nothing slows or speeds the kart: it keeps its take-off speed.
   let v = kart.v;
-  if (inp.brake) {
+  if (flying) {
+    // coasting through the air
+  } else if (inp.brake) {
     // Brake while moving forward, then back up from a standstill.
     if (v > 0.5) v = Math.max(0, v - spec.brake * dt);
     else v = Math.max(-spec.reverseMax, v - spec.accel * dt);
@@ -98,12 +142,12 @@ export function stepKart(kart, input, track, spec, dt) {
   } else {
     v -= Math.sign(v) * Math.min(Math.abs(v), spec.coast * dt);
   }
-  if (v > top) v = Math.max(top, v - (kart.offroad ? spec.offroadDrag : 10) * dt);
+  if (!flying && v > top) v = Math.max(top, v - (kart.offroad ? spec.offroadDrag : 10) * dt);
   kart.v = v;
 
   // Turning: weaker at a standstill, reversed when backing up.
   const grip = 0.2 + 0.8 * Math.min(1, Math.abs(v) / 5);
-  kart.h += -kart.steer * spec.turnRate * grip * (v < -0.3 ? -1 : 1) * dt;
+  kart.h += -kart.steer * spec.turnRate * grip * (flying ? AIR_TURN : 1) * (v < -0.3 ? -1 : 1) * dt;
   kart.x += Math.sin(kart.h) * v * dt;
   kart.z += Math.cos(kart.h) * v * dt;
 
@@ -133,7 +177,31 @@ export function stepKart(kart, input, track, spec, dt) {
   kart.lat = loc.lat;
   kart.hint = loc.i;
   kart.offroad = Math.abs(loc.lat) > track.half;
-  kart.lap = clamp(Math.floor(kart.prog / track.length) + 1, 1, spec.laps);
+  kart.lap = lapOf(kart, track, spec);
+
+  if (flying) {
+    if (kart.air <= 0) kart.boost = Math.max(kart.boost, RAMP.boost); // landed
+    return out;
+  }
+  const ahead = kart.v > 0 && forward(kart, track);
+
+  // Ramps: the whole road width.
+  if (ahead && kart.v > TAKEOFF && track.ramps.some((r) => Math.abs(lapDelta(track, kart.s, r.s)) < RAMP.halfLen)) {
+    kart.air = RAMP.air;
+    out.jump = true;
+    return out;
+  }
+
+  // Secret paths: in from the outer part of the road, near the entrance.
+  if (ahead && !kart.finished) {
+    const i = track.cuts.findIndex((c) => Math.abs(lapDelta(track, kart.s, c.from)) <= SHORTCUT.mouth && kart.lat * c.side >= SHORTCUT.lane * track.half);
+    if (i >= 0) {
+      kart.cut = i;
+      kart.cutT = Math.max(0, lapDelta(track, kart.s, track.cuts[i].from));
+      out.secret = i;
+      return out;
+    }
+  }
 
   // Boost pads.
   let hit = -1;
@@ -145,5 +213,6 @@ export function stepKart(kart, input, track, spec, dt) {
   const fresh = hit >= 0 && hit !== kart.pad;
   if (fresh) kart.boost = Math.max(kart.boost, PAD_BOOST * spec.padTime);
   kart.pad = hit;
-  return fresh ? hit : -1;
+  if (fresh) out.pad = hit;
+  return out;
 }

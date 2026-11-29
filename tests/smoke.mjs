@@ -38,6 +38,20 @@ try {
   await host.getByText('Peanut').first().waitFor();
   check(true, 'two guests joined the lobby');
 
+  // With more than one track, the host picks the second and every guest's lobby shows it.
+  const cards = host.locator('.tcard');
+  if ((await cards.count()) > 1) {
+    const second = cards.nth(1);
+    const id = await second.getAttribute('data-id');
+    await second.click();
+    for (const g of guests) {
+      await g.bringToFront();
+      await g.locator(`.tcard[data-id="${id}"][aria-pressed="true"]`).waitFor({ timeout: 5000 });
+    }
+    check(true, `guests see the host's track choice (${id})`);
+  } else check(true, 'only one track, no picker');
+
+  await host.bringToFront();
   await host.getByText('Start race').click();
   for (const p of [host, ...guests]) await p.locator('.hud:not([hidden])').first().waitFor({ timeout: 30000 });
   check(true, 'everyone sees the race');

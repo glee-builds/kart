@@ -6,7 +6,10 @@
 // Track coordinates: s = metres along the lap (0..length), lat = metres to
 // the left of the centre line (negative = right).
 
+import { PHYS, SHORTCUT } from '../config.js';
+
 const STEP = 1; // target metres between samples
+const SHOULDER = 3; // a secret path starts and ends this far outside the road edge
 
 function catmull(p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t;
@@ -46,7 +49,23 @@ export function buildTrack(def) {
     const ds = Math.hypot(px[b] - px[a], pz[b] - pz[a]) || 1;
     curv[i] = -Math.asin(Math.max(-1, Math.min(1, cross))) / ds; // + = bends left
   }
-  return { def, n, length, half: def.width / 2, px, pz, tx, tz, dist, curv };
+  const track = { def, n, length, half: def.width / 2, px, pz, tx, tz, dist, curv };
+  // Ramps and secret paths, worked out once for the sim and the renderer.
+  // ramps: { s, x, z, h } at the centre of the road.
+  // cuts:  a straight path from (ax, az) beside the road at lap distance
+  //        `from` to (bx, bz) beside the road at `to`, `length` metres long,
+  //        heading `h`; `saved` is how many metres shorter than the road it is
+  //        and `speed` is how fast a kart is carried along it.
+  track.ramps = (def.ramps || []).map((r) => ({ s: r.at * length, ...pointAt(track, r.at * length) }));
+  track.cuts = (def.shortcuts || []).map((c) => {
+    const from = c.from * length, to = c.to * length, off = c.side * (track.half + SHOULDER);
+    const a = pointAt(track, from, off), b = pointAt(track, to, off), len = Math.hypot(b.x - a.x, b.z - a.z);
+    const road = lapDelta(track, to, from);
+    // Paced so the path gains SHORTCUT.gain seconds on the road, however much shorter it is.
+    const speed = Math.max(SHORTCUT.minSpeed, Math.min(SHORTCUT.speed, len / (road / PHYS.maxSpeed - SHORTCUT.gain)));
+    return { from, to, side: c.side, ax: a.x, az: a.z, bx: b.x, bz: b.z, length: len, h: Math.atan2(b.x - a.x, b.z - a.z), saved: road - len, speed };
+  });
+  return track;
 }
 
 // Left of the driving direction. With y up and forward = (tx, tz), left is

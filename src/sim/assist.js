@@ -28,10 +28,10 @@ export function guide(kart, input, track, dt) {
   if (Math.abs(err) > 1) steer = -Math.sign(err);
   else steer = clamp((-v * 2 * Math.sin(err)) / dist / (PHYS.turnRate * grip), -1, 1);
 
-  // Ease off for tight corners ahead (not while boosted: that would fight the boost).
+  // Ease off for tight corners ahead (not while boosted or airborne: that would fight them).
   let gas = input.gas ? 1 : 0, brake = input.brake ? 1 : 0;
   if (brake) gas = 0;
-  if (!(kart.boost > 0 || kart.comet > 0)) {
+  if (!(kart.boost > 0 || kart.comet > 0 || kart.air > 0)) {
     const bend = Math.max(Math.abs(aim.curv), Math.abs(pointAt(track, kart.s + look * 2, 0).curv));
     const target = PHYS.maxSpeed * (1 - (1 - ASSIST.cornerSlow) * clamp(bend / 0.03, 0, 1));
     if (v > target + 0.5) gas = 0;
