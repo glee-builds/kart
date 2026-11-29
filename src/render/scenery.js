@@ -223,12 +223,25 @@ function makeScatter(track, rand, group) {
     return [mx + Math.sin(a) * r, mz + Math.cos(a) * r];
   };
   const cuts = (track.cuts ?? []).length > 0;
+  // Sight lines to each secret-path mouth: a clear disc at the kerb point and a clear lane from the
+  // road 55 m back up to the arch, so trees and rocks never hide the arch from the approaching road.
+  const sight = [];
+  for (const c of track.cuts ?? []) for (const [s0, ex, ez, dx, dz] of [[c.from, c.ax, c.az, Math.sin(c.h), Math.cos(c.h)], [c.to, c.bx, c.bz, -Math.sin(c.h), -Math.cos(c.h)]]) {
+    const kerb = pointAt(track, s0, c.side * (track.half + 0.5)), far = pointAt(track, s0 - 55, c.side * (track.half + 1));
+    sight.push({ kx: kerb.x, kz: kerb.z, fx: far.x, fz: far.z, ax: ex + dx * 6.5, az: ez + dz * 6.5 });
+  }
+  const sightBlocked = (x, z, r) => sight.some((m) => {
+    if (Math.hypot(x - m.kx, z - m.kz) < 10 + r) return true;
+    const sx = m.ax - m.fx, sz = m.az - m.fz, l2 = sx * sx + sz * sz || 1, t = Math.max(0, Math.min(1, ((x - m.fx) * sx + (z - m.fz) * sz) / l2));
+    return Math.hypot(x - m.fx - sx * t, z - m.fz - sz * t) < 7 + r;
+  });
   const place = (count, o) => {
     const out = [];
     for (let tries = 0, n = Math.round(count * (o.fixed ? 1 : S.density)); out.length < n && tries < n * 12; tries++) {
       const sc = o.s0 + rand() * (o.s1 - o.s0), r = o.r * sc, [x, z] = spot(o.near ?? 1, o.min, o.max, o.pow ?? 1.5, o.far ?? 450);
       if (away(x, z) < wallLat + 1 + r) continue;
       if (cuts && pathDistance(track, x, z) < 6 + r + (o.pad ?? 0) * sc) continue; // keep the secret way clear
+      if (cuts && sightBlocked(x, z, r)) continue; // and in sight from the road
       if (block.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < (b.r + r) ** 2)) continue; // set-pieces such as the waterfall
       if (o.big && big.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < (b.r + r) ** 2)) continue;
       if (o.big) big.push({ x, z, r });

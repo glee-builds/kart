@@ -275,7 +275,9 @@ function pathMeshes(track, T, L) {
   const half = track.half, ww = 3, rows = [], arches = [];
   for (const [k, c] of cuts.entries()) {
     const e0 = pointAt(track, c.from, c.side * (half + 0.3)), e1 = pointAt(track, c.to, c.side * (half + 0.3));
-    const pts = [[e0.x, e0.z], [c.ax, c.az], [c.bx, c.bz], [e1.x, e1.z]];
+    // A worn patch runs 4 m out over the road shoulder at each end, fading into the tarmac.
+    const w0 = pointAt(track, c.from, c.side * (half - 3.7)), w1 = pointAt(track, c.to, c.side * (half - 3.7));
+    const pts = [[w0.x, w0.z], [e0.x, e0.z], [c.ax, c.az], [c.bx, c.bz], [e1.x, e1.z], [w1.x, w1.z]], fade = [0, 1, 1, 1, 1, 0], wide = [0.8, 1, 1, 1, 1, 0.8];
     const dirs = pts.slice(1).map((q, i) => { const dx = q[0] - pts[i][0], dz = q[1] - pts[i][1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; });
     let dist = 0;
     pts.forEach((q, i) => {
@@ -284,19 +286,20 @@ function pathMeshes(track, T, L) {
       const ml = Math.hypot(mx, mz) || 1;
       mx /= ml;
       mz /= ml;
-      const f = Math.min(2, 1 / Math.max(0.5, mx * -n1[1] + mz * n1[0]));
+      const f = Math.min(2, 1 / Math.max(0.5, mx * -n1[1] + mz * n1[0])) * wide[i];
       if (i) dist += Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]);
-      rows.push([q[0] + mx * ww * f, q[1] + mz * ww * f, 0, dist / 8], [q[0] - mx * ww * f, q[1] - mz * ww * f, 1, dist / 8], i === pts.length - 1);
+      rows.push([q[0] + mx * ww * f, q[1] + mz * ww * f, 0, dist / 8, fade[i]], [q[0] - mx * ww * f, q[1] - mz * ww * f, 1, dist / 8, fade[i]], i === pts.length - 1);
     });
     arches.push({ x: c.ax + Math.sin(c.h) * 6.5, z: c.az + Math.cos(c.h) * 6.5, h: c.h, k: k * 2 }, { x: c.bx - Math.sin(c.h) * 6.5, z: c.bz - Math.cos(c.h) * 6.5, h: c.h, k: k * 2 + 1 });
   }
   // rows holds [left, right, isLastOfCut] triples per point
-  const pos = [], uv = [], idx = [];
+  const pos = [], uv = [], idx = [], rgba = [];
   let vi = 0, first = true;
   for (let i = 0; i < rows.length; i += 3) {
     const [l, r] = [rows[i], rows[i + 1]];
     pos.push(l[0], 0.02, l[1], r[0], 0.02, r[1]);
     uv.push(l[2], l[3], r[2], r[3]);
+    rgba.push(1, 1, 1, l[4], 1, 1, 1, r[4]);
     if (!first) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
     first = rows[i + 2]; // the next point starts a new cut
     vi += 2;
@@ -304,17 +307,18 @@ function pathMeshes(track, T, L) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(rgba, 4));
   g.setIndex(idx);
-  const dirt = new THREE.Color(T.road).lerp(new THREE.Color(L.day ? '#7a5230' : '#7a6a58'), 0.55);
-  if (!L.day) dirt.multiplyScalar(0.8);
-  const ribbonMesh = new THREE.Mesh(g, basic({ map: tex.pathTexture('#' + dirt.getHexString(), L.day), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }));
+  // Pale sand, clearly lighter than the road and the grass, so the mouth shows from far down the road.
+  const dirt = new THREE.Color(L.day ? '#dcb878' : '#bba78a');
+  const ribbonMesh = new THREE.Mesh(g, basic({ map: tex.pathTexture('#' + dirt.getHexString(), L.day), vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }));
   ribbonMesh.renderOrder = 1;
 
   // Arches, merged into one mesh. Local +z is the way through; the opening is about 6 m wide and 7 m high.
-  const parts = [], dome = new THREE.SphereGeometry(1, 8, 5), ico = new THREE.IcosahedronGeometry(1, 0), cyl = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 7);
-  const greens = ['#3fa84a', '#58bd54', '#2f9440', '#72c85a'], rocks = L.day ? ['#9a8a76', '#8a7a68', '#a89a84', '#7d705f'] : ['#b4a39a', '#a39288', '#c2b3a8', '#94847c'];
+  const parts = [], glow = [], dome = new THREE.SphereGeometry(1, 8, 5), ico = new THREE.IcosahedronGeometry(1, 0), oct = new THREE.OctahedronGeometry(1, 0), cyl = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 7);
+  const greens = ['#3fa84a', '#58bd54', '#2f9440', '#72c85a'], blooms = ['#ff5c93', '#ffd23f', '#ff8a2a', '#ffb0d0'], crystals = ['#7ff3ff', '#ff9cf2', '#ffe27a'], rocks = L.day ? ['#9a8a76', '#8a7a68', '#a89a84', '#7d705f'] : ['#b4a39a', '#a39288', '#c2b3a8', '#94847c'];
   for (const a of arches) {
-    const rnd = seeded(41 + a.k * 7), m = new THREE.Matrix4().makeRotationY(a.h).setPosition(a.x, 0, a.z), one = [];
+    const rnd = seeded(41 + a.k * 7), m = new THREE.Matrix4().makeRotationY(a.h).setPosition(a.x, 0, a.z), one = [], gl = [];
     if (L.day) {
       // A living arch: two straight trunks that bend over into a half-ellipse, with leaf clumps
       // along the curve (a tunnel of leaves about 3 m deep), vines and a few flowers.
@@ -328,26 +332,65 @@ function pathMeshes(track, T, L) {
       for (let i = 0; i < curve.length - 1; i++) {
         const [x0, y0] = curve[i], [x1, y1] = curve[i + 1], d = Math.hypot(x1 - x0, y1 - y0), th = Math.atan2(-(x1 - x0), y1 - y0);
         const f = 1 - Math.abs(i - 6.5) / 14; // thinner at the crown
-        one.push([cyl(0.28 + f * 0.3, 0.3 + f * 0.3, d + 0.15), i % 3 ? '#6a4a2c' : '#755230', xf((x0 + x1) / 2, (y0 + y1) / 2, 0, 1, 1, 1, 0, 0, th)]);
+        one.push([cyl(0.28 + f * 0.3, 0.3 + f * 0.3, d + 0.15), i % 3 ? '#e2c78f' : '#d4b57a', xf((x0 + x1) / 2, (y0 + y1) / 2, 0, 1, 1, 1, 0, 0, th)]);
       }
       for (let i = 1; i < curve.length - 1; i++) {
         const [x, y] = curve[i], out = Math.atan2(x, y - 3.4); // push the foliage outward from the middle
         for (let k = 0; k < 2; k++) one.push([dome, greens[(rnd() * 4) | 0], xf(x + Math.sin(out) * 0.55 * k, y + Math.cos(out) * 0.4 * k, (rnd() - 0.5) * 1.6, 1.05 + rnd() * 0.45, 1.0 + rnd() * 0.35, 1.7 + rnd() * 0.8)]);
       }
       for (let i = 0; i < 7; i++) one.push([cyl(0.045, 0.045, 1.2 + rnd() * 1.6), '#4f8a3a', xf(-2.8 + i * 0.93, 7.2 - 0.3 * Math.abs(i - 3), (rnd() - 0.5) * 2.4)]);
-      for (let i = 0; i < 6; i++) { const [x, y] = curve[2 + i * 2]; one.push([dome, ['#ff7aa8', '#ffd23f', '#ffffff'][i % 3], xf(x * 1.1, y + 0.7, 1.6 + rnd() * 0.6, 0.24)]); }
+      // Big bright blossoms all round the arch (it is mostly seen side-on from the road), unlike the surrounding trees.
+      for (let i = 0; i < 21; i++) {
+        const [x, y] = curve[1 + ((i * 5) % 13)], nl = Math.hypot(x / 3.9, (y - 3.4) / 4.3) || 1, z = [-2.1, 0.2, 2.1][i % 3];
+        one.push([oct, blooms[i % 4], xf(x + (x / 3.9 / nl) * 1.5, y + ((y - 3.4) / 4.3 / nl) * 1.5, z + (rnd() - 0.5) * 0.4, 0.6, 0.6, 0.6, rnd(), rnd() * 3, 0)]);
+      }
     } else {
       for (const sx of [-1, 1]) {
         for (let i = 0; i < 4; i++) one.push([ico, rocks[(rnd() * 4) | 0], xf(sx * (4.2 + rnd() * 0.25), 1.1 + i * 1.8, (rnd() - 0.5) * 0.5, 2.0 - i * 0.08, 1.3, 2.0 + rnd() * 0.3, 0, rnd() * 3, 0)]);
         for (let i = 0; i < 3; i++) one.push([ico, rocks[(rnd() * 4) | 0], xf(sx * (5 + rnd() * 1.5), 0.4, (rnd() - 0.5) * 3.4, 0.5 + rnd() * 0.6, 0.45, 0.6, rnd(), rnd() * 3, 0)]);
       }
       one.push([new THREE.BoxGeometry(11.2, 1.6, 3.6), rocks[0], xf(0, 8.1, 0)], [ico, rocks[2], xf(-2.4, 9.2, 0, 2.4, 1.0, 1.7)], [ico, rocks[1], xf(2.8, 9.0, 0.2, 2.2, 0.9, 1.6)]);
+      for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) gl.push([oct, crystals[(i + (sx > 0)) % 3], i < 3
+        ? xf(sx * (6.9 + (i % 2) * 0.9), 1.1 + (i % 2) * 0.3, (i - 1) * 1.6, 0.6, 1.7 + (i % 2) * 0.7, 0.6, 0, i, 0.15 * sx)
+        : xf(sx * 4.3, 2.4 + (i - 3) * 3.1, (i % 2 ? 3 : -3), 0.5, 1.4, 0.5, 0, i, 0.1 * sx)]);
+      gl.push([oct, crystals[0], xf(0, 10.3, 1.4, 0.6, 1.5, 0.6)], [oct, crystals[1], xf(-3, 10.2, -1.2, 0.5, 1.2, 0.5)], [oct, crystals[2], xf(3, 10.2, 1.2, 0.5, 1.2, 0.5)]);
       for (let i = 0; i < 5; i++) one.push([dome, L.day ? greens[0] : '#3a6a5a', xf(-4 + i * 2, 9.6 + rnd() * 0.2, (rnd() - 0.5), 0.9 + rnd() * 0.5, 0.35, 0.9)]);
     }
     for (const [g0, col, mat] of one) parts.push([g0, col, mat.clone().premultiply(m)]);
+    for (const [g0, col, mat] of gl) glow.push([g0, col, mat.clone().premultiply(m)]);
   }
-  const archMesh = new THREE.Mesh(mergeParts(parts), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !L.day }));
-  return [ribbonMesh, archMesh];
+  // Marker posts flanking each mouth beside the kerb, and a wooden arrow sign at the entry.
+  // Day posts are chunky orange and white bands; night posts carry a glowing lantern (unlit, so it shows in the dark).
+  const pole = (r, h, open = true) => new THREE.CylinderGeometry(r, r, h, 6, 1, open), box = new THREE.BoxGeometry(1, 1, 1), cone = new THREE.ConeGeometry(1, 1, 3);
+  const mark = (x, z, yaw, rise = 0) => {
+    const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, rise, z);
+    const put = (list, g0, col, mat) => list.push([g0, col, mat.clone().premultiply(m)]);
+    if (L.day) {
+      [['#ff8a1f', 0], ['#ffffff', 1], ['#ff8a1f', 2]].forEach(([col, i]) => put(parts, pole(0.3, 0.55, false), col, xf(0, 0.28 + i * 0.53, 0)));
+      put(parts, new THREE.IcosahedronGeometry(1, 0), '#ffffff', xf(0, 1.65, 0, 0.34));
+    } else {
+      put(parts, pole(0.26, 1.2, false), '#7a5634', xf(0, 0.6, 0));
+      put(glow, box, '#ffc65a', xf(0, 1.5, 0, 0.62, 0.62, 0.62, 0, 0.5, 0));
+      put(glow, new THREE.OctahedronGeometry(1, 0), '#fff1c4', xf(0, 2.0, 0, 0.3, 0.38, 0.3));
+    }
+  };
+  for (const c of cuts) {
+    for (const [s0, entry] of [[c.from, true], [c.to, false]]) {
+      const lat = c.side * (half + 1.8), o = pointAt(track, s0, lat), t = pointAt(track, s0 + 1, lat);
+      const fx = t.x - o.x, fz = t.z - o.z, fl = Math.hypot(fx, fz) || 1, ox = c.side * fz / fl, oz = -c.side * fx / fl; // along the road, and out toward the path
+      for (const d of [-3.8, 3.8]) mark(o.x + (fx / fl) * d, o.z + (fz / fl) * d, 0);
+      if (!entry) continue;
+      const yaw = Math.atan2(ox, oz), px = o.x - (fx / fl) * 6.6, pz = o.z - (fz / fl) * 6.6, m = new THREE.Matrix4().makeRotationY(yaw).setPosition(px, 0, pz);
+      const put = (g0, col, mat) => parts.push([g0, col, mat.clone().premultiply(m)]);
+      // Local +z points out along the path; the board faces the oncoming road.
+      put(pole(0.12, 2.2, false), '#6b4a2c', xf(0, 1.1, 0));
+      put(box, '#c98a4a', xf(0, 2.15, 0.1, 0.12, 0.55, 1.5));
+      put(cone, '#ff8a1f', xf(0, 2.15, 1.15, 0.16, 0.7, 0.5, Math.PI / 2, 0, 0));
+    }
+  }
+  const out = [ribbonMesh, new THREE.Mesh(mergeParts(parts), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !L.day }))];
+  if (glow.length) out.push(new THREE.Mesh(mergeParts(glow), basic({ vertexColors: true })));
+  return out;
 }
 
 export function buildTrackMesh(track) {

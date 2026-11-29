@@ -1,7 +1,7 @@
 // Keyboard, touch buttons and tilt, merged into one input: { steer, gas, brake, use }.
-const FULL_TURN = 40;  // degrees of wheel turn for full steer
-const DEAD = 6;        // degrees ignored around straight
-const SMOOTH = 0.18;   // 0..1, higher follows the wheel faster
+const FULL_TURN = 50;  // degrees of wheel turn for full steer (25 felt twitchy on a real phone)
+const DEAD = 7;        // degrees ignored around straight
+const SMOOTH = 0.15;   // 0..1, higher follows the wheel faster
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const isTouch = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
