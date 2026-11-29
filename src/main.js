@@ -70,7 +70,7 @@ async function open({ mode, code, profile }) {
   s.on('error', (why) => s === session && hud.toast(why));
   s.on('lobby', (note) => { if (s !== session) return; if (note) hud.toast(note); checkCup(); });
   s.on('link', (state) => s === session && hud.setLink(state));
-  s.on('event', (e) => s === session && hud.onEvent(e, s.myId));
+  s.on('event', (e) => { if (s !== session) return; hud.onEvent(e, s.myId); renderer.event?.(e); });
   hud.setLink(s.link ?? 'ok');
   cupCounted = false;
   onPhase(s.phase);

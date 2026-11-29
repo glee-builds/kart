@@ -20,6 +20,8 @@ export const LIMITS = {
   cutEnds: 50, // shortcut ends: minimum radius within 15 m
   cutClear: 3, // shortcut stays half-width + wallMargin + this from the centre line
   cutEdge: 12, // end stretches of the path not held to the clearance
+  tunnelMin: 30, tunnelMax: 120, // tunnel length
+  tunnelClear: 8, // nothing to aim for within this of a tunnel's ends
 };
 
 // Radius of the bend at sample i, from the heading change over +-3 samples.
@@ -74,6 +76,7 @@ export function checkTrack(def) {
   (def.boosts || []).forEach((b, k) => things.push({ what: `boost ${k}`, s: b.at * L }));
   (def.itemRows || []).forEach((at, k) => things.push({ what: `item row ${k}`, s: at * L }));
   (def.ramps || []).forEach((r, k) => things.push({ what: `ramp ${k}`, s: r.at * L }));
+  (def.crossings || []).forEach((c, k) => things.push({ what: `crossing ${k}`, s: c.at * L }));
   for (const t of things) if (lapGap(L, t.s, 0) < LIMITS.gap) err(`${t.what} at ${t.s.toFixed(0)} m is within ${LIMITS.gap} m of the start line`);
   for (let a = 0; a < things.length; a++) for (let b = a + 1; b < things.length; b++) {
     const g = lapGap(L, things[a].s, things[b].s);
@@ -103,6 +106,23 @@ export function checkTrack(def) {
       }
     }
     if (worstD < clear) err(`${tag} passes ${worstD.toFixed(1)} m from the road centre line (${worstAt.toFixed(0)} m along it), want ${clear} m`);
+  });
+  // Animal crossings stay clear of secret path ends, so a herd never stands in a mouth.
+  (def.crossings || []).forEach((x, k) => {
+    for (const c of track.cuts) for (const e of [c.from, c.to]) {
+      const g = lapGap(L, x.at * L, e);
+      if (g < LIMITS.gap) err(`crossing ${k} is ${g.toFixed(0)} m from a secret path end, want ${LIMITS.gap} m`);
+    }
+  });
+
+  // Tunnels: a sensible length, and nothing to aim for inside or right at the mouths
+  // (start line, pads, item rows, ramps, crossings, secret path ends).
+  (def.tunnels || []).forEach((u, k) => {
+    const s0 = u.from * L, len = lapGap(L, s0, u.to * L);
+    if (len < LIMITS.tunnelMin || len > LIMITS.tunnelMax) err(`tunnel ${k} is ${len.toFixed(0)} m long, want ${LIMITS.tunnelMin} to ${LIMITS.tunnelMax}`);
+    const inside = (s) => { const d = ((s - s0) % L + L) % L; return d > L - LIMITS.tunnelClear || d < len + LIMITS.tunnelClear; };
+    const marks = [...things, { what: 'the start line', s: 0 }, ...track.cuts.flatMap((c, i) => [{ what: `shortcut ${i} entrance`, s: c.from }, { what: `shortcut ${i} exit`, s: c.to }])];
+    for (const m of marks) if (inside(m.s)) err(`tunnel ${k} (${s0.toFixed(0)} m to ${(s0 + len).toFixed(0)} m) has ${m.what} at ${m.s.toFixed(0)} m inside or within ${LIMITS.tunnelClear} m of it`);
   });
   return { errors, info, track };
 }

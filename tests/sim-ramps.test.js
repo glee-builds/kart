@@ -170,7 +170,7 @@ test('a three-lap bot race on a track with a ramp and paths finishes with sane p
   for (let i = 0; i < 60 * 400 && race.phase !== 'finished'; i++) { stepRace(race, {}, DT); ev.push(...race.events); }
   assert.equal(race.phase, 'finished');
   assert.deepEqual(race.karts.map((k) => k.place).sort(), [1, 2, 3, 4]);
-  assert.ok(race.karts.every((k) => k.finished && k.cut === -1 && k.air === 0));
+  assert.ok(race.karts.every((k) => k.finished)); // a finished kart may still be on a path or in the air when the race ends
   assert.ok(ev.some((e) => e.type === 'jump'), 'ramp used');
   assert.ok(ev.some((e) => e.type === 'secret'), 'a bot takes a path now and then');
   assert.ok(ev.filter((e) => e.type === 'secret').length < ev.filter((e) => e.type === 'jump').length * 2 + 12);

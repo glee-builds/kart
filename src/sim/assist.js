@@ -15,7 +15,8 @@ export function guide(kart, input, track, dt) {
   // Pure pursuit: aim at a point a little way down the road, in our lane.
   const v = Math.max(kart.v, 0);
   const look = Math.max(ASSIST.minLook, v * ASSIST.lookahead);
-  const aim = pointAt(track, kart.s + look, kart.lane * track.half);
+  const lane = kart.dodge ?? kart.lane; // an animal crossing ahead overrides the lane for a moment
+  const aim = pointAt(track, kart.s + look, lane * track.half);
   const dx = aim.x - kart.x, dz = aim.z - kart.z;
   const err = wrap(Math.atan2(dx, dz) - kart.h); // > 0: aim point is to the left
   const dist = Math.hypot(dx, dz) || 1;

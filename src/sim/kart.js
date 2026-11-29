@@ -16,7 +16,12 @@ const PAD_HALF_LEN = 3.5, PAD_HALF_WIDTH = 3; // metres
 const WALL_SCRUB = 0.97; // speed kept after sliding along the barrier
 const TAKEOFF = 8; // m/s needed to leave a ramp
 const AIR_TURN = 0.4; // share of the steering that works in the air
-const PATH_EASE = 6; // per second: how fast a kart settles onto a secret path
+const PATH_EASE = 2.5; // per second: how fast a kart settles onto a secret path
+const PATH_BLEND = 12; // metres at the end of a secret path over which it eases back onto the road edge
+const TURN_AROUND = 0.8; // seconds facing or rolling the wrong way before the kart turns itself around
+const TURN_RATE = 3; // radians per second while it does
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const smooth = (u) => u * u * (3 - 2 * u);
 const NEUTRAL = { steer: 0, gas: 0, brake: 0, use: 0 };
 
 // The kart's tunables: PHYS scaled by the chosen kart and the racer's perk,
@@ -64,6 +69,8 @@ export function makeKart(id, slot, track) {
     help: 0, // 0..1, how far behind the leader (the race sets it): adds top speed
     draft: 0, // 0..1, how charged the slipstream is (the race sets it): adds top speed
     lane: clamp(loc.lat / track.half, -1, 1),
+    back: 0, // seconds facing or rolling the wrong way (see TURN_AROUND)
+    dodge: null, // lane guided steering takes to pass an animal crossing (the race sets it)
     pad: -1, // boost pad being touched, so one pass counts once
     air: 0, // seconds left in the air after a ramp
     cut: -1, // secret path being driven (index in track.cuts), or -1
@@ -87,20 +94,32 @@ const lapOf = (kart, track, spec) => clamp(Math.floor(kart.prog / track.length) 
 function followPath(kart, track, spec, dt) {
   const c = track.cuts[kart.cut], dx = Math.sin(c.h), dz = Math.cos(c.h);
   kart.steer -= kart.steer * Math.min(1, spec.steerResponse * dt);
-  kart.v = c.speed;
+  kart.v = c.speed; // the path's pace sets the time it saves (see track.js)
   kart.cutT += kart.v * dt;
-  kart.h = c.h;
   const before = kart.s;
   if (kart.cutT >= c.length) { // back onto the road at the edge, heading along it
-    const e = pointAt(track, c.to, c.side * track.half);
-    Object.assign(kart, { x: e.x, z: e.z, h: e.h, s: c.to, lat: c.side * track.half, hint: e.i, cut: -1, cutT: 0 });
+    const e = pointAt(track, c.to, c.side * track.half); // where the blend below has brought it
+    Object.assign(kart, { x: e.x, z: e.z, s: c.to, lat: c.side * track.half, hint: e.i, cut: -1, cutT: 0 });
     kart.lane = clamp(c.side, -ASSIST.laneLimit, ASSIST.laneLimit); // guided steering eases inward from here
   } else {
-    const w = ((kart.x - c.ax) * dz - (kart.z - c.az) * dx) * Math.exp(-PATH_EASE * dt); // sideways offset fades
-    kart.x = c.ax + dx * kart.cutT + dz * w;
-    kart.z = c.az + dz * kart.cutT - dx * w;
-    const along = c.from + lapDelta(track, c.to, c.from) * (kart.cutT / c.length);
-    kart.s = ((along % track.length) + track.length) % track.length;
+    // Road distance: one for one before the mouth, then stretched so the exit lands on `to`.
+    const along = kart.cutT < 0 ? c.from + kart.cutT : c.from + lapDelta(track, c.to, c.from) * (kart.cutT / c.length);
+    const s = ((along % track.length) + track.length) % track.length;
+    if (lapDelta(track, s, before) > 0) kart.s = s; // never backwards, so progress adds up exactly
+    // On the straight line, with the sideways offset from where the kart came in fading out...
+    const w = ((kart.x - c.ax) * dz - (kart.z - c.az) * dx) * Math.exp(-PATH_EASE * dt);
+    let x = c.ax + dx * kart.cutT + dz * w, z = c.az + dz * kart.cutT - dx * w, h = c.h;
+    // ...and over the last stretch, sliding across to the road edge so the exit has no jump.
+    const u = smooth(clamp((kart.cutT - (c.length - PATH_BLEND)) / PATH_BLEND, 0, 1));
+    if (u > 0) {
+      const near = locate(track, x, z, kart.hint), e = pointAt(track, near.s + lapDelta(track, c.to, near.s) * u, c.side * track.half);
+      x += (e.x - x) * u;
+      z += (e.z - z) * u;
+      h += wrap(e.h - c.h) * u;
+    }
+    kart.x = x;
+    kart.z = z;
+    kart.h += wrap(h - kart.h) * Math.min(1, 2.5 * dt); // turns in smoothly rather than snapping
     kart.lat = c.side * track.half;
     kart.hint = pointAt(track, kart.s).i;
   }
@@ -116,7 +135,17 @@ export function stepKart(kart, input, track, spec, dt) {
   const flying = kart.air > 0;
   for (const t of ['boost', 'bubble', 'comet', 'spin', 'slow', 'safe', 'air']) kart[t] = Math.max(0, kart[t] - dt);
   if (kart.cut >= 0) { followPath(kart, track, spec, dt); return out; }
-  const inp = driverInput(kart, input || NEUTRAL, track, spec, dt);
+  let inp = driverInput(kart, input || NEUTRAL, track, spec, dt);
+
+  // Going the wrong way (facing back down the road, or backing up) for a moment:
+  // the kart turns itself around and drives on. Not on the grid or in the air.
+  const wrong = !flying && !kart.finished && kart.prog >= 0 && (kart.v < -0.5 || !forward(kart, track) || (kart.back > TURN_AROUND && (kart.v < 3 || !!input?.brake))); // once turned, Brake must be let go to back up again
+  kart.back = wrong ? kart.back + dt : 0;
+  if (kart.back > TURN_AROUND) {
+    const road = Math.atan2(track.tx[kart.hint], track.tz[kart.hint]);
+    kart.h += clamp(wrap(road - kart.h), -TURN_RATE * dt, TURN_RATE * dt);
+    inp = { steer: 0, gas: 1, brake: 0, use: inp.use };
+  }
 
   // The wheel follows the input smoothly.
   kart.steer += (clamp(inp.steer, -1, 1) - kart.steer) * Math.min(1, spec.steerResponse * dt);
@@ -200,7 +229,8 @@ export function stepKart(kart, input, track, spec, dt) {
     const i = track.cuts.findIndex((c) => Math.abs(lapDelta(track, kart.s, c.from)) <= SHORTCUT.mouth && kart.lat * c.side >= SHORTCUT.lane * track.half);
     if (i >= 0) {
       kart.cut = i;
-      kart.cutT = Math.max(0, lapDelta(track, kart.s, track.cuts[i].from));
+      const c = track.cuts[i];
+      kart.cutT = (kart.x - c.ax) * Math.sin(c.h) + (kart.z - c.az) * Math.cos(c.h); // along the line from where it really is
       out.secret = i;
       return out;
     }

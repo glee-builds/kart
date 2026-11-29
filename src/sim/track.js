@@ -57,6 +57,10 @@ export function buildTrack(def) {
   //        heading `h`; `saved` is how many metres shorter than the road it is
   //        and `speed` is how fast a kart is carried along it.
   track.ramps = (def.ramps || []).map((r) => ({ s: r.at * length, ...pointAt(track, r.at * length) }));
+  // crossings: where a herd of animals walks across the road (see sim/crossing.js).
+  track.crossings = (def.crossings || []).map((c) => ({ s: c.at * length, animal: c.animal }));
+  // tunnels: covered stretches of road, from lap distance s0 to s1 (scenery only).
+  track.tunnels = (def.tunnels || []).map((u) => ({ s0: u.from * length, s1: u.to * length }));
   track.cuts = (def.shortcuts || []).map((c) => {
     const from = c.from * length, to = c.to * length, off = c.side * (track.half + SHOULDER);
     const a = pointAt(track, from, off), b = pointAt(track, to, off), len = Math.hypot(b.x - a.x, b.z - a.z);

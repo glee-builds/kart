@@ -66,16 +66,19 @@ test('braking from a standstill reverses, coasting slows down', () => {
 
 test('driving backwards across the line does not add laps', () => {
   const k = makeKart('a', 0, track), sp = spec();
-  // Reverse from just past the line, back over it, and on for a good while.
-  k.x = track.px[20]; k.z = track.pz[20]; k.hint = 20;
-  k.h = Math.atan2(track.tx[20], track.tz[20]);
-  k.prog = 20; k.s = 20; k.lap = 1;
-  let maxLap = 1;
+  // Reverse from just past the line and back over it (a kart turns itself round after
+  // TURN_AROUND seconds, so start close enough to get over the line first), then drive on.
+  const i0 = track.dist.findIndex((d) => d >= 2);
+  k.x = track.px[i0]; k.z = track.pz[i0]; k.hint = i0;
+  k.h = Math.atan2(track.tx[i0], track.tz[i0]);
+  k.prog = track.dist[i0]; k.s = track.dist[i0]; k.lap = 1;
+  let maxLap = 1, minProg = k.prog;
   for (let i = 0; i < 60 * 12; i++) {
-    stepKart(k, { brake: 1 }, track, sp, DT);
+    stepKart(k, i < 60 * 3 ? { brake: 1 } : { gas: 1 }, track, sp, DT);
     maxLap = Math.max(maxLap, k.lap);
+    minProg = Math.min(minProg, k.prog);
   }
-  assert.ok(k.prog < 20 - 10, 'went backwards, prog ' + k.prog);
+  assert.ok(minProg < 0, 'went back over the line, prog ' + minProg);
   assert.equal(maxLap, 1);
   assert.equal(k.lap, 1);
 });

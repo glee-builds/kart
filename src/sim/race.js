@@ -4,6 +4,7 @@ import { kartSpec, makeKart, stepKart } from './kart.js';
 import { lapDelta } from './track.js';
 import { createBoxes, stepItems, rand } from './items.js';
 import { botInput } from './bot.js';
+import { bumpKarts, dodgeLane } from './crossing.js';
 
 const NEUTRAL = { steer: 0, gas: 0, brake: 0, use: 0 };
 const FINISH_GRACE = 20; // seconds the others get after the first finisher
@@ -90,6 +91,7 @@ export function stepRace(race, inputs, dt) {
   for (const k of race.karts) {
     // Bots, and karts past the line, drive themselves.
     const input = k.isBot || k.finished ? botInput(k, race, track) : (inputs && inputs[k.id]) || NEUTRAL;
+    k.dodge = race.specs[k.id].assist ? dodgeLane(k, track, race.time) : null; // guided steering goes round animals
     used[k.id] = input;
     if (race.time <= START_BOOST.window + dt / 2) rocketStart(race, k, input);
     const lapBefore = k.lap;
@@ -109,6 +111,7 @@ export function stepRace(race, inputs, dt) {
     }
   }
 
+  for (const b of bumpKarts(race, race.time)) race.events.push({ type: 'animal', id: b.id, animal: b.kind });
   stepItems(race, used, dt);
   stepDraft(race, dt);
 
