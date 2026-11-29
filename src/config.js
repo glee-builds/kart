@@ -19,8 +19,8 @@ export const PHYS = {
   coast: 5, // slow-down with no gas
   turnRate: 2.1, // rad/s at full steer, at speed
   steerResponse: 9, // how fast the wheel follows the input
-  offroadMax: 11, // top speed on the grass
-  offroadDrag: 18,
+  offroadMax: 16, // top speed on the grass (road top speed is 22)
+  offroadDrag: 9, // how fast the grass pulls speed down to offroadMax
   wallMargin: 4, // barrier sits this far outside the road edge
   kartRadius: 1.5,
   boostSpeed: 31,
@@ -60,7 +60,7 @@ export const KARTS = [
   { id: 'sled', name: 'Ice Sled', shape: 'sled', speed: 0.992, accel: 1.2, turn: 1.05 },
   { id: 'banana', name: 'Banana Boat', shape: 'banana', speed: 0.99, accel: 1.0, turn: 0.98, boost: 1.04 },
   { id: 'coconut', name: 'Coconut Cruiser', shape: 'coconut', speed: 0.995, accel: 1.08, turn: 1.1 },
-  { id: 'jeep', name: 'Safari Jeep', shape: 'jeep', speed: 1.0, accel: 0.95, turn: 0.98, offroad: 1.6 },
+  { id: 'jeep', name: 'Safari Jeep', shape: 'jeep', speed: 1.0, accel: 0.95, turn: 0.98, offroad: 1.2 },
 ];
 
 // Items are gentle: nothing stops a kart for more than about a second, and a
