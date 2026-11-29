@@ -1,6 +1,7 @@
 // Runs the real relay client (src/net/relay.js) against the laptop-mode server.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import WebSocket from 'ws';
 import { start } from '../server/local.mjs';
 import { openHost, openGuest } from '../src/net/relay.js';
 
@@ -19,13 +20,13 @@ before(async () => { srv = await start({ port: 0 }); net = { url: `ws://127.0.0.
 after(async () => { open.forEach((x) => x.close()); await srv.close(); });
 
 test('host and three guests talk both ways', async () => {
-  const h = await host('ABCD');
+  const h = await host('BCDF');
   const joined = [], got = [];
   h.onJoin((id) => joined.push(id));
   h.onMessage((id, msg) => got.push([id, msg]));
   const gs = [], inbox = [[], [], []];
   for (let i = 0; i < 3; i++) {
-    const g = await guest('ABCD');
+    const g = await guest('BCDF');
     g.onMessage((m) => inbox[i].push(m));
     gs.push(g);
   }
@@ -45,11 +46,11 @@ test('host and three guests talk both ways', async () => {
 });
 
 test('host hears leave notices', async () => {
-  const h = await host('LEAV');
+  const h = await host('KKVM');
   const joined = [], left = [];
   h.onJoin((id) => joined.push(id));
   h.onLeave((id) => left.push(id));
-  const g = await guest('LEAV');
+  const g = await guest('KKVM');
   await until(() => joined.length === 1);
   g.close();
   await until(() => left.length === 1);
@@ -57,26 +58,26 @@ test('host hears leave notices', async () => {
 });
 
 test('a fourth guest is refused', async () => {
-  await host('FULL');
-  for (let i = 0; i < 3; i++) await guest('FULL');
-  const err = await rejection(openGuest('FULL', net));
+  await host('FKKM');
+  for (let i = 0; i < 3; i++) await guest('FKKM');
+  const err = await rejection(openGuest('FKKM', net));
   assert.equal(err.message, 'Room is full');
 });
 
 test('guest to an unknown room', async () => {
-  const err = await rejection(openGuest('NONE', net));
+  const err = await rejection(openGuest('NNPQ', net));
   assert.equal(err.message, 'Room not found');
 });
 
 test('second host gets code taken', async () => {
-  await host('TAKE');
-  const err = await rejection(openHost('TAKE', net));
+  await host('TKQV');
+  const err = await rejection(openHost('TKQV', net));
   assert.equal(err.code, 'taken');
 });
 
 test('host leaving closes guests with a friendly reason', async () => {
-  const h = await host('BYEE');
-  const g = await guest('BYEE');
+  const h = await host('BYQT');
+  const g = await guest('BYQT');
   let reason;
   g.onClose((r) => { reason = r; });
   h.close();
@@ -85,8 +86,8 @@ test('host leaving closes guests with a friendly reason', async () => {
 });
 
 test('rooms do not leak into each other', async () => {
-  const h1 = await host('ROOA'), h2 = await host('ROOB');
-  const g1 = await guest('ROOA'), g2 = await guest('ROOB');
+  const h1 = await host('RGGB'), h2 = await host('RGGC');
+  const g1 = await guest('RGGB'), g2 = await guest('RGGC');
   const a = [], b = [], ha = [], hb = [];
   g1.onMessage((m) => a.push(m)); g2.onMessage((m) => b.push(m));
   h1.onMessage((_, m) => ha.push(m)); h2.onMessage((_, m) => hb.push(m));
@@ -97,7 +98,7 @@ test('rooms do not leak into each other', async () => {
 });
 
 test('an unreachable server gives the friendly message', async () => {
-  const err = await rejection(openGuest('ABCD', { url: 'ws://127.0.0.1:1', timeout: 2000 }));
+  const err = await rejection(openGuest('BCDF', { url: 'ws://127.0.0.1:1', timeout: 2000 }));
   assert.equal(err.message, 'Could not reach the race server');
 });
 
@@ -108,7 +109,7 @@ test('static files: index.html gets the relay hint, traversal is refused', async
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /text\/html/);
   assert.match(html, /<script>window\.KART_RELAY = 'same-origin'<\/script>\s*<script/);
-  assert.equal((await fetch(base + '/package.json')).headers.get('content-type').split(';')[0], 'application/json');
+  assert.equal((await fetch(base + '/manifest.webmanifest')).headers.get('content-type').split(';')[0], 'application/manifest+json');
   // fetch() would tidy up "..", so send raw paths.
   const { request } = await import('node:http');
   const raw = (p) => new Promise((resolve) => {
@@ -118,4 +119,36 @@ test('static files: index.html gets the relay hint, traversal is refused', async
     assert.equal(await raw(p), 403, p);
   }
   assert.equal((await fetch(base + '/', { method: 'POST' })).status, 405);
+});
+
+const rawSocket = (path) => new Promise((resolve) => {
+  const ws = new WebSocket(`ws://127.0.0.1:${srv.port}${path}`);
+  ws.on('open', () => resolve(ws));
+  ws.on('error', () => resolve(null));
+  ws.on('unexpected-response', () => resolve(null));
+});
+const closed = (ws) => new Promise((r) => ws.on('close', (code, reason) => r([code, reason.toString()])));
+
+test('host frames that are not objects are ignored and the relay keeps going', async () => {
+  const h = await rawSocket('/room/NKKM?role=host');
+  const g = await guest('NKKM');
+  const got = [];
+  g.onMessage((m) => got.push(m));
+  for (const bad of ['null', '42', '"text"', 'true', '[1]', '{"to":null}', 'not json']) h.send(bad);
+  h.send(JSON.stringify({ to: null, d: { ok: 1 } }));
+  await until(() => got.length === 1);
+  assert.deepEqual(got, [{ ok: 1 }]);
+  h.close();
+});
+
+test('a socket over the message cap is closed 1008', async () => {
+  const h = await rawSocket('/room/FSTQ?role=host');
+  const done = closed(h);
+  for (let i = 0; i < 1600; i++) h.send(JSON.stringify({ to: null, d: i }));
+  assert.deepEqual(await done, [1008, 'Too many messages']);
+});
+
+test('a room code with a vowel is refused', async () => {
+  assert.equal(await rawSocket('/room/BCDA?role=host'), null);
+  assert.equal(await rawSocket('/room/AEIO?role=guest'), null);
 });

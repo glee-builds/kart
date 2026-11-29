@@ -58,7 +58,8 @@ const FACES = {
 const faceSvg = (id, color) => `<svg class="face" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="${color}" stroke="${INK}" stroke-width="1.6"/><g transform="translate(20 20) scale(.8) translate(-20 -20)">${FACES[id] ?? ''}</g></svg>`;
 // A small cup: gold, silver or bronze, with the place number inside so it never relies on colour alone.
 const TROPHY_FILL = { gold: '#ffc61a', silver: '#c9d3da', bronze: '#d98b45' };
-const trophySvg = (kind, place, cls = 'trophy') => `<svg class="${cls}" viewBox="0 0 24 24" role="img" aria-label="${kind} trophy"><path d="M3.8 5H7v2.2C7 9.6 5.4 10.6 4 10.4 2.8 9 3 6.8 3.8 5ZM20.2 5H17v2.2c0 2.4 1.6 3.4 3 3.2 1.2-1.4 1-3.6.2-5.4Z" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.5 2.5h11v6.2a5.5 5.5 0 0 1-11 0Z" fill="${TROPHY_FILL[kind]}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 14.2v3.6M8 21.5h8l-.8-3.7H8.8Z" fill="${TROPHY_FILL[kind]}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>${place ? `<text x="12" y="9.6" text-anchor="middle" font-size="7.5" font-weight="900" fill="${INK}" font-family="sans-serif">${place}</text>` : '<path d="m12 3.6 1.1 2.3 2.5.3-1.8 1.7.5 2.5L12 9.2l-2.3 1.2.5-2.5-1.8-1.7 2.5-.3Z" fill="#fff4d6" stroke="#3a2410" stroke-width=".8" stroke-linejoin="round"/>'}</svg>`;
+const trophySvg = (kind, place, cls = 'trophy') => `<svg class="${cls}" viewBox="0 0 24 24" role="img" aria-label="${kind} trophy"><path d="M3.8 5H7v2.2C7 9.6 5.4 10.6 4 10.4 2.8 9 3 6.8 3.8 5ZM20.2 5H17v2.2c0 2.4 1.6 3.4 3 3.2 1.2-1.4 1-3.6.2-5.4Z" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.5 2.5h11v6.2a5.5 5.5 0 0 1-11 0Z" fill="${TROPHY_FILL[kind]}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 14.2v3.6M8 21.5h8l-.8-3.7H8.8Z" fill="${TROPHY_FILL[kind]}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>${place | 0 ? `<text x="12" y="9.6" text-anchor="middle" font-size="7.5" font-weight="900" fill="${INK}" font-family="sans-serif">${place | 0}</text>` : '<path d="m12 3.6 1.1 2.3 2.5.3-1.8 1.7.5 2.5L12 9.2l-2.3 1.2.5-2.5-1.8-1.7 2.5-.3Z" fill="#fff4d6" stroke="#3a2410" stroke-width=".8" stroke-linejoin="round"/>'}</svg>`;
+const LOCK = (open) => `<svg class="lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="${open ? 'M8 11V7.5a4 4 0 0 1 7.6-1.7' : 'M8 11V7.5a4 4 0 0 1 8 0V11'}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 const svgNode = (html) => { const e = h('span', { style: 'display:contents' }); e.innerHTML = html; return e; };
 
 const load = () => {
@@ -154,6 +155,14 @@ function toggle(label, value, onChange) {
   b.setAttribute('aria-checked', String(value)); st.textContent = value ? 'ON' : 'OFF';
   return b;
 }
+
+// The lock toggle: the words and the icon change with the state, so colour is never the only sign.
+const lockToggle = (locked, onChange) => {
+  const b = toggle('', locked, onChange);
+  b.classList.add('lock');
+  b.firstChild.append(svgNode(LOCK(!locked)), locked ? 'Room locked' : 'Room open');
+  return b;
+};
 
 export function createMenus(root, { onSolo, onHost, onJoin }) {
   const state = load();
@@ -296,10 +305,12 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
             h('b', {}, String(laps)),
             h('button', { type: 'button', 'aria-label': 'More laps', onclick: () => step(1) }, '+')),
           toggle('CPU racers', !!lobby.bots, (v) => session.setOptions({ bots: v })),
-          TRACKS.length > 1 ? toggle('Cup: all tracks', !!lobby.cup, (v) => session.setOptions({ cup: v })) : null));
+          TRACKS.length > 1 ? toggle('Cup: all tracks', !!lobby.cup, (v) => session.setOptions({ cup: v })) : null,
+          lockToggle(!!lobby.locked, (v) => session.setOptions({ locked: v }))));
       }
       if (TRACKS.length > 1) left.append(h('div', { class: 'trackbox panel' }, h('span', { class: 'label' }, session.isHost ? 'Pick a track' : 'Track'),
         trackPicker(session, (id) => { state.track = id; save(); session.setOptions({ trackId: id }); }),
+        !session.isHost && lobby.locked ? h('span', { class: 'hint locktag' }, svgNode(LOCK(false)), 'Room locked') : null,
         lobby.cup ? h('span', { class: 'hint cuptag' }, lobby.cup.done ? 'Cup finished. Start race begins a new cup.' : `Cup: race ${(lobby.cup.round ?? 0) + 1} of ${lobby.cup.of ?? TRACKS.length}`) : null));
       el.replaceChildren(left, h('div', { class: 'right panel' }, slots,
         h('div', { class: 'row' }, racerRow), h('div', { class: 'row' }, kartRow),

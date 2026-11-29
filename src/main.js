@@ -39,12 +39,14 @@ const menus = createMenus(ui, {
 
 // Where races meet. A laptop running `npm run local` marks its pages so the
 // game uses that laptop; otherwise the public relay from config.js.
-// Test hooks: ?net=local keeps everything inside one browser, ?relay= picks a relay.
+// Test hooks: ?net=local keeps everything inside one browser; ?relay= picks a relay, but only
+// on this machine, so a shared link cannot send a player's races through someone else's relay.
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 function netOptions() {
   const q = new URLSearchParams(location.search);
   if (q.get('net') === 'local') return { kind: 'local' };
   const here = location.origin.replace(/^http/, 'ws');
-  return { kind: 'relay', url: q.get('relay') || (window.KART_RELAY === 'same-origin' ? here : RELAY_URL) };
+  return { kind: 'relay', url: (LOCAL_HOSTS.includes(location.hostname) && q.get('relay')) || (window.KART_RELAY === 'same-origin' ? here : RELAY_URL) };
 }
 
 async function open({ mode, code, profile }) {
@@ -166,7 +168,17 @@ function leave(message) {
 
 let last = performance.now();
 let shownTrack = backdrop;
+let lastError = '';
 function frame(now) {
+  try { tick(now); } catch (err) {
+    const why = String(err?.stack || err);
+    if (why !== lastError) console.error(err); // once per distinct error, not once per frame
+    lastError = why;
+  } finally {
+    requestAnimationFrame(frame); // one bad frame must not stop the game
+  }
+}
+function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   let view = idleView;
@@ -184,7 +196,6 @@ function frame(now) {
     controls.setItem(me && !me.rolling ? ITEMS.find((i) => i.id === me.item)?.icon : null, !!me?.holding);
   }
   renderer.render(view, dt);
-  requestAnimationFrame(frame);
 }
 
 addEventListener('resize', () => renderer.resize());

@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openHost, openGuest } from '../src/net/relay.js';
+import { CODE_ALPHABET } from '../src/net/protocol.js';
 
 const url = process.env.RELAY_WORKER_URL;
 const until = async (fn) => {
@@ -13,7 +14,7 @@ const rejection = (p) => p.then(() => assert.fail('should have rejected'), (e) =
 
 test('worker relay follows the protocol', { skip: !url }, async () => {
   const net = { url };
-  const code = [...Array(4)].map(() => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
+  const code = [...Array(4)].map(() => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
   assert.equal((await rejection(openGuest(code, net))).message, 'Room not found');
   const h = await openHost(code, net);
   assert.equal((await rejection(openHost(code, net))).code, 'taken');
@@ -42,4 +43,16 @@ test('worker relay follows the protocol', { skip: !url }, async () => {
   await until(() => reason);
   assert.equal(reason, 'The host left the race');
   gs.forEach((g) => g.close());
+});
+
+test('worker refuses a web page from another origin', { skip: !url }, async () => {
+  // Node's own fetch cannot set Origin, so use ws directly.
+  const { default: WebSocket } = await import('ws');
+  const status = await new Promise((resolve) => {
+    const ws = new WebSocket(url + '/room/BCDF?role=guest', { headers: { Origin: 'https://example.com' } });
+    ws.on('unexpected-response', (_, res) => resolve(res.statusCode));
+    ws.on('open', () => resolve(101));
+    ws.on('error', () => {});
+  });
+  assert.equal(status, 403);
 });

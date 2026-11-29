@@ -9,7 +9,7 @@ import { createBoxes } from '../sim/items.js';
 import { kartSpec, makeKart, stepKart } from '../sim/kart.js';
 import { trackById, TRACKS } from '../tracks/index.js';
 import { openHost, openGuest } from './transport.js';
-import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, encodeSnap, decodeSnap } from './protocol.js';
+import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, cleanText, cleanLobby, validStart, validSnap, encodeSnap, decodeSnap } from './protocol.js';
 
 const MAX_CATCHUP = 0.25; // seconds of sim a single frame may run (a hidden tab must not spiral)
 const INTERP_DELAY = 0.1; // other karts are drawn this far in the past
@@ -81,7 +81,7 @@ async function hostSession({ solo, code, profile, net }) {
   const first = trackById();
   const lobby = {
     players: [{ id: myId, ...cleanProfile(profile), isHost: true, isBot: false }],
-    trackId: first.id, laps: first.laps || 3, bots: true, cup: null,
+    trackId: first.id, laps: first.laps || 3, bots: true, cup: null, locked: false,
   };
   let phase = 'lobby', closed = false;
   let race = null, roster = [], meKart = null;
@@ -216,6 +216,7 @@ async function hostSession({ solo, code, profile, net }) {
     if (i < 0) return;
     const [gone] = lobby.players.splice(i, 1);
     delete inputs[id];
+    delete acks[id];
     held.delete(id);
     tokens.delete(id);
     takeOver(id);
@@ -251,7 +252,7 @@ async function hostSession({ solo, code, profile, net }) {
   }
 
   function onMessage(peerId, msg) {
-    if (closed || !msg) return;
+    if (closed || !msg || typeof msg !== 'object' || Array.isArray(msg)) return;
     const id = peers.get(peerId);
     if (msg.t === 'hello') {
       if (id) return;
@@ -259,6 +260,7 @@ async function hostSession({ solo, code, profile, net }) {
       const seat = token && lobby.players.find((p) => !p.isHost && p.id === msg.id && tokens.get(p.id) === token);
       if (seat && (!held.has(seat.id) || clock - held.get(seat.id) <= HOLD)) return reseat(peerId, seat);
       if (phase !== 'lobby') return transport.send(peerId, { t: 'busy' });
+      if (lobby.locked) return transport.send(peerId, { t: 'locked' }); // the host closed the door
       if (humans().length >= MAX_PLAYERS) return transport.send(peerId, { t: 'full' });
       const player = { id: 'p' + nextPlayer++, ...cleanProfile(msg.profile), isHost: false, isBot: false };
       peers.set(peerId, player.id);
@@ -275,7 +277,7 @@ async function hostSession({ solo, code, profile, net }) {
       changed();
     } else if (msg.t === 'input') {
       cleanInput({ steer: msg.s, gas: msg.g, brake: msg.b, use: msg.u }, inputs[id]);
-      acks[id] = msg.ts;
+      if (Number.isFinite(msg.ts)) acks[id] = msg.ts; // a string here would be copied into every snapshot
     } else if (msg.t === 'bye') {
       peers.delete(peerId);
       dropPlayer(id);
@@ -338,6 +340,7 @@ async function hostSession({ solo, code, profile, net }) {
       if (patch.trackId !== undefined && !lobby.cup) setTrack(patch.trackId);
       if (patch.laps !== undefined) lobby.laps = Math.max(1, Math.min(9, Math.round(+patch.laps) || lobby.laps));
       if (typeof patch.bots === 'boolean') lobby.bots = patch.bots;
+      if (typeof patch.locked === 'boolean') lobby.locked = patch.locked;
       changed();
     },
     start, toLobby, next,
@@ -360,7 +363,7 @@ async function hostSession({ solo, code, profile, net }) {
 async function joinSession({ code, profile, net }) {
   let conn = await openGuest(code, net);
   const bus = emitter();
-  let myId = null, lobby = { players: [], trackId: trackById().id, laps: 3, bots: true, cup: null };
+  let myId = null, lobby = { players: [], trackId: trackById().id, laps: 3, bots: true, cup: null, locked: false };
   let phase = 'lobby', closed = false;
   let linkState = 'ok'; // 'ok' | 'stalled' (the host went quiet) | 'reconnecting' (our connection dropped)
   let heard = null, lost = 0, resuming = false; // when we last heard the host; seconds of view time held back while frozen
@@ -379,6 +382,9 @@ async function joinSession({ code, profile, net }) {
 
   const setPhase = (p) => { if (p !== phase) { phase = p; view.phase = p; bus.emit('phase', p); } };
   const setLink = (s) => { if (s !== linkState) { linkState = s; bus.emit('link', s); } };
+
+  // Names and kit come from another device: keep known values only, and the laps in the host's range.
+  const safeStart = (m) => ({ ...m, laps: Math.max(1, Math.min(9, Math.round(m.laps))), players: m.players.map((p) => ({ id: p.id, ...cleanProfile(p), isBot: p.isBot === true })) });
 
   function begin(m) {
     const track = trackFor(m.trackId);
@@ -445,15 +451,15 @@ async function joinSession({ code, profile, net }) {
   }
 
   function onMessage(m) {
-    if (closed || !m) return;
+    if (closed || !m || typeof m !== 'object' || Array.isArray(m)) return;
     heard = lastNow;
     if (linkState === 'stalled') { setLink('ok'); offset = null; lost = 0; } // snapshots resume where they stopped
     switch (m.t) {
-      case 'lobby': lobby = m.lobby; bus.emit('lobby', m.note); break;
-      case 'start': begin(m); break;
-      case 'snap': onSnap(m); break;
+      case 'lobby': { const next = cleanLobby(m.lobby, lobby); if (!next) break; lobby = next; bus.emit('lobby', cleanText(m.note, 80)); break; }
+      case 'start': if (validStart(m)) begin(safeStart(m)); break;
+      case 'snap': if (race && validSnap(m, race.karts.length)) onSnap(m); break;
       case 'toLobby': resuming = false; race = null; Object.assign(view, { karts: [], me: null, boxes: [], hazards: [] }); setPhase('lobby'); break;
-      case 'closed': end(m.reason); break;
+      case 'closed': end(cleanText(m.reason, 80)); break;
     }
   }
 
@@ -478,7 +484,10 @@ async function joinSession({ code, profile, net }) {
       const timer = setTimeout(() => fail('Could not join the room.', false), JOIN_TIMEOUT);
       c.onClose((why) => fail(why, false));
       c.onMessage((m) => {
+        if (!m || typeof m !== 'object') return;
         if (m.t === 'welcome') {
+          const next = cleanLobby(m.lobby, lobby);
+          if (!next || typeof m.id !== 'string') return fail('Could not join the room.', false); // not a real host
           clearTimeout(timer);
           if (closed) return c.close();
           const back = m.id === myId;
@@ -486,11 +495,12 @@ async function joinSession({ code, profile, net }) {
             race = null; Object.assign(view, { karts: [], me: null, boxes: [], hazards: [] }); setPhase('lobby');
           }
           resuming = back;
-          myId = m.id; lobby = m.lobby; conn = c;
+          myId = m.id; lobby = next; conn = c;
           c.onMessage(onMessage); c.onClose(onDrop);
           resolve();
         } else if (m.t === 'full') fail('That room is full.', true);
         else if (m.t === 'busy') fail('That race has already started.', true);
+        else if (m.t === 'locked') fail('That room is locked.', true);
       });
       c.send({ t: 'hello', profile: myProfile, id: myId || undefined, token });
     });

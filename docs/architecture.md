@@ -76,9 +76,9 @@ Item boxes, the roulette, using an item, hazards, kart-to-kart bumps. Each item 
 createSession({ mode: 'solo' | 'host' | 'join', code, profile, net }) -> Promise<session>
 session = {
   myId, code, isHost,
-  lobby: { players: [{ id, name, racer, kart, assist, autoGas, isHost, isBot }], trackId, laps, bots },
+  lobby: { players: [{ id, name, racer, kart, assist, autoGas, isHost, isBot }], trackId, laps, bots, locked },
   phase: 'lobby' | 'countdown' | 'racing' | 'finished',
-  setProfile(patch), setOptions(patch) /* host */, start() /* host */, toLobby() /* host */,
+  setProfile(patch), setOptions(patch) /* host: trackId, laps, bots, cup, locked (locked refuses new players; a returning guest still gets its seat) */, start() /* host */, toLobby() /* host */,
   setInput(input),
   update(nowMs) -> view,          // call once per animation frame
   on(name, fn),                   // 'lobby', 'phase', 'event', 'error', 'closed'

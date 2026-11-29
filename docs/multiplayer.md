@@ -33,6 +33,17 @@ Pass another port if 8080 is busy: `node server/local.mjs 9000`.
 - A room holds one host and up to 3 guests. A fifth device is turned away.
 - If the host's connection drops, the race ends for everyone (see below).
 
+## The relay's limits
+
+The Cloudflare relay refuses some requests so it cannot be misused.
+
+- **Origin.** A browser must come from `https://glee-builds.github.io`, or from `localhost`, `127.0.0.1` or `[::1]` on any port. Any other web page gets a 403. Requests with no Origin (Node tools, tests) are allowed.
+- **Room codes.** Only four letters from `BCDFGHJKMNPQRSTVWXYZ` reach a room. Other paths get a 404 and wake nothing.
+- **Connection attempts.** 60 a minute per address, then a 429. A household reconnecting stays far under this.
+- **Messages.** A socket that sends more than 1,500 messages in 10 seconds is closed with 1008 "Too many messages". Real play is about 20 a second from the host and 30 from a guest.
+- **Adding an origin.** In the Cloudflare dashboard, open the Worker, then Settings, Variables, and add `ALLOWED_ORIGINS` with a comma separated list such as `https://games.example.org`. No code change is needed.
+- **Deploying.** The rate limit needs Wrangler 4.36.0 or later. Redeploy with `cd cloudflare && npx wrangler deploy`.
+
 ## When the connection drops
 
 - **A guest's connection drops** (phone changes network, brief signal loss). The guest shows "reconnecting" and joins the same room again, with a growing pause between tries, for up to 20 seconds. After that it gives up and shows the usual "closed" message. The host keeps that seat for 30 seconds. A CPU driver steers the kart meanwhile. When the guest returns it gets the same seat, the same kart and its place in the race, and the CPU driver stops. The guest proves it is the same device with a random secret it made when it first joined (`token` in its hello message, with its old player id). After 30 seconds, or with a wrong secret, a returning guest is a normal new join (and is turned away if the race has started).

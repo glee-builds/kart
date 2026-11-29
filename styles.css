@@ -367,15 +367,17 @@ div.tcard:active { transform: none; }
 .controls[data-scheme="buttons"] .cbtn .coach { left: auto; right: 0; text-align: right; }
 .link { position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%); width: max-content; max-width: 88%; text-align: center; font-size: 15px; font-weight: 800; color: #fff7dc; background: var(--deep-bg); border: 3px solid #fff7dc; border-radius: 999px; padding: 6px 18px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
 .link[hidden] { display: none; }
-/* Lobby options with the cup toggle: sideways, a Laps row over two toggles; upright, Laps and CPU on one row and the cup under them. */
+/* Lobby options (Laps, CPU, cup, lock): a 2 by 2 grid sideways; upright, the same. */
 .lobby .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; }
-.lobby .opts .stepper { grid-column: 1 / -1; min-height: 48px; }
+.lobby .opts .stepper { min-height: 48px; }
 .lobby .opts .toggle { min-height: 56px; padding: 4px 8px; gap: 6px; font-size: 13px; line-height: 1.1; }
 .lobby .opts .toggle .st { display: none; }
+.toggle .lockico { width: 16px; height: 16px; flex: none; vertical-align: -3px; margin-right: 4px; }
+.toggle.lock .st { display: none !important; } /* the words say the state */
+.hint .lockico { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
 .lobby .code { font-size: clamp(40px, 11vh, 80px); }
 @media (orientation: portrait) {
   .lobby .opts .stepper { grid-column: auto; }
-  .lobby .opts .toggle:last-child:nth-child(3) { grid-column: 1 / -1; }
   .lobby .opts .toggle .st { display: block; }
   .lobby .code { font-size: clamp(34px, min(6vh, 12vw), 60px); }
   .lobby .right { gap: 8px; }
