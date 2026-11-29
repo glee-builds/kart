@@ -74,14 +74,14 @@ export const ITEMS = [
   { id: 'boost', name: 'Rocket', icon: '🚀', weight: [4, 3], time: 1.6 },
   { id: 'mega', name: 'Mega Rocket', icon: '🔥', weight: [0, 6], time: 3.4 },
   { id: 'bubble', name: 'Bubble', icon: '🫧', weight: [3, 1], time: 10 },
-  { id: 'puddle', name: 'Puddle', icon: '💧', weight: [4, 0], time: 1.0, life: 25, radius: 2.2, grace: 1.5 },
+  { id: 'puddle', name: 'Puddle', icon: '💧', weight: [4, 0], time: 0.6, life: 25, radius: 2.2, grace: 1.5 },
   // Rolls ahead along the road and spins the first kart it reaches.
-  { id: 'melon', name: 'Melon', icon: '🍉', weight: [2, 3], time: 0.8, speed: 42, life: 6, radius: 2.0, grace: 0.6 },
+  { id: 'melon', name: 'Melon', icon: '🍉', weight: [2, 3], time: 0.5, speed: 42, life: 6, radius: 2.0, grace: 0.6 },
   // Flies to the kart one place ahead and slows it for a moment.
   { id: 'bees', name: 'Bees', icon: '🐝', weight: [0, 3], time: 1.6, slow: 0.6, speed: 46, life: 8, radius: 2.4, grace: 0 },
   // Rains on every kart ahead: each one slows for a moment.
   { id: 'cloud', name: 'Rain Cloud', icon: '🌧️', weight: [0, 2], time: 1.8, slow: 0.65 },
-  { id: 'comet', name: 'Comet', icon: '☄️', weight: [0, 4], time: 4, speed: 28, hitSpin: 0.7 },
+  { id: 'comet', name: 'Comet', icon: '☄️', weight: [0, 4], time: 4, speed: 28, hitSpin: 0.45 },
 ];
 // gapFull: metres behind the leader at which a kart rolls the full "far behind" weights, whatever its place.
 // safe: seconds a kart cannot be hit again after a hit.
@@ -95,7 +95,7 @@ export const RAMP = { air: 0.9, height: 2.2, boost: 0.7, halfLen: 3 };
 // half-width) toward that side. It is then carried along at a pace that
 // gains `gain` seconds on a kart that stays on the road (never slower than
 // `minSpeed` or faster than `speed`), so a path is a treat, not a must.
-export const SHORTCUT = { mouth: 9, lane: 0.5, gain: 1.5, minSpeed: 13, speed: 26 };
+export const SHORTCUT = { mouth: 9, lane: 0.5, gain: 0.5, minSpeed: 10, speed: 26 };
 
 // Skill has a place even with guided steering and auto gas.
 // Rocket start: hold Brake during the countdown and let go within `window`

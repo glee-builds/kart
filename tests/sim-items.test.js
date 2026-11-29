@@ -161,8 +161,9 @@ test('safe window: after a hit nothing more lands, then it ends', () => {
   race.step();
   assert.equal(ahead.spin, 0);
   assert.equal(race.hazards.length, 1);
-  race.step(0, Math.ceil(ITEM_RULES.safe * 60));
-  assert.ok(ahead.spin > 0, 'hit once the window is over');
+  let hit = false; // the spin is short, so look for it on every step
+  for (let i = 0; i < Math.ceil(ITEM_RULES.safe * 60) && !hit; i++) { race.step(); hit = ahead.spin > 0; }
+  assert.ok(hit, 'hit once the window is over');
 });
 
 test('a comet kart ignores every hit', () => {
