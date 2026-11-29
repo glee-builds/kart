@@ -1,6 +1,7 @@
 // Title, lobby and results screens. Plain DOM over the 3D canvas.
 // Callbacks get the profile plus `scheme` ('tilt' | 'buttons'): main.js applies it to the controls.
 import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS } from '../config.js';
+import { TRACKS } from '../tracks/index.js';
 
 const KEY = 'safarisprint.profile.v1';
 const NAME_MAX = 10;
@@ -9,7 +10,7 @@ const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') e.className = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k.startsWith('on')) { if (v) e.addEventListener(k.slice(2), v); }
     else if (k === 'style') e.style.cssText = v;
     else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
   }
@@ -107,6 +108,35 @@ function pickers(state, onChange) {
   return { racerRow, kartRow, refresh };
 }
 
+// A small top-down drawing of a circuit: the control points joined by a smooth closed curve, road colour on ground colour.
+function trackSvg(def) {
+  const pts = def.points, n = pts.length, th = def.theme ?? {};
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const span = Math.max(x1 - x0, z1 - z0, 1), pad = span * 0.14, f = (v) => v.toFixed(1);
+  const P = (i) => pts[((i % n) + n) % n];
+  // Catmull-Rom to Bezier; z is flipped so north is up like the minimap
+  let d = `M${f(P(0)[0])} ${f(-P(0)[1])}`;
+  for (let i = 0; i < n; i++) {
+    const a = P(i - 1), b = P(i), c = P(i + 1), e = P(i + 2);
+    d += `C${f(b[0] + (c[0] - a[0]) / 6)} ${f(-(b[1] + (c[1] - a[1]) / 6))} ${f(c[0] - (e[0] - b[0]) / 6)} ${f(-(c[1] - (e[1] - b[1]) / 6))} ${f(c[0])} ${f(-c[1])}`;
+  }
+  const w = x1 - x0 + 2 * pad, hh = z1 - z0 + 2 * pad;
+  return `<svg class="tmap" viewBox="${f(x0 - pad)} ${f(-z1 - pad)} ${f(w)} ${f(hh)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect x="${f(x0 - pad)}" y="${f(-z1 - pad)}" width="${f(w)}" height="${f(hh)}" rx="${f(span * 0.08)}" fill="${th.ground ?? '#d9b86a'}"/><path d="${d}Z" fill="none" stroke="${th.line ?? '#fff6dc'}" stroke-width="${f(span * 0.1)}" stroke-linejoin="round"/><path d="${d}Z" fill="none" stroke="${th.road ?? '#a08766'}" stroke-width="${f(span * 0.075)}" stroke-linejoin="round"/></svg>`;
+}
+
+// A row of track cards. The host and a solo player tap one; guests see the same row and it follows the host.
+function trackPicker(session, onPick) {
+  const cur = TRACKS.some((t) => t.id === session.lobby.trackId) ? session.lobby.trackId : TRACKS[0].id;
+  return h('div', { class: 'tracks', role: 'group', 'aria-label': 'Track' }, TRACKS.map((t) => {
+    const card = h(session.isHost ? 'button' : 'div', {
+      class: 'tcard', 'data-id': t.id, type: session.isHost ? 'button' : false, 'aria-pressed': String(t.id === cur),
+      onclick: session.isHost ? () => onPick(t.id) : false,
+    }, svgNode(trackSvg(t)), h('span', { class: 'nm' }, t.name));
+    return card;
+  }));
+}
+
 function toggle(label, value, onChange) {
   const st = h('span', { class: 'st' });
   const b = h('button', { class: 'toggle', type: 'button', role: 'switch', onclick: () => set(b.getAttribute('aria-checked') !== 'true') }, h('span', {}, label), st, h('i', { class: 'sw' }));
@@ -121,6 +151,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
   let preview = null;
   let token = 0; // bumped on every screen change so stale async work and listeners do nothing
 
+  const saved = new WeakSet(); // sessions that have had the remembered track applied
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
   const profile = () => ({
     name: state.name.trim().slice(0, NAME_MAX) || racerOf(state.racer).name,
@@ -204,6 +235,11 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     mount(h('div', { class: 'screen lobby' }));
     token = my;
     const el = screen;
+    // The host (a solo player too) starts on the track they chose last time.
+    if (session.isHost && !saved.has(session)) {
+      saved.add(session);
+      if (TRACKS.some((t) => t.id === state.track) && state.track !== session.lobby.trackId) session.setOptions({ trackId: state.track });
+    }
     const render = () => {
       if (token !== my) return;
       const lobby = session.lobby;
@@ -229,7 +265,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
 
       const left = h('div', { class: 'left' });
       if (session.code) {
-        left.append(h('div', { class: 'codecard panel' }, h('span', { class: 'label' }, 'Tell the others this code'), h('div', { class: 'code' }, session.code)));
+        left.append(h('div', { class: 'codecard panel' }, h('span', { class: 'label' }, 'Room code'), h('div', { class: 'code' }, session.code)));
       } else {
         left.append(h('div', { class: 'logo' }, h('span', { class: 'a' }, 'Ready?')));
       }
@@ -241,8 +277,10 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
             h('button', { type: 'button', 'aria-label': 'Fewer laps', onclick: () => step(-1) }, '−'),
             h('b', {}, String(laps)),
             h('button', { type: 'button', 'aria-label': 'More laps', onclick: () => step(1) }, '+')),
-          toggle('CPU racers fill empty seats', !!lobby.bots, (v) => session.setOptions({ bots: v }))));
+          toggle('CPU racers', !!lobby.bots, (v) => session.setOptions({ bots: v }))));
       }
+      if (TRACKS.length > 1) left.append(h('div', { class: 'trackbox panel' }, h('span', { class: 'label' }, session.isHost ? 'Pick a track' : 'Track'),
+        trackPicker(session, (id) => { state.track = id; save(); session.setOptions({ trackId: id }); })));
       el.replaceChildren(left, h('div', { class: 'right panel' }, slots,
         h('div', { class: 'row' }, racerRow), h('div', { class: 'row' }, kartRow),
         h('div', { class: 'btns' }, leave, go)));

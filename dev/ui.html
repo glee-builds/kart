@@ -39,7 +39,7 @@ function fake(isHost, code) {
   const listeners = {};
   const s = {
     myId: 'me', code, isHost, phase: 'lobby',
-    lobby: { laps: 3, bots: true, players: [
+    lobby: { laps: 3, bots: true, trackId: TRACKS[0].id, players: [
       { id: 'me', name: 'Dash', racer: 'cheetah', kart: 'leaf', isHost, isBot: false },
       { id: 'p2', name: 'Peanut', racer: 'elephant', kart: 'log', isHost: !isHost, isBot: false },
       { id: 'b1', name: 'Waddles', racer: 'penguin', kart: 'sled', isBot: true },
@@ -47,12 +47,19 @@ function fake(isHost, code) {
     on: (n, f) => (listeners[n] ??= []).push(f),
     emit: (n) => listeners[n]?.forEach((f) => f()),
     setProfile: (p) => { Object.assign(s.lobby.players[0], p); s.emit('lobby'); },
-    setOptions: (o) => { Object.assign(s.lobby, o); s.emit('lobby'); },
+    setOptions: (o) => { Object.assign(s.lobby, o); log('options ' + JSON.stringify(o)); s.emit('lobby'); },
     start: () => log('start'), toLobby: () => log('toLobby'), close: () => log('close'),
   };
   return s;
 }
 
+// ?tracks=3 pads the list with stand-in tracks (until the real ones exist) to test the picker layout.
+const want = +(new URLSearchParams(location.search).get('tracks') || 0);
+const STAND = [
+  { id: 'stand-a', name: 'Jungle Falls', points: [[0,0],[0,90],[40,150],[110,150],[150,100],[110,60],[150,10],[110,-50],[40,-60]], theme: { ground: '#3d8f4f', road: '#7a5c3c', line: '#fff6dc' } },
+  { id: 'stand-b', name: 'Moonlit Dunes', points: [[0,0],[30,120],[100,190],[190,170],[200,90],[140,40],[190,-30],[120,-100],[40,-80]], theme: { ground: '#2a2250', road: '#5a4a9a', line: '#c8b8ff' } },
+];
+while (TRACKS.length < want) TRACKS.push(STAND[TRACKS.length - 1] ?? STAND[0]);
 const track = buildTrack(TRACKS[0]);
 const N = track.px.length;
 const mkKart = (i, racer, place) => {

@@ -35,13 +35,15 @@ export const ITEM_TABLE = {
 };
 
 // What a hazard does to the kart it reaches, and (for moving ones) how it moves
-// each step. Hazard types share the id of the item that makes them.
+// each step. Hazard types share the id of the item that makes them. A `ground`
+// hazard lies on the road: a kart in the air or on a secret path passes it by.
 const spin = (kart, cfg) => { kart.spin = Math.max(kart.spin, cfg.time); };
 export const HAZARD_TABLE = {
-  puddle: { hit: spin },
+  puddle: { hit: spin, ground: true },
   // Rolls down the road in the thrower's lane.
   melon: {
     hit: spin,
+    ground: true,
     move(h, race, dt, cfg) {
       h.s += cfg.speed * dt;
       onRoad(h, race.track);
@@ -178,6 +180,7 @@ export function stepItems(race, inputs, dt) {
     if (h.age >= cfg.life) { hazards.splice(i, 1); continue; }
     for (const k of karts) {
       if (h.target !== undefined && k.id !== h.target) continue; // homing: only its target
+      if (type.ground && (k.air > 0 || k.cut >= 0)) continue; // flying over it, or off on a secret path
       if (k.id === h.owner && h.age < cfg.grace) continue;
       if (Math.hypot(h.x - k.x, h.z - k.z) > cfg.radius + PHYS.kartRadius * 0.5) continue;
       if (!strike(race, k, h.type, (kk) => type.hit(kk, cfg))) continue; // passes over a safe kart
@@ -192,6 +195,7 @@ export function stepItems(race, inputs, dt) {
   for (let i = 0; i < karts.length; i++) {
     for (let j = i + 1; j < karts.length; j++) {
       const a = karts[i], b = karts[j];
+      if (a.air > 0 || b.air > 0 || a.cut >= 0 || b.cut >= 0) continue; // nobody to bump up there
       const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
       if (d >= dmin) continue;
       const key = a.id + '|' + b.id;

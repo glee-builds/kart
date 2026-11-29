@@ -1,9 +1,13 @@
 // CPU drivers. They use the same guided follower as a player; this only
 // chooses a lane, a speed, and when to let go of an item.
-import { BOT } from '../config.js';
+import { BOT, SHORTCUT } from '../config.js';
 import { cruise } from './kart.js';
 import { lapDelta } from './track.js';
 import { rand } from './items.js';
+
+const TAKE_PATH = 1 / 2; // share of passes on which a CPU racer uses a secret path
+const PATH_SIGHT = 60; // metres before the entrance that it moves over
+const PATH_LANE = 0.6; // how far toward the side it drives (the entrance needs SHORTCUT.lane)
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -19,6 +23,12 @@ export function botInput(kart, race, track) {
     const ahead = lapDelta(track, pad.at * track.length, kart.s);
     if (ahead > 0 && ahead < BOT.padSight) want = pad.lane;
   }
+  // Now and then, head for a secret path: decided per racer per lap.
+  const plan = race.plan[kart.id] = race.plan[kart.id]?.lap === kart.lap ? race.plan[kart.id] : { lap: kart.lap, take: track.cuts.map(() => rand(race) < TAKE_PATH) };
+  track.cuts.forEach((c, i) => {
+    const ahead = lapDelta(track, c.from, kart.s);
+    if (plan.take[i] && ahead > -SHORTCUT.mouth && ahead < PATH_SIGHT) want = c.side * PATH_LANE;
+  });
   const steer = clamp((kart.lane - want) * 4, -1, 1); // lane above target: steer right
 
   // Each bot has its own pace for this race; one that is ahead of every

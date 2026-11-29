@@ -123,8 +123,18 @@ export function createHud(root, { onExit, onLeave, onLobby } = {}) {
     drawMap(view);
   }
 
+  // Race events for the player's own kart: a cheerful note the first few times a secret path is found.
+  const SECRET_KEY = 'safarisprint.secrethint.v1';
+  function onEvent(e, myId) {
+    if (e?.type !== 'secret' || e.id !== myId) return;
+    let n = 0; try { n = +localStorage.getItem(SECRET_KEY) || 0; } catch { /* ignore */ }
+    if (n >= 3) return;
+    try { localStorage.setItem(SECRET_KEY, String(n + 1)); } catch { /* ignore */ }
+    hud.toast('Secret path!', 2200);
+  }
+
   const hud = {
-    update,
+    update, onEvent,
     openSheet, closeSheet,
     get sheetOpen() { return !sheet.hidden; },
     show() { el.hidden = false; closeSheet(); for (const k of Object.keys(last)) delete last[k]; lastPhase = null; prevLap = 0; banner.className = 'banner'; },

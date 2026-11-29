@@ -17,7 +17,7 @@ const INPUT_EVERY = 1000 / 30; // ms between a guest's input messages
 const SNAP_DIST = 5; // metres of error past which a guest snaps to the host
 const BLEND = 0.2; // share of the remaining error removed per snapshot
 const JOIN_TIMEOUT = 8000;
-const TIMERS = ['boost', 'bubble', 'comet', 'spin', 'slow']; // effect timers the host sends
+const TIMERS = ['boost', 'bubble', 'comet', 'spin', 'slow', 'air']; // effect timers the host sends
 
 
 const tracks = new Map(); // built tracks are shared and never change
@@ -273,11 +273,13 @@ async function joinSession({ code, profile, net }) {
     kart.x += Math.sin(s.h) * s.v * lead;
     kart.z += Math.cos(s.h) * s.v * lead;
     kart.prog += s.v * lead;
+    if (s.cut >= 0) kart.cutT += s.v * lead;
     for (const f of TIMERS) kart[f] = Math.max(0, s[f] - lead);
   }
 
   function reconcile(kart, s) {
     const lead = Math.min(0.25, oneWay);
+    if (s.cut !== kart.cut || s.air > 0 !== kart.air > 0) return adopt(kart, s, lead); // took off, landed, or on a path: the host's word
     const ex = s.x + Math.sin(s.h) * s.v * lead, ez = s.z + Math.cos(s.h) * s.v * lead;
     if (Math.hypot(ex - kart.x, ez - kart.z) > SNAP_DIST) return adopt(kart, s, lead);
     kart.x += (ex - kart.x) * BLEND;

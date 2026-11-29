@@ -98,6 +98,52 @@ export const makeShadow = () => {
   return m;
 };
 
+// Dust and leaves: one pool of soft round points for the whole scene. Each has a
+// colour, a size-fixed sprite and a fading alpha; `emit` reuses the oldest slot.
+export function makeDust(scene) {
+  const N = 120, pos = new Float32Array(N * 3), col = new Float32Array(N * 4), vel = new Float32Array(N * 3), life = new Float32Array(N), span = new Float32Array(N), grow = new Float32Array(N);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  const mat = new THREE.PointsMaterial({ map: assets().glow, size: 1.5, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true });
+  const pts = new THREE.Points(g, mat);
+  pts.frustumCulled = false;
+  scene.add(pts);
+  const c = new THREE.Color();
+  let next = 0;
+  for (let i = 0; i < N; i++) pos[i * 3 + 1] = -50;
+  return {
+    emit(x, y, z, vx, vy, vz, color, secs = 0.8) {
+      const i = next;
+      next = (next + 1) % N;
+      pos.set([x, y, z], i * 3);
+      vel.set([vx, vy, vz], i * 3);
+      c.set(color);
+      col.set([c.r, c.g, c.b, 0.8], i * 4);
+      life[i] = span[i] = secs;
+    },
+    update(dt) {
+      for (let i = 0; i < N; i++) {
+        if (life[i] <= 0) continue;
+        life[i] -= dt;
+        const k = Math.max(0, life[i] / span[i]);
+        vel[i * 3 + 1] -= 2.2 * dt; // a gentle fall
+        for (let a = 0; a < 3; a++) pos[i * 3 + a] += vel[i * 3 + a] * dt;
+        if (pos[i * 3 + 1] < 0.1) (pos[i * 3 + 1] = 0.1), (vel[i * 3 + 1] = 0);
+        col[i * 4 + 3] = k * 0.8;
+        if (life[i] <= 0) pos[i * 3 + 1] = -50;
+      }
+      g.attributes.position.needsUpdate = true;
+      g.attributes.color.needsUpdate = true;
+    },
+    dispose() {
+      scene.remove(pts);
+      g.dispose();
+      mat.dispose();
+    },
+  };
+}
+
 export const makeBubble = () => {
   const m = new THREE.Mesh(assets().bubbleGeo, assets().bubbleMat);
   m.position.y = 0.95;

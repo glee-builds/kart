@@ -90,7 +90,7 @@ test('boost pad gives a boost once per pass', () => {
   let hits = 0;
   for (let i = 0; i < 90; i++) {
     const r = stepKart(k, { gas: 1 }, track, sp, DT);
-    if (r >= 0) hits++;
+    if (r.pad >= 0) hits++;
     if (i === 40) assert.ok(k.boost > 0.5);
   }
   assert.ok(pad);

@@ -18,7 +18,7 @@ export function createRace(track, players, { laps = track.def.laps || 3, seed = 
     // Bookkeeping, all plain data so the whole race serialises.
     rng: seed >>> 0, nextId: 1,
     specs: Object.fromEntries(players.map((p) => [p.id, kartSpec(p, laps)])),
-    botWait: {}, touch: {}, pace: {},
+    botWait: {}, touch: {}, pace: {}, plan: {},
     lastCount: null, firstFinish: null, finishedCount: 0,
   };
   // Deal the CPU racers their paces in a random order.
@@ -52,8 +52,10 @@ export function stepRace(race, inputs, dt) {
     const input = k.isBot || k.finished ? botInput(k, race, track) : (inputs && inputs[k.id]) || NEUTRAL;
     used[k.id] = input;
     const lapBefore = k.lap;
-    const pad = stepKart(k, input, track, race.specs[k.id], dt);
-    if (pad >= 0) race.events.push({ type: 'pad', id: k.id, pad });
+    const did = stepKart(k, input, track, race.specs[k.id], dt);
+    if (did.pad >= 0) race.events.push({ type: 'pad', id: k.id, pad: did.pad });
+    if (did.jump) race.events.push({ type: 'jump', id: k.id });
+    if (did.secret >= 0) race.events.push({ type: 'secret', id: k.id, cut: did.secret });
     if (k.lap > lapBefore) race.events.push({ type: 'lap', id: k.id, lap: k.lap });
     const over = k.prog - race.laps * track.length;
     if (!k.finished && over >= 0) {

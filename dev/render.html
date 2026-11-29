@@ -11,7 +11,9 @@ import { buildTrack, pointAt } from '../src/sim/track.js';
 import def from '../src/tracks/savanna-loop.js';
 import { createRenderer } from '../src/render/renderer.js';
 import { createPreview } from '../src/render/preview.js';
-import { RACERS, KARTS } from '../src/config.js';
+import { RACERS, KARTS, RAMP } from '../src/config.js';
+import { SAVANNA_EXTRA } from './render-tracks.js';
+import { TRACKS } from '../src/tracks/index.js';
 
 const q = new URLSearchParams(location.search), c = document.getElementById('c');
 window.addEventListener('error', (e) => console.error('ERR', e.message));
@@ -24,7 +26,10 @@ if (q.has('preview')) {
   let i = 0;
   window.next = () => pv.set(RACERS[i % 4].id, KARTS[i++ % 3].id);
 } else {
-  const track = buildTrack(def), r = createRenderer(c);
+  const defs = { ...SAVANNA_EXTRA(def), ...Object.fromEntries(TRACKS.map((t) => [t.id, t])) }, pick = q.get('trk') || 'savanna';
+  const track = buildTrack(defs[pick] ?? def), r = createRenderer(c);
+  window.track = track; window.r = r;
+  console.log('cuts', JSON.stringify(track.cuts.map((k) => ({ from: k.from | 0, to: k.to | 0, saved: k.saved | 0 }))), 'ramps', track.ramps.length);
   r.setTrack(track);
   addEventListener('resize', () => r.resize());
   const names = ['Pip', 'Dot', 'Moss', 'You'];
@@ -42,6 +47,27 @@ if (q.has('preview')) {
         name, isMe: i === 3, holding: i === 3 && !!q.get('hold'), item: q.get('hold') || null, slow: i === 0 || q.has('slow') && i === 3 ? 2 : 0, place: i + 1, offroad: false, boost: i === 0 ? (q.has('mega') ? 3 : 1) : 0, bubble: i === 1 ? 5 : 0, comet: i === 2 ? 3 : 0,
         spin: i === 1 && Math.floor(t) % 4 === 2 ? 0.8 : 0, finished: false };
     });
+    // Fixed scene for screenshots: ?at=lap fraction &lat=metres &air=0..1 (share of the hop left) &cut=0..1 (along the path)
+    if (q.has('at') || q.has('cut')) {
+      const me = karts[3], L = track.length;
+      if (q.has('cut')) {
+        const k = track.cuts[Number(q.get('ci') || 0)], f = Number(q.get('cut'));
+        me.x = k.ax + (k.bx - k.ax) * f; me.z = k.az + (k.bz - k.az) * f; me.h = k.h; me.cut = Number(q.get('ci') || 0); me.v = 26; me.steer = 0;
+      } else {
+        const p = pointAt(track, Number(q.get('at')) * L, Number(q.get('lat') || 0)), p2 = pointAt(track, Number(q.get('at')) * L + 1, Number(q.get('lat') || 0));
+        me.x = p.x; me.z = p.z; me.h = Math.atan2(p2.x - p.x, p2.z - p.z); me.steer = 0;
+        if (q.has('air')) me.air = RAMP.air * Number(q.get('air'));
+      }
+      if (q.has('wf') && window.__wf) { // hero shot: stand in front of the waterfall, facing it
+        const w = window.__wf, d = Number(q.get('wf')) || 70;
+        me.x = w.x + Math.sin(w.yaw) * d; me.z = w.z + Math.cos(w.yaw) * d; me.h = w.yaw + Math.PI;
+      }
+      karts.slice(0, 3).forEach((k, i) => {
+        const p = pointAt(track, Number(q.get('at') || 0) * L + 16 + i * 11, (i - 1) * 3.5), p2 = pointAt(track, Number(q.get('at') || 0) * L + 17 + i * 11, (i - 1) * 3.5);
+        k.x = p.x; k.z = p.z; k.h = Math.atan2(p2.x - p.x, p2.z - p.z); k.steer = 0; k.spin = 0; k.slow = 0; k.boost = 0; k.bubble = 0; k.comet = 0;
+      });
+      if (q.has('cut')) karts.slice(0, 3).forEach((k, i) => { const kk = track.cuts[0]; k.x = kk.ax + (kk.bx - kk.ax) * (0.1 + i * 0.1) - 300; k.z = kk.az - 300; });
+    }
     const boxes = [0.16, 0.4].flatMap((f, j) => [-1, 0, 1].map((l, i) => { const p = pointAt(track, f * track.length, l * 4.5); return { id: j * 3 + i, x: p.x, z: p.z, active: !(i === 1 && Math.floor(t / 2) % 2) }; }));
     const pp = pointAt(track, 120, 2);
     return { phase: 'racing', time: t, laps: 3, track, karts, me: solo ? null : karts[Number(q.get('me') ?? 3)], boxes, hazards: [{ id: 1, type: 'puddle', x: pp.x, z: pp.z }, ...mov(t)] };

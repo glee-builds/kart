@@ -23,7 +23,9 @@ let session = null;
 let racing = false;
 
 // The lobby and title screens show the track turning slowly behind them.
-const backdrop = buildTrack(trackById());
+const backdrops = new Map();
+const backdropFor = (id) => { const d = trackById(id); if (!backdrops.has(d.id)) backdrops.set(d.id, buildTrack(d)); return backdrops.get(d.id); };
+const backdrop = backdropFor();
 renderer.setTrack(backdrop);
 const idleView = { phase: 'lobby', time: 0, laps: 0, track: backdrop, karts: [], me: null, boxes: [], hazards: [] };
 
@@ -64,6 +66,7 @@ async function open({ mode, code, profile }) {
   s.on('closed', (why) => s === session && leave(why || 'The race was closed.')); // the host left
   s.on('error', (why) => s === session && hud.toast(why));
   s.on('lobby', (note) => s === session && note && hud.toast(note));
+  s.on('event', (e) => s === session && hud.onEvent(e, s.myId));
   onPhase(s.phase);
 }
 
@@ -131,7 +134,11 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   let view = idleView;
-  if (session && session.phase !== 'lobby') {
+  // In the lobby the backdrop follows the chosen track (the host's choice, for a guest too).
+  if (!session || session.phase === 'lobby') {
+    idleView.track = session ? backdropFor(session.lobby.trackId) : backdrop;
+    if (idleView.track !== shownTrack) renderer.setTrack((shownTrack = idleView.track));
+  } else {
     if (racing) session.setInput(controls.read());
     view = session.update(now);
     if (view.track !== shownTrack) renderer.setTrack((shownTrack = view.track));

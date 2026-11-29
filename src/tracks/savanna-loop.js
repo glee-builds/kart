@@ -7,6 +7,13 @@
 // boosts   speed pads: `at` is the fraction of the lap (0..1), `lane` is
 //          -1 (right edge) .. 1 (left edge).
 // itemRows rows of item boxes across the road at these lap fractions.
+// ramps    jumps across the whole road: `at` is the lap fraction. A kart
+//          that drives over one flies for a moment and lands with a boost.
+// shortcuts  secret paths that cut a corner: a kart driving in the outer
+//          part of the road on `side` (1 left, -1 right) as it passes lap
+//          fraction `from` is carried straight to lap fraction `to`.
+//          `node tools/track-check.mjs` checks that each one is shorter than
+//          the road and crosses no other part of the track.
 // scenery  hints for the renderer; unknown types are ignored.
 // theme    colours for the renderer. Optional keys, each with a default:
 //          mood       'day' | 'night' (default 'night'): picks lights, fog, stars
@@ -37,6 +44,10 @@ export default {
     { at: 0.8, lane: -0.4 },
   ],
   itemRows: [0.16, 0.4, 0.62, 0.88],
+  // A jump on the long straight after the start, and one on the bottom straight.
+  ramps: [{ at: 0.05 }, { at: 0.84 }],
+  // Cuts across the inside of the S-bend through the middle of the lap.
+  shortcuts: [{ from: 0.26, to: 0.43, side: 1 }],
   theme: {
     skyTop: '#3fa9f5',
     skyBottom: '#ffe3a3',

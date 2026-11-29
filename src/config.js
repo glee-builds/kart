@@ -86,6 +86,15 @@ export const ITEMS = [
 export const ITEM_RULES = { gapFull: 120, safe: 3 };
 export const ITEM_BOX = { respawn: 4, radius: 2.4, rollTime: 1.2, lanes: [-0.75, -0.25, 0.25, 0.75] }; // lanes: fractions of the half-width
 
+// Ramps: seconds in the air, how high the hop looks, and the boost on landing.
+export const RAMP = { air: 0.9, height: 2.2, boost: 0.7, halfLen: 3 };
+// Secret paths. A kart takes one when it passes the entrance within `mouth`
+// metres along the road while driving at least `lane` (a share of the
+// half-width) toward that side. It is then carried along at a pace that
+// gains `gain` seconds on a kart that stays on the road (never slower than
+// `minSpeed` or faster than `speed`), so a path is a treat, not a must.
+export const SHORTCUT = { mouth: 9, lane: 0.5, gain: 1.5, minSpeed: 13, speed: 26 };
+
 // Help for whoever is behind: a kart gains top speed with its distance to
 // the leader, reaching `speed` extra at `gap` metres back. Small on purpose,
 // so the items do most of the catching up and a good drive still counts.

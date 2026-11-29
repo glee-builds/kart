@@ -40,7 +40,7 @@ export function cleanInput(i = {}, into = {}) {
 
 // Kart state travels as a flat array in this order (smaller than keyed objects).
 export const KART_FIELDS = ['x', 'z', 'h', 'v', 'steer', 's', 'lat', 'hint', 'prog', 'lap', 'place',
-  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'lane', 'pad'];
+  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'lane', 'pad', 'air', 'cut', 'cutT'];
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const pack = (v) => (typeof v === 'number' ? r3(v) : v);

@@ -3,17 +3,17 @@
 // Day tracks get a grass verge, a wooden fence and a wooden gate; night tracks keep
 // the rooftop deck, neon barrier and lamps.
 import * as THREE from 'three';
-import { PHYS } from '../config.js';
-import { pointAt } from '../sim/track.js';
+import { PHYS, RAMP } from '../config.js';
+import { pointAt, lapDelta } from '../sim/track.js';
 import * as tex from './textures.js';
-import { look, mergeParts, xf } from './scenery.js';
+import { look, mergeParts, xf, pathDistance } from './scenery.js';
 
 const STEP = 2; // use every 2nd centre-line sample: plenty for a smooth ribbon
 const KERB_W = 1.1;
 const DECK_W = 5; // how far the rooftop deck reaches past the barrier
 
 // A flat strip between lateral offsets latA..latB (left positive) at height y.
-function ribbon(track, latA, latB, y, uv) {
+function ribbon(track, latA, latB, y, uv, skip) {
   const { n, px, pz, tx, tz, dist, length } = track;
   const m = Math.ceil(n / STEP);
   const pos = new Float32Array((m + 1) * 6), uvs = new Float32Array((m + 1) * 4);
@@ -30,7 +30,7 @@ function ribbon(track, latA, latB, y, uv) {
       uvs[i * 4 + c * 2] = u;
       uvs[i * 4 + c * 2 + 1] = v;
     });
-    if (i < m) {
+    if (i < m && !(skip && (skip(j) || skip(Math.min((i + 1) * STEP, n) % n)))) {
       const a = i * 2;
       idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
@@ -43,7 +43,7 @@ function ribbon(track, latA, latB, y, uv) {
 }
 
 // A vertical wall at lateral offset lat, from y0 up to y1, with a colour per edge.
-function wall(track, lat, y0, y1, colBottom, colTop) {
+function wall(track, lat, y0, y1, colBottom, colTop, skip) {
   const { n, px, pz, tx, tz } = track;
   const m = Math.ceil(n / STEP);
   const pos = new Float32Array((m + 1) * 6), col = new Float32Array((m + 1) * 6), idx = [];
@@ -52,7 +52,7 @@ function wall(track, lat, y0, y1, colBottom, colTop) {
     const x = px[j] + tz[j] * lat, z = pz[j] - tx[j] * lat;
     pos.set([x, y0, z, x, y1, z], i * 6);
     col.set([colBottom.r, colBottom.g, colBottom.b, colTop.r, colTop.g, colTop.b], i * 6);
-    if (i < m) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+    if (i < m && !(skip && (skip(j) || skip(Math.min((i + 1) * STEP, n) % n)))) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -78,18 +78,44 @@ function kerb(track, latA, latB, y, c1, c2) {
   return g;
 }
 
+// Where the barrier is left open for a secret path: within 7 m (along the road) of
+// either end of a path on that side, or wherever the path itself crosses the barrier line.
+// Returns skip(side)(sampleIndex) for the ribbons and open(side, s, x, z) for posts.
+function gaps(track, wallLat) {
+  const cuts = track.cuts ?? [];
+  const open = (side, s, x, z) => {
+    let any = false;
+    for (const c of cuts) if (c.side === side) {
+      any = true;
+      if (Math.abs(lapDelta(track, s, c.from)) < 7 || Math.abs(lapDelta(track, s, c.to)) < 7) return true;
+    }
+    return any && pathDistance(track, x, z) < 4;
+  };
+  const skip = (side) => cuts.some((c) => c.side === side)
+    ? (j) => open(side, track.dist[j], track.px[j] + track.tz[j] * side * wallLat, track.pz[j] - track.tx[j] * side * wallLat)
+    : null;
+  return { open, skip };
+}
+
 // Friendly wooden fence: two rails and chunky posts on both sides.
-function woodFence(track, wallLat, wood, add, group) {
-  const c = new THREE.Color(wood), dark = c.clone().multiplyScalar(0.7), lite = c.clone().multiplyScalar(1.1), cap = c.clone().lerp(new THREE.Color('#fff'), 0.25);
+function woodFence(track, wallLat, wood, night, add, group) {
+  const k = night ? 0.62 : 1, tone = (c) => (night ? c.multiplyScalar(k).lerp(new THREE.Color('#5a64a0'), 0.18) : c);
+  const c = new THREE.Color(wood), dark = tone(c.clone().multiplyScalar(0.7)), lite = tone(c.clone().multiplyScalar(1.1)), cap = tone(c.clone().lerp(new THREE.Color('#fff'), 0.25));
   const railMat = basic({ vertexColors: true, side: THREE.DoubleSide });
+  const gap = gaps(track, wallLat);
   for (const lat of [wallLat, -wallLat]) for (const [y0, y1] of [[0.5, 0.82], [0.98, 1.3]]) {
-    add(wall(track, lat, y0, y1, dark, lite), railMat);
-    add(ribbon(track, lat - 0.17, lat + 0.17, y1, () => [0, 0]), basic({ color: cap }));
+    const skip = gap.skip(Math.sign(lat));
+    add(wall(track, lat, y0, y1, dark, lite, skip), railMat);
+    add(ribbon(track, lat - 0.17, lat + 0.17, y1, () => [0, 0], skip), basic({ color: cap }));
   }
   const spots = [];
-  for (let s = 0; s < track.length - 1; s += 3) for (const side of [1, -1]) spots.push(pointAt(track, s, side * wallLat));
+  for (let s = 0; s < track.length - 1; s += 3) for (const side of [1, -1]) {
+    const p = pointAt(track, s, side * wallLat);
+    if (!gap.open(side, s, p.x, p.z)) spots.push(p);
+  }
   const geo = mergeParts([[new THREE.BoxGeometry(0.34, 1.5, 0.34), '#8a5226', xf(0, 0.75, 0)], [new THREE.BoxGeometry(0.42, 0.12, 0.42), '#c58a4c', xf(0, 1.54, 0)]]);
-  const posts = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), spots.length);
+  const posts = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, spots.length));
+  posts.count = spots.length;
   const o = new THREE.Object3D();
   spots.forEach((p, i) => {
     o.position.set(p.x, 0, p.z);
@@ -154,6 +180,142 @@ function woodGate(half, T, name, wood) {
 
 const basic = (o) => new THREE.MeshBasicMaterial(o);
 
+// A small seeded random for the arches, so a track always draws the same.
+const seeded = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+// Launch ramps: a wide, low wedge across the whole road, chevrons pointing forward. All
+// ramps of a track share two meshes (the striped surface, and the sides and lip).
+function rampMeshes(track, T, L) {
+  const ramps = track.ramps ?? [];
+  if (!ramps.length) return [];
+  const half = track.half, hl = RAMP.halfLen, H = 0.9, W = 0.3;
+  const base = L.day ? '#124a7c' : '#16307a', glow = new THREE.Color(T.glow), side = new THREE.Color(T.kerbA), lip = glow.clone().lerp(new THREE.Color('#fff'), 0.6);
+  const sp = [], su = [], sc = [], bp = [], bc = [];
+  const tri = (a, b, c, col) => { for (const v of [a, b, c]) bp.push(...v); for (let i = 0; i < 3; i++) bc.push(col.r, col.g, col.b); };
+  const quad = (a, b, c, d, col) => (tri(a, b, c, col), tri(a, c, d, col));
+  for (const r of ramps) {
+    const fx = Math.sin(r.h), fz = Math.cos(r.h), lx = fz, lz = -fx; // forward and left on the ground
+    const P = (u, w, y) => [r.x + lx * u + fx * w, y, r.z + lz * u + fz * w];
+    const a = P(-half, -hl, 0.012), b = P(half, -hl, 0.012), c = P(half, hl, H), d = P(-half, hl, H);
+    const reps = Math.max(1, Math.round((2 * half) / 7));
+    sp.push(...a, ...b, ...c, ...a, ...c, ...d);
+    su.push(0, 0, reps, 0, reps, 2, 0, 0, reps, 2, 0, 2);
+    for (const k of [0.62, 0.62, 1, 0.62, 1, 1]) sc.push(k, k, k); // darker at the foot, bright at the lip: reads as a slope
+    for (const sx of [-1, 1]) { // sides: red wedge with a pale top rim
+      const u = sx * half, lo = P(u, -hl, 0), hi = P(u, hl, 0), top = P(u, hl, H);
+      tri(lo, hi, top, side);
+      tri(P(u + sx * 0.35, -hl, 0), P(u + sx * 0.35, hl, 0), P(u + sx * 0.35, hl, H), side);
+      quad(P(u, -hl, 0.02), P(u + sx * 0.35, -hl, 0.02), P(u + sx * 0.35, hl, H + 0.02), P(u, hl, H + 0.02), lip);
+      // a small glowing post at the lip corner
+      const px = u + sx * 0.18;
+      quad(P(px - 0.14, hl - 0.2, H), P(px + 0.14, hl - 0.2, H), P(px + 0.14, hl - 0.2, H + 1.3), P(px - 0.14, hl - 0.2, H + 1.3), glow);
+      quad(P(px - 0.14, hl - 0.2, H + 1.3), P(px + 0.14, hl - 0.2, H + 1.3), P(px + 0.14, hl - 0.2, H + 1.7), P(px - 0.14, hl - 0.2, H + 1.7), lip);
+    }
+    quad(P(-half, hl, 0), P(half, hl, 0), P(half, hl, H), P(-half, hl, H), side); // the drop behind the lip
+    quad(P(-half, hl - W, H + 0.015), P(half, hl - W, H + 0.015), P(half, hl, H + 0.015), P(-half, hl, H + 0.015), lip); // bright lip edge
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+  sg.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2));
+  sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3));
+  bg.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
+  const rt = tex.rampTexture(base, T.glow, L.day);
+  const surface = new THREE.Mesh(sg, basic({ map: rt, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+  const body = new THREE.Mesh(bg, basic({ vertexColors: true, side: THREE.DoubleSide }));
+  surface.renderOrder = body.renderOrder = 2;
+  return [surface, body];
+}
+
+// Secret paths: a dirt ribbon from the kerb to the entry point, straight to the exit point and
+// back to the kerb, with a leafy (day) or rocky (night) arch over the mouth at each end.
+function pathMeshes(track, T, L) {
+  const cuts = track.cuts ?? [];
+  if (!cuts.length) return [];
+  const half = track.half, ww = 3, rows = [], arches = [];
+  for (const [k, c] of cuts.entries()) {
+    const e0 = pointAt(track, c.from, c.side * (half + 0.3)), e1 = pointAt(track, c.to, c.side * (half + 0.3));
+    const pts = [[e0.x, e0.z], [c.ax, c.az], [c.bx, c.bz], [e1.x, e1.z]];
+    const dirs = pts.slice(1).map((q, i) => { const dx = q[0] - pts[i][0], dz = q[1] - pts[i][1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; });
+    let dist = 0;
+    pts.forEach((q, i) => {
+      const n0 = dirs[Math.max(0, i - 1)], n1 = dirs[Math.min(dirs.length - 1, i)];
+      let mx = -(n0[1] + n1[1]), mz = n0[0] + n1[0]; // left normal of the mean direction
+      const ml = Math.hypot(mx, mz) || 1;
+      mx /= ml;
+      mz /= ml;
+      const f = Math.min(2, 1 / Math.max(0.5, mx * -n1[1] + mz * n1[0]));
+      if (i) dist += Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]);
+      rows.push([q[0] + mx * ww * f, q[1] + mz * ww * f, 0, dist / 8], [q[0] - mx * ww * f, q[1] - mz * ww * f, 1, dist / 8], i === pts.length - 1);
+    });
+    arches.push({ x: c.ax + Math.sin(c.h) * 6.5, z: c.az + Math.cos(c.h) * 6.5, h: c.h, k: k * 2 }, { x: c.bx - Math.sin(c.h) * 6.5, z: c.bz - Math.cos(c.h) * 6.5, h: c.h, k: k * 2 + 1 });
+  }
+  // rows holds [left, right, isLastOfCut] triples per point
+  const pos = [], uv = [], idx = [];
+  let vi = 0, first = true;
+  for (let i = 0; i < rows.length; i += 3) {
+    const [l, r] = [rows[i], rows[i + 1]];
+    pos.push(l[0], 0.02, l[1], r[0], 0.02, r[1]);
+    uv.push(l[2], l[3], r[2], r[3]);
+    if (!first) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
+    first = rows[i + 2]; // the next point starts a new cut
+    vi += 2;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const dirt = new THREE.Color(T.road).lerp(new THREE.Color(L.day ? '#7a5230' : '#7a6a58'), 0.55);
+  if (!L.day) dirt.multiplyScalar(0.8);
+  const ribbonMesh = new THREE.Mesh(g, basic({ map: tex.pathTexture('#' + dirt.getHexString(), L.day), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }));
+  ribbonMesh.renderOrder = 1;
+
+  // Arches, merged into one mesh. Local +z is the way through; the opening is about 6 m wide and 7 m high.
+  const parts = [], dome = new THREE.SphereGeometry(1, 8, 5), ico = new THREE.IcosahedronGeometry(1, 0), cyl = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 7);
+  const greens = ['#3fa84a', '#58bd54', '#2f9440', '#72c85a'], rocks = L.day ? ['#9a8a76', '#8a7a68', '#a89a84', '#7d705f'] : ['#b4a39a', '#a39288', '#c2b3a8', '#94847c'];
+  for (const a of arches) {
+    const rnd = seeded(41 + a.k * 7), m = new THREE.Matrix4().makeRotationY(a.h).setPosition(a.x, 0, a.z), one = [];
+    if (L.day) {
+      // A living arch: two straight trunks that bend over into a half-ellipse, with leaf clumps
+      // along the curve (a tunnel of leaves about 3 m deep), vines and a few flowers.
+      const curve = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = (i / 12) * Math.PI; // 0 right foot .. PI left foot, over the top
+        curve.push([Math.cos(t) * 3.9, 3.4 + Math.sin(t) * 4.3]);
+      }
+      curve.unshift([3.9, 0]);
+      curve.push([-3.9, 0]);
+      for (let i = 0; i < curve.length - 1; i++) {
+        const [x0, y0] = curve[i], [x1, y1] = curve[i + 1], d = Math.hypot(x1 - x0, y1 - y0), th = Math.atan2(-(x1 - x0), y1 - y0);
+        const f = 1 - Math.abs(i - 6.5) / 14; // thinner at the crown
+        one.push([cyl(0.28 + f * 0.3, 0.3 + f * 0.3, d + 0.15), i % 3 ? '#6a4a2c' : '#755230', xf((x0 + x1) / 2, (y0 + y1) / 2, 0, 1, 1, 1, 0, 0, th)]);
+      }
+      for (let i = 1; i < curve.length - 1; i++) {
+        const [x, y] = curve[i], out = Math.atan2(x, y - 3.4); // push the foliage outward from the middle
+        for (let k = 0; k < 2; k++) one.push([dome, greens[(rnd() * 4) | 0], xf(x + Math.sin(out) * 0.55 * k, y + Math.cos(out) * 0.4 * k, (rnd() - 0.5) * 1.6, 1.05 + rnd() * 0.45, 1.0 + rnd() * 0.35, 1.7 + rnd() * 0.8)]);
+      }
+      for (let i = 0; i < 7; i++) one.push([cyl(0.045, 0.045, 1.2 + rnd() * 1.6), '#4f8a3a', xf(-2.8 + i * 0.93, 7.2 - 0.3 * Math.abs(i - 3), (rnd() - 0.5) * 2.4)]);
+      for (let i = 0; i < 6; i++) { const [x, y] = curve[2 + i * 2]; one.push([dome, ['#ff7aa8', '#ffd23f', '#ffffff'][i % 3], xf(x * 1.1, y + 0.7, 1.6 + rnd() * 0.6, 0.24)]); }
+    } else {
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < 4; i++) one.push([ico, rocks[(rnd() * 4) | 0], xf(sx * (4.2 + rnd() * 0.25), 1.1 + i * 1.8, (rnd() - 0.5) * 0.5, 2.0 - i * 0.08, 1.3, 2.0 + rnd() * 0.3, 0, rnd() * 3, 0)]);
+        for (let i = 0; i < 3; i++) one.push([ico, rocks[(rnd() * 4) | 0], xf(sx * (5 + rnd() * 1.5), 0.4, (rnd() - 0.5) * 3.4, 0.5 + rnd() * 0.6, 0.45, 0.6, rnd(), rnd() * 3, 0)]);
+      }
+      one.push([new THREE.BoxGeometry(11.2, 1.6, 3.6), rocks[0], xf(0, 8.1, 0)], [ico, rocks[2], xf(-2.4, 9.2, 0, 2.4, 1.0, 1.7)], [ico, rocks[1], xf(2.8, 9.0, 0.2, 2.2, 0.9, 1.6)]);
+      for (let i = 0; i < 5; i++) one.push([dome, L.day ? greens[0] : '#3a6a5a', xf(-4 + i * 2, 9.6 + rnd() * 0.2, (rnd() - 0.5), 0.9 + rnd() * 0.5, 0.35, 0.9)]);
+    }
+    for (const [g0, col, mat] of one) parts.push([g0, col, mat.clone().premultiply(m)]);
+  }
+  const archMesh = new THREE.Mesh(mergeParts(parts), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !L.day }));
+  return [ribbonMesh, archMesh];
+}
+
 export function buildTrackMesh(track) {
   const T = track.def.theme, half = track.half, L0 = track.length, L = look(T);
   const wallLat = half + PHYS.wallMargin;
@@ -180,7 +342,7 @@ export function buildTrackMesh(track) {
   const edge = wallLat + DECK_W; // how far the verge or deck reaches
   if (L.verge) {
     // Grass between the kerb and the fence, a hair above the far ground.
-    const vm = basic({ map: tex.vergeTexture(L.verge), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const vm = basic({ map: tex.vergeTexture(L.verge), color: L.day ? '#ffffff' : '#dcdcf0', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const vUV = (lat, d) => [lat / 6, d / 6];
     add(ribbon(track, half + KERB_W, edge, -0.03, vUV), vm);
     add(ribbon(track, -edge, -half - KERB_W, -0.03, vUV), vm);
@@ -196,14 +358,15 @@ export function buildTrackMesh(track) {
     add(wall(track, -edge, -0.1, -14, skirtTop, skirtBot), skirtMat);
   }
 
-  if (L.barrier === 'wood') woodFence(track, wallLat, L.wood, add, group);
+  if (L.barrier === 'wood') woodFence(track, wallLat, L.wood, !L.day, add, group);
   else {
     // Glowing barrier: a gradient wall plus a bright top rail.
+    const gap = gaps(track, wallLat);
     const bar = (lat, c) => {
-      const base = c.clone().multiplyScalar(0.12);
-      add(wall(track, lat, 0, 1.1, base, c.clone().multiplyScalar(0.7)),
+      const base = c.clone().multiplyScalar(0.12), skip = gap.skip(Math.sign(lat));
+      add(wall(track, lat, 0, 1.1, base, c.clone().multiplyScalar(0.7), skip),
         basic({ vertexColors: true, side: THREE.DoubleSide }));
-      add(ribbon(track, lat - 0.22, lat + 0.22, 1.12, () => [0, 0]), basic({ color: c.clone().lerp(new THREE.Color('#fff'), 0.35) }));
+      add(ribbon(track, lat - 0.22, lat + 0.22, 1.12, () => [0, 0], skip), basic({ color: c.clone().lerp(new THREE.Color('#fff'), 0.35) }));
     };
     bar(wallLat, glowL);
     bar(-wallLat, glowR);
@@ -243,9 +406,11 @@ export function buildTrackMesh(track) {
     }
   }
 
+  for (const m of [...rampMeshes(track, T, L), ...pathMeshes(track, T, L)]) group.add(m);
+
   // Lamp posts along the outside of the barrier, with a glow pool on the deck.
   const spots = [];
-  for (let s = 10; !L.day && s < L0 - 5; s += 30) for (const side of [1, -1]) {
+  for (let s = 10; !L.day && L.barrier !== 'wood' && s < L0 - 5; s += 30) for (const side of [1, -1]) {
     const p = pointAt(track, s, side * (wallLat + 2));
     spots.push({ x: p.x, z: p.z, c: side > 0 ? glowL : glowR });
   }
@@ -275,6 +440,7 @@ export function buildTrackMesh(track) {
       group.traverse((m) => {
         if (!m.isMesh) return;
         m.geometry.dispose();
+        if (m.isInstancedMesh) m.dispose();
         for (const mt of [].concat(m.material)) (mt.map?.dispose(), mt.dispose());
       });
     },

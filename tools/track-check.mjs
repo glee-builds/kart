@@ -1,0 +1,161 @@
+// Checks every track in src/tracks/index.js: `node tools/track-check.mjs [svg folder]`.
+// Exits non-zero with a message per problem. With a folder it also writes a
+// quick top-down SVG of each track there (road, start, pads, item rows,
+// ramps, secret paths) so the shapes can be looked at.
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { TRACKS } from '../src/tracks/index.js';
+import { buildTrack, pointAt, locate, lapDelta } from '../src/sim/track.js';
+import { PHYS } from '../src/config.js';
+
+export const LIMITS = {
+  minLap: 700, maxLap: 1200,
+  minRadius: 16,
+  apart: 6, // extra metres of clear ground between two parts of the road
+  neighbour: 90, // centre line samples closer than this along the lap are neighbours
+  gap: 25, // between boosts, item rows, ramps and the start line
+  rampStraight: 120, // ramp: minimum radius over the ramp and 30 m after
+  cutMin: 25, cutMax: 120,
+  cutEnds: 50, // shortcut ends: minimum radius within 15 m
+  cutClear: 3, // shortcut stays half-width + wallMargin + this from the centre line
+  cutEdge: 12, // end stretches of the path not held to the clearance
+};
+
+// Radius of the bend at sample i, from the heading change over +-3 samples.
+function radiusAt(track, i) {
+  const { n, tx, tz } = track;
+  const a = (i + n - 3) % n, b = (i + 3) % n;
+  const turn = Math.abs(Math.atan2(tx[a] * tz[b] - tz[a] * tx[b], tx[a] * tx[b] + tz[a] * tz[b]));
+  return turn < 1e-6 ? Infinity : 6 / turn;
+}
+function minRadiusOver(track, s0, s1) {
+  let r = Infinity;
+  for (let s = s0; s <= s1; s += 1) r = Math.min(r, radiusAt(track, pointAt(track, s).i));
+  return r;
+}
+const lapGap = (L, a, b) => { const d = Math.abs(a - b) % L; return Math.min(d, L - d); };
+
+export function checkTrack(def) {
+  const errors = [];
+  const track = buildTrack(def);
+  const L = track.length, half = track.half;
+  const info = { id: def.id, name: def.name, length: L, minRadius: Infinity, saved: [] };
+  const err = (m) => errors.push(`${def.id}: ${m}`);
+
+  if (!(L >= LIMITS.minLap && L <= LIMITS.maxLap)) err(`lap is ${L.toFixed(0)} m, want ${LIMITS.minLap} to ${LIMITS.maxLap}`);
+  if (!(def.width >= 14 && def.width <= 20)) err(`width ${def.width} is outside 14 to 20`);
+
+  let worst = 0;
+  for (let i = 0; i < track.n; i++) {
+    const r = radiusAt(track, i);
+    if (r < info.minRadius) (info.minRadius = r), (worst = track.dist[i]);
+  }
+  if (info.minRadius < LIMITS.minRadius) err(`turn radius ${info.minRadius.toFixed(1)} m at ${worst.toFixed(0)} m is under ${LIMITS.minRadius} m`);
+
+  // The road stays clear of itself.
+  const need = def.width + 2 * PHYS.wallMargin + LIMITS.apart;
+  let close = Infinity, ca = 0, cb = 0;
+  const idx = [];
+  for (let i = 0; i < track.n; i += 2) idx.push(i);
+  for (let ai = 0; ai < idx.length; ai++) {
+    for (let bi = ai + 1; bi < idx.length; bi++) {
+      const a = idx[ai], b = idx[bi];
+      if (lapGap(L, track.dist[a], track.dist[b]) < LIMITS.neighbour) continue;
+      const d = Math.hypot(track.px[a] - track.px[b], track.pz[a] - track.pz[b]);
+      if (d < close) (close = d), (ca = track.dist[a]), (cb = track.dist[b]);
+    }
+  }
+  info.closest = close;
+  if (close < need) err(`road comes within ${close.toFixed(1)} m of itself (at ${ca.toFixed(0)} m and ${cb.toFixed(0)} m), want ${need} m`);
+
+  // Pads, item rows and ramps are spread out and clear of the start line.
+  const things = [];
+  (def.boosts || []).forEach((b, k) => things.push({ what: `boost ${k}`, s: b.at * L }));
+  (def.itemRows || []).forEach((at, k) => things.push({ what: `item row ${k}`, s: at * L }));
+  (def.ramps || []).forEach((r, k) => things.push({ what: `ramp ${k}`, s: r.at * L }));
+  for (const t of things) if (lapGap(L, t.s, 0) < LIMITS.gap) err(`${t.what} at ${t.s.toFixed(0)} m is within ${LIMITS.gap} m of the start line`);
+  for (let a = 0; a < things.length; a++) for (let b = a + 1; b < things.length; b++) {
+    const g = lapGap(L, things[a].s, things[b].s);
+    if (g < LIMITS.gap) err(`${things[a].what} and ${things[b].what} are ${g.toFixed(0)} m apart, want ${LIMITS.gap} m`);
+  }
+
+  (def.ramps || []).forEach((r, k) => {
+    const s = r.at * L, rad = minRadiusOver(track, s - 5, s + 30);
+    if (rad < LIMITS.rampStraight) err(`ramp ${k} at ${s.toFixed(0)} m is on a bend (radius ${rad.toFixed(0)} m, want ${LIMITS.rampStraight}+)`);
+  });
+
+  (def.shortcuts || []).forEach((_, k) => {
+    const c = track.cuts[k], tag = `shortcut ${k}`;
+    info.saved.push(c.saved);
+    if (!(c.saved >= LIMITS.cutMin && c.saved <= LIMITS.cutMax)) err(`${tag} saves ${c.saved.toFixed(0)} m, want ${LIMITS.cutMin} to ${LIMITS.cutMax}`);
+    for (const [end, s] of [['entrance', c.from], ['exit', c.to]]) {
+      const rad = minRadiusOver(track, s - 15, s + 15);
+      if (rad < LIMITS.cutEnds) err(`${tag} ${end} at ${s.toFixed(0)} m is on a sharp bend (radius ${rad.toFixed(0)} m, want ${LIMITS.cutEnds}+)`);
+    }
+    const clear = half + PHYS.wallMargin + LIMITS.cutClear;
+    let worstD = Infinity, worstAt = 0;
+    for (let m = LIMITS.cutEdge; m <= c.length - LIMITS.cutEdge; m += 1) {
+      const x = c.ax + (c.bx - c.ax) * (m / c.length), z = c.az + (c.bz - c.az) * (m / c.length);
+      for (let i = 0; i < track.n; i++) {
+        const d = Math.hypot(x - track.px[i], z - track.pz[i]);
+        if (d < worstD) (worstD = d), (worstAt = m);
+      }
+    }
+    if (worstD < clear) err(`${tag} passes ${worstD.toFixed(1)} m from the road centre line (${worstAt.toFixed(0)} m along it), want ${clear} m`);
+  });
+  return { errors, info, track };
+}
+
+export function checkAll(tracks = TRACKS) {
+  const results = tracks.map(checkTrack);
+  return { errors: results.flatMap((r) => r.errors), results };
+}
+
+function svgOf(track) {
+  const { def, n, px, pz, half } = track;
+  const xs = Array.from(px), zs = Array.from(pz);
+  const x0 = Math.min(...xs) - 40, x1 = Math.max(...xs) + 40, z0 = Math.min(...zs) - 40, z1 = Math.max(...zs) + 40;
+  const pt = (x, z) => `${(x - x0).toFixed(1)},${(z1 - z).toFixed(1)}`;
+  const edge = (lat) => {
+    let d = '';
+    for (let i = 0; i < n; i++) { const p = pointAt(track, track.dist[i], lat); d += (i ? 'L' : 'M') + pt(p.x, p.z); }
+    return d + 'Z';
+  };
+  const parts = [];
+  const line = (lat, col) => parts.push(`<path d="${edge(lat)}" fill="none" stroke="${col}" stroke-width="0.8"/>`);
+  let centre = '';
+  for (let i = 0; i < n; i++) centre += (i ? 'L' : 'M') + pt(px[i], pz[i]);
+  parts.push(`<path d="${centre}Z" fill="none" stroke="#c9b48a" stroke-width="${half * 2}" stroke-linejoin="round"/>`);
+  line(half, '#444'); line(-half, '#444');
+  const L = track.length;
+  const dot = (s, lat, col, r, label) => { const p = pointAt(track, s, lat); parts.push(`<circle cx="${(p.x - x0).toFixed(1)}" cy="${(z1 - p.z).toFixed(1)}" r="${r}" fill="${col}"><title>${label}</title></circle>`); };
+  (def.itemRows || []).forEach((at) => [-0.75, -0.25, 0.25, 0.75].forEach((f) => dot(at * L, f * half, '#e0a000', 1.6, 'item')));
+  (def.boosts || []).forEach((b) => dot(b.at * L, b.lane * half, '#1aa3ff', 3, 'boost'));
+  track.ramps.forEach((r) => {
+    const a = pointAt(track, r.s, half), b = pointAt(track, r.s, -half);
+    parts.push(`<line x1="${(a.x - x0).toFixed(1)}" y1="${(z1 - a.z).toFixed(1)}" x2="${(b.x - x0).toFixed(1)}" y2="${(z1 - b.z).toFixed(1)}" stroke="#d6249f" stroke-width="4"/>`);
+  });
+  track.cuts.forEach((c) => parts.push(`<line x1="${(c.ax - x0).toFixed(1)}" y1="${(z1 - c.az).toFixed(1)}" x2="${(c.bx - x0).toFixed(1)}" y2="${(z1 - c.bz).toFixed(1)}" stroke="#1a8a2a" stroke-width="3" stroke-dasharray="6 3"/>`));
+  const a = pointAt(track, 0, half), b = pointAt(track, 0, -half);
+  parts.push(`<line x1="${(a.x - x0).toFixed(1)}" y1="${(z1 - a.z).toFixed(1)}" x2="${(b.x - x0).toFixed(1)}" y2="${(z1 - b.z).toFixed(1)}" stroke="#000" stroke-width="4"/>`);
+  parts.push(`<text x="10" y="24" font-size="11" font-family="sans-serif">${def.name} (${L.toFixed(0)} m)  blue=boost  gold=items  pink=ramp  green=secret path</text>`);
+  const w = x1 - x0, h = z1 - z0;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w.toFixed(0)} ${h.toFixed(0)}" width="${(w * 1.4).toFixed(0)}" height="${(h * 1.4).toFixed(0)}"><rect width="100%" height="100%" fill="#f4efe2"/>${parts.join('')}</svg>`;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const { errors, results } = checkAll();
+  const f = (v, d = 0) => v.toFixed(d);
+  console.log('track'.padEnd(16) + 'length  min radius  closest  secret paths (metres saved)');
+  for (const { info } of results) {
+    console.log(info.id.padEnd(16) + `${f(info.length).padStart(6)}  ${f(info.minRadius, 1).padStart(10)}  ${f(info.closest).padStart(7)}  ${info.saved.map((s) => f(s)).join(', ') || 'none'}`);
+  }
+  if (process.argv[2]) {
+    mkdirSync(process.argv[2], { recursive: true });
+    for (const { info, track } of results) writeFileSync(join(process.argv[2], info.id + '.svg'), svgOf(track));
+    console.log(`SVGs written to ${process.argv[2]}`);
+  }
+  if (errors.length) { console.error('\nProblems:\n' + errors.map((e) => '  ' + e).join('\n')); process.exit(1); }
+  console.log('\nAll tracks pass.');
+}
