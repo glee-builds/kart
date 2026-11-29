@@ -1,0 +1,10 @@
+{
+  "name": "comet-kart-relay",
+  "main": "worker.js",
+  "compatibility_date": "2026-04-07",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  // Required on the free plan: Durable Objects must use SQLite storage.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

@@ -1,0 +1,51 @@
+// End-to-end check in a real browser: one host and two guests in one browser
+// (the "local" network, no server needed) join by room code and race.
+// Run: python3 -m http.server 8000 &  then  npm run smoke
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const URL = (process.env.KART_URL || 'http://localhost:8000') + '/?net=local';
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 844, height: 390 } });
+const errors = [];
+const open = async (name) => {
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text()}`));
+  await page.goto(URL);
+  return page;
+};
+const check = (ok, what) => { if (!ok) throw new Error('FAILED: ' + what); console.log('ok  ' + what); };
+
+try {
+  const host = await open('host');
+  await host.getByText('Host a race').click();
+  const code = (await host.locator('.code').first().textContent()).trim();
+  check(/^[A-Z]{4}$/.test(code), `host got room code ${code}`);
+
+  const guests = [];
+  for (const racer of ['Ember', 'Tide']) {
+    const g = await open(racer);
+    await g.getByRole('button', { name: racer }).first().click();
+    await g.getByText('Join a race').click();
+    await g.getByLabel('Room code').fill(code);
+    await g.keyboard.press('Enter');
+    await g.getByText('Waiting for the host').waitFor({ timeout: 5000 });
+    guests.push(g);
+  }
+  await host.getByText('Ember').first().waitFor();
+  check(true, 'two guests joined the lobby');
+
+  await host.getByText('Start race').click();
+  for (const p of [host, ...guests]) await p.locator('.hud:not([hidden])').first().waitFor({ timeout: 5000 });
+  check(true, 'everyone sees the race');
+
+  await guests[0].bringToFront();
+  await guests[0].waitForTimeout(9000); // countdown plus a few seconds of driving
+  const place = await guests[0].locator('.hud').first().innerText();
+  check(/1st|2nd|3rd|4th/.test(place), 'guest sees a race place');
+  await guests[0].screenshot({ path: process.env.KART_SHOT || '/tmp/kart-smoke.png' });
+  check(errors.length === 0, 'no browser errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+} finally {
+  await browser.close();
+}
