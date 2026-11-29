@@ -65,43 +65,6 @@ export function roadTexture(theme) {
   }, { repeat: true });
 }
 
-// Rooftop deck beyond the kerb: dark panels with a faint glowing grid.
-export function deckTexture(theme) {
-  return canvasTexture(128, 128, (g, w, h) => {
-    g.fillStyle = theme.ground;
-    g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 900; i++) {
-      g.fillStyle = 'rgba(255,255,255,0.03)';
-      g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
-    }
-    g.strokeStyle = theme.glow;
-    g.globalAlpha = 0.22;
-    g.lineWidth = 2;
-    g.strokeRect(1, 1, w - 2, h - 2);
-    g.globalAlpha = 1;
-  }, { repeat: true });
-}
-
-// Lit windows on a dark wall; each tile covers 4x4 windows.
-export function windowTexture() {
-  const cols = ['#ffe9a8', '#ffd27a', '#9ff3ff', '#ff9ad5', '#ffffff'];
-  return canvasTexture(128, 128, (g, w, h) => {
-    g.fillStyle = '#0e1226';
-    g.fillRect(0, 0, w, h);
-    const c = w / 4;
-    for (let y = 0; y < 4; y++)
-      for (let x = 0; x < 4; x++) {
-        const lit = Math.random() < 0.45;
-        g.fillStyle = lit ? cols[(Math.random() * cols.length) | 0] : '#1a2040';
-        g.globalAlpha = lit ? 0.55 + Math.random() * 0.45 : 1;
-        g.fillRect(x * c + 7, y * c + 9, c - 14, c - 16);
-      }
-    g.globalAlpha = 1;
-    g.fillStyle = '#05070f'; // dark corner, used for roofs
-    g.fillRect(0, 0, 6, 6);
-  }, { repeat: true });
-}
-
 // Boost chevrons pointing toward the bottom of the image (= +z on the pad).
 export function chevronTexture(glow, day = false) {
   return canvasTexture(128, 128, (g, w, h) => {
@@ -156,23 +119,6 @@ export function moonTexture() {
       g.arc(x, y, r, 0, 7);
       g.fill();
     }
-  });
-}
-
-export function bannerTexture(text, glow) {
-  return canvasTexture(512, 96, (g, w, h) => {
-    g.fillStyle = '#0d1230';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = glow;
-    g.lineWidth = 6;
-    g.strokeRect(5, 5, w - 10, h - 10);
-    g.font = '900 54px system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.shadowColor = glow;
-    g.shadowBlur = 16;
-    g.fillStyle = '#ffffff';
-    g.fillText(text, w / 2, h / 2 + 3);
   });
 }
 

@@ -1,4 +1,4 @@
-// Sky, sun, clouds, savanna, moon, stars and the distant city. Everything is
+// Sky, sun, clouds, savanna, moon, stars and distant scenery. Everything is
 // merged or instanced into a few meshes. Unknown scenery types are ignored.
 import * as THREE from 'three';
 import { PHYS } from '../config.js';
@@ -8,11 +8,10 @@ import * as tex from './textures.js';
 // Everything that differs between a day and a night track, with defaults.
 // Tracks override any of it from their theme.
 export function look(T) {
-  const day = T.mood === 'day', barrier = T.barrier ?? (day ? 'wood' : 'neon');
+  const day = T.mood === 'day';
   return {
     day,
-    barrier,
-    verge: T.verge ?? (day || barrier === 'wood' ? T.ground : null), // null: rooftop deck
+    verge: T.verge ?? T.ground,
     wood: T.wood ?? '#a8672f',
     fog: new THREE.Color(T.fog ?? new THREE.Color(T.skyBottom).lerp(new THREE.Color(T.skyTop), 0.15)),
     fogNear: T.fogNear ?? (day ? 140 : 90),
@@ -63,44 +62,11 @@ export function xf(x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) {
 
 
 const rng = (seed) => () => {
-  seed = (seed + 0x6d2b79f5) | 0; // mulberry32: same city every time
+  seed = (seed + 0x6d2b79f5) | 0; // mulberry32: same scenery every time
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-
-// Collects boxes into one geometry. `walls` get window UVs, roofs a dark texel.
-class BoxBatch {
-  constructor() { this.pos = []; this.col = []; this.uv = []; this.idx = []; }
-  add(cx, cz, w, d, y0, y1, c, uvMeters = true, roof = true) {
-    const hw = w / 2, hd = d / 2, h = y1 - y0, base = this.pos.length / 3;
-    const faces = [ // 4 walls (+z, -z, +x, -x) then the roof
-      [[-hw, y0, hd], [hw, y0, hd], [hw, y1, hd], [-hw, y1, hd], w],
-      [[hw, y0, -hd], [-hw, y0, -hd], [-hw, y1, -hd], [hw, y1, -hd], w],
-      [[hw, y0, hd], [hw, y0, -hd], [hw, y1, -hd], [hw, y1, hd], d],
-      [[-hw, y0, -hd], [-hw, y0, hd], [-hw, y1, hd], [-hw, y1, -hd], d],
-      [[-hw, y1, hd], [hw, y1, hd], [hw, y1, -hd], [-hw, y1, -hd], 0],
-    ];
-    faces.forEach(([a, b, cc, e, span], f) => {
-      const k = this.pos.length / 3;
-      for (const p of [a, b, cc, e]) this.pos.push(cx + p[0], p[1], cz + p[2]), this.col.push(c.r, c.g, c.b);
-      if (!f || f < 4) {
-        const us = uvMeters ? span / 12 : 1, vs = uvMeters ? h / 12 : 1;
-        this.uv.push(0, 0, us, 0, us, vs, 0, vs);
-      } else this.uv.push(0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01);
-      if (f < 4 || roof) this.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
-    });
-    return base;
-  }
-  mesh(material) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setIndex(this.idx);
-    return new THREE.Mesh(g, material);
-  }
-}
 
 function skyDome(T, L, sun) {
   const mat = new THREE.ShaderMaterial({
@@ -650,45 +616,6 @@ export function buildScenery(track) {
     if (hint('cactus')) anims.push(cactus(S, hint('cactus'), rand, group, L));
   }
 
-  let blink = null;
-  const city = hints.find((h) => h.type === 'city');
-  if (city) {
-    const density = city.density ?? 1;
-    const walls = new BoxBatch(), neon = new BoxBatch(), tips = [];
-    const near = [];
-    for (let i = 0; i < track.n; i += 3) near.push(track.px[i], track.pz[i]);
-    let cx = 0, cz = 0;
-    for (let i = 0; i < near.length; i += 2) (cx += near[i]), (cz += near[i + 1]);
-    cx /= near.length / 2;
-    cz /= near.length / 2;
-    const tints = ['#a9b8ff', '#ffffff', '#ffc2ea', '#a6f3ff', '#c9b0ff'].map((c) => new THREE.Color(c));
-    const accents = [T.glow, T.kerbA, '#ffd23a', '#7cff9b'].map((c) => new THREE.Color(c));
-    const CELL = 34, R = 540;
-    for (let gx = -R; gx < R; gx += CELL) for (let gz = -R; gz < R; gz += CELL) {
-      if (rand() > 0.82 * density) continue;
-      const x = cx + gx + (rand() - 0.5) * 8, z = cz + gz + (rand() - 0.5) * 8;
-      let d2 = Infinity;
-      for (let i = 0; i < near.length; i += 2) d2 = Math.min(d2, (x - near[i]) ** 2 + (z - near[i + 1]) ** 2);
-      const d = Math.sqrt(d2);
-      if (d < 30) continue;
-      const w = 12 + rand() * 14, dp = 12 + rand() * 14, r = rand();
-      // Close buildings stay below the deck; far ones tower for a skyline.
-      const top = d < 90 ? -3 - r * 12 : -3 + r * r * Math.min(120, (d - 60) * 0.3);
-      const c = tints[(rand() * tints.length) | 0].clone().multiplyScalar(0.7 + rand() * 0.5);
-      walls.add(x, z, w, dp, -70, top, c);
-      if (top > -8 && rand() < 0.5) neon.add(x, z, w + 0.6, dp + 0.6, top - 0.2, top + 0.45, accents[(rand() * accents.length) | 0], false, false);
-      if (top > 28 && rand() < 0.7) tips.push(x, top + 6, z), neon.add(x, z, 0.5, 0.5, top, top + 6, new THREE.Color('#3a3f6a'), false);
-    }
-    const wm = new THREE.MeshBasicMaterial({ map: tex.windowTexture(), vertexColors: true });
-    group.add(walls.mesh(wm), neon.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })));
-    if (tips.length) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(tips, 3));
-      blink = new THREE.PointsMaterial({ color: '#ff3b4d', size: 6, sizeAttenuation: false, transparent: true, fog: false, map: tex.glowTexture(), depthWrite: false });
-      group.add(new THREE.Points(g, blink));
-    }
-  }
-
   return {
     group, fogColor, fogNear: L.fogNear, fogFar: L.fogFar,
     // What each quality level keeps: [share of instances, draw distance in metres] per kind.
@@ -709,7 +636,6 @@ export function buildScenery(track) {
       floor.position.x = snap ? Math.round(camPos.x / snap) * snap : camPos.x;
       floor.position.z = snap ? Math.round(camPos.z / snap) * snap : camPos.z;
       if (cloudRing) cloudRing.rotation.y = time * 0.004;
-      if (blink) blink.opacity = 0.55 + 0.45 * Math.sin(time * 3);
       for (const f of anims) f(time);
     },
     dispose() {

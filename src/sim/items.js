@@ -1,6 +1,7 @@
 // Item boxes, the roulette, using items, hazards and kart-to-kart contact.
-// To add an item: one line in config.ITEMS plus one entry in ITEM_TABLE below.
-// A new kind of hazard (something left on the road) is one entry in HAZARD_TABLE.
+// To add an item: one line in config.ITEMS plus one entry in ITEM_TABLE below. A hazard (something left
+// on the road) also needs an entry in HAZARD_TABLE, and the renderer's looks are in render/effects.js:
+// see "Adding things" in docs/architecture.md.
 import { ITEMS, ITEM_BOX, ITEM_RULES, PHYS } from '../config.js';
 import { pointAt } from './track.js';
 

@@ -22,8 +22,7 @@
 // scenery  hints for the renderer; unknown types are ignored.
 // theme    colours for the renderer. Optional keys, each with a default:
 //          mood       'day' | 'night' (default 'night'): picks lights, fog, stars
-//          barrier    'wood' | 'neon' (default: wood by day, neon by night)
-//          verge      grass colour between kerb and fence (day default: ground)
+//          verge      grass colour between kerb and fence (default: ground)
 //          wood       fence and gate wood colour (default '#a8672f')
 //          fog        haze colour (default: skyBottom nudged to skyTop)
 //          fogNear, fogFar    haze range in metres (day 140..1000, night 90..700)
@@ -65,7 +64,6 @@ export default {
     kerbB: '#fff6dc',
     glow: '#ffd23f',
     mood: 'day',
-    barrier: 'wood',
     verge: '#9db84a',
     wood: '#a8672f',
     fog: '#ffe3a3',

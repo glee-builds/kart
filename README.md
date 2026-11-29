@@ -7,7 +7,7 @@ A small, original kart racer that runs in the browser. Up to four players on the
 - **Items** come from the item boxes on the track: Rocket, Mega Rocket, Bubble, Puddle, Melon, Bees, Rain Cloud and Comet. Hold the Item button to keep an item, let go to use it. Nothing stops a kart for more than about a second.
 - **Three tracks:** Savanna Loop (sunny and wide), Jungle Falls and Moonlit Dunes. The host (or a player racing alone) picks one in the lobby; guests see the choice change live.
 - **Ramps and secret paths:** drive over a ramp to fly for a moment and land with a boost. Drive in the outer part of the road at a hidden path's entrance and the kart is carried along a shortcut. To add a track, copy a file in `src/tracks/` and read the header comment at the top of `savanna-loop.js`.
-- Race as one of four animal racers (Dash the cheetah cub, Peanut the baby elephant, Waddles the penguin, Bandit the raccoon) in a Leaf Buggy, Log Racer or Ice Sled. Computer racers take the name of the animal they drive.
+- Race as one of eight animal racers (Dash the cheetah cub, Peanut the baby elephant and Waddles the penguin are three) in one of six karts (such as the Leaf Buggy, Ice Sled or Safari Jeep). Each racer and kart has its own small strength. Computer racers take the name of the animal they drive.
 
 ## Rocket starts, slipstream, cups and records
 

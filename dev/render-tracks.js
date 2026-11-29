@@ -10,7 +10,7 @@ export function SAVANNA_EXTRA(base) {
     },
     dunes: {
       ...base, ...common, id: 'dunes-test', name: 'Moonlit Dunes',
-      theme: { skyTop: '#0b1540', skyBottom: '#2b3a78', ground: '#cdbf9e', road: '#76687a', line: '#ffeccc', kerbA: '#e0553d', kerbB: '#f6ecd2', glow: '#ffb347', mood: 'night', barrier: 'wood', wood: '#a06a3a', fog: '#2b3a78', fogNear: 90, fogFar: 900, skyLight: '#b8c4ff', groundLight: '#8a86a8' },
+      theme: { skyTop: '#0b1540', skyBottom: '#2b3a78', ground: '#cdbf9e', road: '#76687a', line: '#ffeccc', kerbA: '#e0553d', kerbB: '#f6ecd2', glow: '#ffb347', mood: 'night', wood: '#a06a3a', fog: '#2b3a78', fogNear: 90, fogFar: 900, skyLight: '#b8c4ff', groundLight: '#8a86a8' },
       scenery: [{ type: 'dunes', density: 1 }, { type: 'cactus', density: 1 }, { type: 'moon' }, { type: 'arch', at: 0 }],
     },
   };

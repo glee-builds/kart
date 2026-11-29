@@ -111,8 +111,10 @@ The exit button (and Escape) opens the "Leave the race?" sheet; the race does no
 ## Adding things
 
 - **A track:** copy `src/tracks/savanna-loop.js`, edit, add to `src/tracks/index.js`.
-- **A racer or kart:** add an entry in `config.js`; add its look in `render/models.js`, its menu face (racer) or icon (kart) in `ui/menus.js`. Computer racers are named after the racer they drive.
-- **An item:** add an entry in `config.ITEMS` and its behaviour in the table in `sim/items.js`.
+- **A racer:** add an entry in `config.RACERS`. Also add its driver in `DRIVERS` in `render/models.js` (without one it is drawn as a plain critter) and its menu face in `FACES` in `ui/menus.js`. Computer racers are named after the racer they drive.
+- **A kart:** add an entry in `config.KARTS` with a `shape`. Also add that shape's body in `BODIES` and its wheels in `WHEEL` in `render/models.js`, and its icon in `KART_ART` in `ui/menus.js` (an unknown shape falls back to the leaf buggy).
+- **An item:** add an entry in `config.ITEMS` and its `use` in `ITEM_TABLE` in `sim/items.js`. Optional: its look in the hand in `HELD` in `render/effects.js`. An item that leaves something on the road also needs a `HAZARD_TABLE` entry in `sim/items.js` and a `HAZARD_VISUALS` entry (and its prop) in `render/effects.js`.
+- **A kart timer** (a number of seconds that counts down, like `boost`): add it to `TIMER_KEYS` in `sim/kart.js`, which starts it at 0 and counts it down. To have guests see it, also add its name to `KART_FIELDS` in `net/protocol.js`, at the end so the wire order stays the same (the session's `TIMERS` then follow by themselves). `tests/kart-fields.test.js` checks that the lists agree.
 
 ## Look
 
