@@ -19,7 +19,6 @@ const matD = (color) => { // two-sided, for open shells
   if (!matsD.has(color)) matsD.set(color, new THREE.MeshLambertMaterial({ color, flatShading: true, side: THREE.DoubleSide }));
   return matsD.get(color);
 };
-const glowMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 
 function part(parent, geo, material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
   const m = new THREE.Mesh(geo, material);
@@ -473,8 +472,54 @@ function buildDriver(racerId, racer) {
   return d;
 }
 
-// ---------------------------------------------------------------- public
-export function buildKart(racerId, kartId) {
+// ---------------------------------------------------------------- bake
+// The code above authors many small meshes. Before a kart is used, every part that moves as one
+// rigid piece is merged into a single BufferGeometry with per-vertex colours, and drawn with one
+// shared vertex-colour material. Result: body + driver = 1 draw call, each wheel = 1, flame = 1.
+const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+
+// entries: meshes whose transform is taken relative to `rel` (an Object3D with an up-to-date matrixWorld).
+function mergeMeshes(meshes, rel) {
+  const inv = new THREE.Matrix4().copy(rel.matrixWorld).invert();
+  const m4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
+  const pos = [], nor = [], col = [];
+  for (const mesh of meshes) {
+    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const p = g.attributes.position, n = g.attributes.normal;
+    if (!p || !n) throw new Error('models: geometry needs position and normal');
+    m4.multiplyMatrices(inv, mesh.matrixWorld);
+    nm.getNormalMatrix(m4);
+    const c = mesh.material.color, dbl = mesh.material.side === THREE.DoubleSide;
+    const P = [], N = [];
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m4); P.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z);
+    }
+    for (let i = 0; i < P.length; i += 3) (pos.push(P[i], P[i + 1], P[i + 2]), nor.push(N[i], N[i + 1], N[i + 2]), col.push(c.r, c.g, c.b));
+    if (dbl) { // two-sided shell: add a reversed copy, so it still shows from behind with back-face culling on
+      for (let t = 0; t < p.count; t += 3) for (const k of [0, 2, 1]) {
+        const i = (t + k) * 3;
+        pos.push(P[i], P[i + 1], P[i + 2]); nor.push(-N[i], -N[i + 1], -N[i + 2]); col.push(c.r, c.g, c.b);
+      }
+    }
+    if (g !== mesh.geometry) g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.dispose = () => {}; // shared between karts: renderer and preview dispose geometries per kart, so make that harmless
+  return geo;
+}
+const meshesUnder = (o, skip = new Set()) => {
+  const out = [];
+  (function walk(n) { if (skip.has(n)) return; if (n.isMesh) out.push(n); n.children.forEach(walk); })(o);
+  return out;
+};
+
+const templates = new Map(); // racer|kart -> baked geometry and layout
+function bake(racerId, kartId) {
   const racer = RACERS.find((r) => r.id === racerId);
   const c = { color: racer?.color ?? '#9aa4c8', accent: racer?.accent ?? '#e6eaff' };
   const shape = KARTS.find((k) => k.id === kartId)?.shape;
@@ -487,14 +532,55 @@ export function buildKart(racerId, kartId) {
   const driver = buildDriver(racerId, c);
   driver.position.set(...seat);
   tilt.add(driver);
+  root.updateMatrixWorld(true);
+
+  const wheelGeo = new Map(); // left and right wheels of a pair share one geometry
+  const wheels = info.wheels.map((w) => {
+    const ms = meshesUnder(w.roll), key = w.r + ':' + ms.map((m) => m.geometry.parameters?.height ?? '').join();
+    if (!wheelGeo.has(key)) wheelGeo.set(key, mergeMeshes(ms, w.roll));
+    return { x: w.pivot.position.x, y: w.pivot.position.y, z: w.pivot.position.z, r: w.r, steers: w.steers, geo: wheelGeo.get(key) };
+  });
+  const bodyGeo = mergeMeshes(meshesUnder(tilt, new Set(info.wheels.map((w) => w.pivot))), tilt);
+
+  const fl = new THREE.Group();
+  const f1 = part(fl, cone(0.24, 1.3, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.65), mat('#ff7a1f'));
+  const f2 = part(fl, cone(0.12, 0.8, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.4), mat('#fff2a8'));
+  fl.updateMatrixWorld(true);
+  const flameGeo = mergeMeshes([f1, f2], fl);
+  return { seat, exhaust, bodyGeo, wheels, flameGeo };
+}
+
+// ---------------------------------------------------------------- public
+// userData: wheels [{pivot, roll, r, steers}], spinner, tilt, flame (group, toggled and scaled by the
+// renderer), outer (the flame's mesh), driver (an empty group at the seat), bodyTop.
+export function buildKart(racerId, kartId) {
+  const key = racerId + '|' + kartId;
+  if (!templates.has(key)) templates.set(key, bake(racerId, kartId));
+  const t = templates.get(key);
+  const root = new THREE.Group(), spinner = new THREE.Group(), tilt = new THREE.Group();
+  root.add(spinner);
+  spinner.add(tilt);
+  tilt.add(new THREE.Mesh(t.bodyGeo, bodyMat)); // body and driver, merged
+  const driver = new THREE.Group();
+  driver.position.set(...t.seat);
+  driver.scale.setScalar(1.22);
+  tilt.add(driver);
+  const wheels = t.wheels.map((w) => {
+    const pivot = new THREE.Group(), roll = new THREE.Group();
+    pivot.position.set(w.x, w.y, w.z);
+    pivot.add(roll);
+    roll.add(new THREE.Mesh(w.geo, bodyMat));
+    tilt.add(pivot);
+    return { pivot, roll, r: w.r, steers: w.steers };
+  });
 
   // Exhaust flame, shown only while boosting (the renderer toggles and flickers it).
   const flame = new THREE.Group();
-  const outer = part(flame, cone(0.24, 1.3, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.65), glowMat('#ff7a1f'));
-  part(flame, cone(0.12, 0.8, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.4), glowMat('#fff2a8'));
-  flame.position.set(...exhaust);
+  const outer = new THREE.Mesh(t.flameGeo, flameMat);
+  flame.add(outer);
+  flame.position.set(...t.exhaust);
   flame.visible = false;
   tilt.add(flame);
-  root.userData = { ...info, flame, outer, driver, bodyTop: seat[1] + 1.2 };
+  root.userData = { wheels, spinner, tilt, flame, outer, driver, bodyTop: t.seat[1] + 1.2 };
   return root;
 }

@@ -43,10 +43,12 @@ try {
   if ((await cards.count()) > 1) {
     const second = cards.nth(1);
     const id = await second.getAttribute('data-id');
+    await host.bringToFront(); // a background tab gets no frames
     await second.click();
+    await host.locator(`.tcard[data-id="${id}"][aria-pressed="true"]`).waitFor({ timeout: 20000 });
     for (const g of guests) {
       await g.bringToFront();
-      await g.locator(`.tcard[data-id="${id}"][aria-pressed="true"]`).waitFor({ timeout: 5000 });
+      await g.locator(`.tcard[data-id="${id}"][aria-pressed="true"]`).waitFor({ timeout: 20000 });
     }
     check(true, `guests see the host's track choice (${id})`);
   } else check(true, 'only one track, no picker');

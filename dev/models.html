@@ -20,5 +20,6 @@ const cam = new THREE.PerspectiveCamera(32, 640 / 480, 0.1, 50);
 cam.position.set(Math.sin(az) * d * Math.cos(el), 1.2 + Math.sin(el) * d, Math.cos(az) * d * Math.cos(el));
 cam.lookAt(0, 1.1, 0);
 gl.render(scene, cam);
+window.drawCalls = gl.info.render.calls;
 window.ready = true;
 </script></body></html>
