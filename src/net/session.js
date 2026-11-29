@@ -9,6 +9,7 @@ import { createBoxes } from '../sim/items.js';
 import { kartSpec, makeKart, stepKart } from '../sim/kart.js';
 import { trackById, TRACKS } from '../tracks/index.js';
 import { openHost, openGuest } from './transport.js';
+import { newCup as makeCup, restartCup, seatCup, awardCup as scoreCup, advanceCup, cupTrackId } from './cup.js';
 import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, cleanText, cleanLobby, validStart, validSnap, encodeSnap, decodeSnap } from './protocol.js';
 
 const MAX_CATCHUP = 0.25; // seconds of sim a single frame may run (a hidden tab must not spiral)
@@ -124,17 +125,16 @@ async function hostSession({ solo, code, profile, net }) {
   }
 
   function newCup() {
-    const at = Math.max(0, TRACKS.findIndex((t) => t.id === lobby.trackId));
-    lobby.cup = { round: 0, of: TRACKS.length, order: TRACKS.map((_, i) => TRACKS[(at + i) % TRACKS.length].id), points: {}, last: null, done: false };
+    lobby.cup = makeCup(TRACKS.map((t) => t.id), lobby.trackId);
     cupBots = null;
   }
 
   function launch() {
     const cup = lobby.cup;
     if (cup && cup.done) { // a new cup after a finished one
-      Object.assign(cup, { round: 0, points: {}, last: null, done: false });
+      Object.assign(cup, restartCup(cup)); // in place: lobby.cup stays the same object
       cupBots = null;
-      setTrack(cup.order[0]);
+      setTrack(cupTrackId(cup));
     }
     const track = trackFor(lobby.trackId);
     roster = lobby.players.map(({ id, name, racer, kart, assist, autoGas }) => ({ id, name, racer, kart, assist, autoGas, isBot: false }));
@@ -143,7 +143,7 @@ async function hostSession({ solo, code, profile, net }) {
       addBots(roster);
       if (cup) cupBots = roster.filter((p) => p.isBot).map((b) => ({ ...b }));
     }
-    if (cup) for (const p of roster) cup.points[p.id] ||= 0;
+    if (cup) Object.assign(cup, seatCup(cup, roster.map((p) => p.id)));
     scored = false;
     race = createRace(track, roster, { laps: lobby.laps, seed: (Math.random() * 2 ** 32) >>> 0 });
     race.karts.forEach((k, i) => decorate(k, roster[i], myId));
@@ -164,27 +164,20 @@ async function hostSession({ solo, code, profile, net }) {
     const cup = lobby.cup;
     if (!cup || scored) return;
     scored = true;
-    cup.last = {};
-    for (const k of race.karts) {
-      const gained = CUP.points[k.place - 1] || 0;
-      cup.last[k.id] = gained;
-      cup.points[k.id] = (cup.points[k.id] || 0) + gained;
-    }
+    Object.assign(cup, scoreCup(cup, race.karts, CUP.points));
     changed(); // guests get the lobby before the finished snapshot
   }
 
   function next() {
     const cup = lobby.cup;
     if (closed || phase !== 'finished' || !cup || cup.done) return;
-    if (cup.round + 1 < cup.of) {
-      cup.round++;
-      setTrack(cup.order[cup.round]);
+    const step = advanceCup(cup);
+    Object.assign(cup, step.cup);
+    if (step.trackId) {
+      setTrack(step.trackId);
       changed();
       launch();
-    } else {
-      cup.done = true;
-      toLobby();
-    }
+    } else toLobby();
   }
 
   function toLobby() {
@@ -335,7 +328,7 @@ async function hostSession({ solo, code, profile, net }) {
       if (typeof patch.cup === 'boolean') {
         if (!patch.cup) { lobby.cup = null; cupBots = null; }
         else if (!lobby.cup) newCup();
-        if (lobby.cup && !lobby.cup.done) setTrack(lobby.cup.order[lobby.cup.round]);
+        if (lobby.cup && !lobby.cup.done) setTrack(cupTrackId(lobby.cup));
       }
       if (patch.trackId !== undefined && !lobby.cup) setTrack(patch.trackId);
       if (patch.laps !== undefined) lobby.laps = Math.max(1, Math.min(9, Math.round(+patch.laps) || lobby.laps));

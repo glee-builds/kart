@@ -9,6 +9,7 @@ src/config.js      every tunable number; the racers, karts and items lists
 src/tracks/        one data file per track, plus the list of tracks
 src/sim/           the race itself: pure functions on plain objects, no browser APIs
 src/net/           rooms and syncing; wraps the sim in a "session"
+src/net/cup.js      the cup (a race on every track, points by place) as pure functions; the session applies them
 src/render/        Three.js drawing of whatever the session reports
 src/ui/            menus and the on-screen race display (HTML over the canvas)
 src/input/         keyboard, touch buttons, tilt

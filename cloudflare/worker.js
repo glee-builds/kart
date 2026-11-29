@@ -1,27 +1,8 @@
 // Safari Sprint relay on Cloudflare: one Durable Object per 4-letter room code.
 // A relay passes messages along and never looks inside them.
-//
-// Protocol (same as server/relay-core.mjs)
-//   URL   <base>/room/<CODE>?role=host | guest      CODE = 4 consonants from BCDFGHJKMNPQRSTVWXYZ
-//   One host per room; a second host is closed 4009 "taken".
-//   A guest with no host is closed 4004 "Room not found"; a 4th guest 4003 "Room is full".
-//   Relay -> host:  {"join": id}  {"leave": id}  {"from": id, "d": <guest JSON>}
-//   Host -> relay:  {"to": id | null, "d": <JSON>}   (null = every guest)
-//   Guest -> relay: any JSON; guests receive just "d".
-//   Host leaves: every guest is closed 4001 "Host left".
-//   Refused: 403 if a browser Origin is not allowed (see rules.js), 429 after too many
-//   connection attempts from one address, and a socket sending over 1500 messages in
-//   10 seconds is closed 1008 "Too many messages".
-//   Text frames only, over 16 KB dropped. "ping" is answered "pong" by the platform, no wake-up.
+// The protocol is described once, at the top of rules.js (shared with server/relay-core.mjs).
 import { DurableObject } from 'cloudflare:workers';
-import { ROOM_PATH, originAllowed } from './rules.js';
-
-const MAX_GUESTS = 3;
-const MAX_BYTES = 16 * 1024;
-// Real play: host 20 a second, guest about 30. The window is long because a phone that
-// stalls on weak wifi delivers everything it queued at once: 40 seconds' worth still fits.
-const MSG_WINDOW_MS = 10000;
-const MAX_MSGS = 1500;
+import { ROOM_PATH, originAllowed, CLOSE, MAX_GUESTS, MAX_BYTES, parseHostFrame, freeGuestId, newRate, tooFast } from './rules.js';
 
 export default {
   async fetch(request, env) {
@@ -68,13 +49,13 @@ export class Room extends DurableObject {
     };
 
     if (role === 'host') {
-      if (this.ctx.getWebSockets('host').length) return refuse(4009, 'taken');
+      if (this.ctx.getWebSockets('host').length) return refuse(CLOSE.TAKEN.code, CLOSE.TAKEN.reason);
       this.ctx.acceptWebSocket(server, ['host']);
     } else if (role === 'guest') {
-      if (!this.ctx.getWebSockets('host').length) return refuse(4004, 'Room not found');
+      if (!this.ctx.getWebSockets('host').length) return refuse(CLOSE.NOT_FOUND.code, CLOSE.NOT_FOUND.reason);
       const guests = this.ctx.getWebSockets('guest');
-      if (guests.length >= MAX_GUESTS) return refuse(4003, 'Room is full');
-      const id = this.freeId(guests);
+      if (guests.length >= MAX_GUESTS) return refuse(CLOSE.FULL.code, CLOSE.FULL.reason);
+      const id = freeGuestId(guests.flatMap((g) => this.idsOf(g)));
       this.ctx.acceptWebSocket(server, ['guest', 'id:' + id]);
       this.toHost({ join: id });
     } else {
@@ -85,20 +66,18 @@ export class Room extends DurableObject {
 
   async webSocketMessage(ws, message) {
     if (typeof message !== 'string' || message.length > MAX_BYTES) return;
-    if (this.tooFast(ws)) {
+    if (this.overRate(ws)) {
       this.gone(ws);
-      try { ws.close(1008, 'Too many messages'); } catch {}
+      try { ws.close(CLOSE.TOO_FAST.code, CLOSE.TOO_FAST.reason); } catch {}
       return;
     }
     const tags = this.ctx.getTags(ws);
     if (tags.includes('host')) {
-      let m;
-      try { m = JSON.parse(message); } catch { return; }
-      if (!m || typeof m !== 'object' || m.d === undefined) return;
-      const out = JSON.stringify(m.d);
-      const target = m.to == null ? null : 'id:' + m.to;
+      const frame = parseHostFrame(message);
+      if (!frame) return;
+      const target = frame.to === null ? null : 'id:' + frame.to;
       for (const g of this.ctx.getWebSockets('guest')) {
-        if (target === null || this.ctx.getTags(g).includes(target)) g.send(out);
+        if (target === null || this.ctx.getTags(g).includes(target)) g.send(frame.out);
       }
     } else if (tags.includes('guest')) {
       let d;
@@ -117,12 +96,10 @@ export class Room extends DurableObject {
     this.gone(ws);
   }
 
-  // Fixed window per socket.
-  tooFast(ws) {
-    const now = Date.now();
+  overRate(ws) {
     let r = this.rate.get(ws);
-    if (!r || now - r.t >= MSG_WINDOW_MS) this.rate.set(ws, (r = { t: now, n: 0 }));
-    return ++r.n > MAX_MSGS;
+    if (!r) this.rate.set(ws, (r = newRate()));
+    return tooFast(r, Date.now());
   }
 
   // A socket ended: tell the host, or send everyone home if the host left.
@@ -131,7 +108,7 @@ export class Room extends DurableObject {
     this.ended.add(ws);
     const tags = this.ctx.getTags(ws);
     if (tags.includes('host')) {
-      for (const g of this.ctx.getWebSockets('guest')) g.close(4001, 'Host left');
+      for (const g of this.ctx.getWebSockets('guest')) g.close(CLOSE.HOST_LEFT.code, CLOSE.HOST_LEFT.reason);
     } else if (tags.includes('guest')) {
       this.toHost({ leave: this.idOf(ws) });
     }
@@ -142,14 +119,10 @@ export class Room extends DurableObject {
   }
 
   idOf(ws) {
-    return this.ctx.getTags(ws).find((t) => t.startsWith('id:')).slice(3);
+    return this.idsOf(ws)[0];
   }
 
-  // Lowest unused id, so a guest who leaves frees their slot.
-  freeId(guests) {
-    const used = new Set(guests.flatMap((g) => this.ctx.getTags(g)));
-    let n = 1;
-    while (used.has('id:g' + n)) n++;
-    return 'g' + n;
+  idsOf(ws) {
+    return this.ctx.getTags(ws).filter((t) => t.startsWith('id:')).map((t) => t.slice(3));
   }
 }
