@@ -17,6 +17,7 @@ const INPUT_EVERY = 1000 / 30; // ms between a guest's input messages
 const SNAP_DIST = 5; // metres of error past which a guest snaps to the host
 const BLEND = 0.2; // share of the remaining error removed per snapshot
 const JOIN_TIMEOUT = 8000;
+const TIMERS = ['boost', 'bubble', 'comet', 'spin', 'slow']; // effect timers the host sends
 
 
 const tracks = new Map(); // built tracks are shared and never change
@@ -250,7 +251,7 @@ async function joinSession({ code, profile, net }) {
   let lastNow = null, lastSent = -Infinity, acc = 0;
   let predicting = false, oneWay = 0.05; // oneWay: estimated seconds from host to us
   const input = { steer: 0, gas: 0, brake: 0, use: 0 };
-  let useLatch = 0; // a tap between two sends must still reach the host
+  let useLatch = 0; // a tap between two sends must still reach the host (its press, then its release)
   const view = { phase, time: 0, laps: 0, track: trackFor(lobby.trackId), karts: [], me: null, boxes: [], hazards };
 
   const setPhase = (p) => { if (p !== phase) { phase = p; view.phase = p; bus.emit('phase', p); } };
@@ -272,7 +273,7 @@ async function joinSession({ code, profile, net }) {
     kart.x += Math.sin(s.h) * s.v * lead;
     kart.z += Math.cos(s.h) * s.v * lead;
     kart.prog += s.v * lead;
-    for (const f of ['boost', 'bubble', 'comet', 'spin']) kart[f] = Math.max(0, s[f] - lead);
+    for (const f of TIMERS) kart[f] = Math.max(0, s[f] - lead);
   }
 
   function reconcile(kart, s) {
@@ -285,9 +286,9 @@ async function joinSession({ code, profile, net }) {
     kart.v += (s.v - kart.v) * BLEND;
     kart.prog += (s.prog + s.v * lead - kart.prog) * BLEND;
     // The host decides everything that is not driving.
-    kart.lap = s.lap; kart.place = s.place; kart.item = s.item; kart.rolling = s.rolling;
+    kart.lap = s.lap; kart.place = s.place; kart.item = s.item; kart.rolling = s.rolling; kart.holding = s.holding; kart.help = s.help;
     kart.finished = s.finished; kart.finishTime = s.finishTime; kart.isBot = s.isBot;
-    for (const f of ['boost', 'bubble', 'comet', 'spin']) kart[f] = Math.max(0, s[f] - lead);
+    for (const f of TIMERS) kart[f] = Math.max(0, s[f] - lead);
   }
 
   function onSnap(m) {
@@ -391,6 +392,11 @@ async function joinSession({ code, profile, net }) {
       k.steer = ka.steer + (kb.steer - ka.steer) * u;
       k.h = ka.h + angleDiff(kb.h, ka.h) * u;
     }
+    // Hazards arrive at 20 Hz; ease the moving ones between the two snapshots.
+    view.hazards = u >= 1 || a === b ? b.hazards : b.hazards.map((h) => {
+      const p = a.hazards.find((o) => o.id === h.id);
+      return p && (p.x !== h.x || p.z !== h.z) ? { ...h, x: p.x + (h.x - p.x) * u, z: p.z + (h.z - p.z) * u } : h;
+    });
     return view;
   }
 

@@ -1,34 +1,47 @@
 // One kart, one step. Depends only on its arguments, so a guest can use it to
 // predict its own kart. Conventions: heading h, forward = (sin h, cos h);
 // steer +1 is RIGHT, which makes h smaller.
-import { PHYS, ITEMS, KARTS } from '../config.js';
+import { PHYS, ITEMS, KARTS, RACERS, CATCH_UP } from '../config.js';
 import { locate, gridSlot, lapDelta } from './track.js';
 import { guide } from './assist.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const COMET = ITEMS.find((i) => i.id === 'comet');
-const PUDDLE = ITEMS.find((i) => i.id === 'puddle');
+// One shared slow-down factor for bees and rain; a spin is its own, harsher one.
+const SLOW = Math.min(...ITEMS.filter((i) => i.slow).map((i) => i.slow));
+const SPIN_SPEED = 0.5; // share of top speed while spinning: slow, never a stop
 
 const PAD_BOOST = 1.2; // seconds of boost from a pad
 const PAD_HALF_LEN = 3.5, PAD_HALF_WIDTH = 3; // metres
 const WALL_SCRUB = 0.97; // speed kept after sliding along the barrier
 const NEUTRAL = { steer: 0, gas: 0, brake: 0, use: 0 };
 
-// The kart's tunables: PHYS scaled by the chosen kart, plus how it is driven.
-// `laps` caps the lap counter (the race supplies it).
+// The kart's tunables: PHYS scaled by the chosen kart and the racer's perk,
+// plus how it is driven. `laps` caps the lap counter (the race supplies it).
+// Perk keys: speed, accel (multipliers), tough (hits last this share of the
+// time), padTime, boostTime, catchUp (multipliers), luck (added to the item
+// roll), immune (item ids that do nothing to this racer).
 export function kartSpec(player, laps = Infinity) {
   const k = KARTS.find((x) => x.id === player.kart) || KARTS[0];
+  const perk = (RACERS.find((x) => x.id === player.racer) || {}).perk || {};
+  const speed = k.speed * (perk.speed || 1);
   return {
     ...PHYS,
-    maxSpeed: PHYS.maxSpeed * k.speed,
-    boostSpeed: PHYS.boostSpeed * k.speed,
-    accel: PHYS.accel * k.accel,
+    maxSpeed: PHYS.maxSpeed * speed,
+    boostSpeed: PHYS.boostSpeed * speed * (k.boost || 1),
+    accel: PHYS.accel * k.accel * (perk.accel || 1),
     turnRate: PHYS.turnRate * k.turn,
+    offroadMax: PHYS.offroadMax * (k.offroad || 1),
+    tough: perk.tough || 1, padTime: perk.padTime || 1, boostTime: perk.boostTime || 1,
+    catchUp: perk.catchUp || 1, luck: perk.luck || 0, immune: perk.immune || [],
     assist: !!(player.assist || player.isBot),
-    autoGas: !!player.autoGas,
+    autoGas: !!player.autoGas && !player.isBot, // a bot works its own pedal (see bot.js)
     laps,
   };
 }
+
+// Top speed on a clear road, with the help a trailing kart gets.
+export const cruise = (kart, spec) => spec.maxSpeed * (1 + CATCH_UP.speed * spec.catchUp * (kart.help || 0) + (kart.surge || 0));
 
 // A kart on the starting grid. Needs the track to find its slot.
 export function makeKart(id, slot, track) {
@@ -41,7 +54,11 @@ export function makeKart(id, slot, track) {
     lap: 1, place: slot + 1, finished: false, finishTime: null,
     offroad: false, isBot: false,
     item: null, rolling: 0,
+    holding: false, // item button down with an item ready: released = used
     boost: 0, bubble: 0, comet: 0, spin: 0,
+    slow: 0, // seconds of capped top speed (bees, rain)
+    safe: 0, // seconds after a hit when nothing else can hit this kart
+    help: 0, // 0..1, how far behind the leader (the race sets it): adds top speed
     lane: clamp(loc.lat / track.half, -1, 1),
     pad: -1, // boost pad being touched, so one pass counts once
   };
@@ -57,17 +74,18 @@ function driverInput(kart, input, track, spec, dt) {
 // Returns the index of a boost pad newly driven over, or -1.
 export function stepKart(kart, input, track, spec, dt) {
   const inp = driverInput(kart, input || NEUTRAL, track, spec, dt);
-  for (const t of ['boost', 'bubble', 'comet', 'spin']) kart[t] = Math.max(0, kart[t] - dt);
+  for (const t of ['boost', 'bubble', 'comet', 'spin', 'slow', 'safe']) kart[t] = Math.max(0, kart[t] - dt);
 
   // The wheel follows the input smoothly.
   kart.steer += (clamp(inp.steer, -1, 1) - kart.steer) * Math.min(1, spec.steerResponse * dt);
 
   // Top speed: the best of the speed-ups, then the slow-downs.
-  let top = spec.maxSpeed;
+  let top = cruise(kart, spec);
   if (kart.offroad) top = Math.min(top, spec.offroadMax);
   if (kart.comet > 0) top = Math.max(top, COMET.speed);
   if (kart.boost > 0) top = Math.max(top, spec.boostSpeed);
-  if (kart.spin > 0) top = Math.min(top, PUDDLE.slow * spec.maxSpeed); // slow, never a stop
+  if (kart.spin > 0) top = Math.min(top, SPIN_SPEED * spec.maxSpeed);
+  if (kart.slow > 0) top = Math.min(top, SLOW * spec.maxSpeed);
 
   let v = kart.v;
   if (inp.brake) {
@@ -125,7 +143,7 @@ export function stepKart(kart, input, track, spec, dt) {
     if (Math.abs(ds) < PAD_HALF_LEN && Math.abs(kart.lat - pads[i].lane * track.half) < PAD_HALF_WIDTH) hit = i;
   }
   const fresh = hit >= 0 && hit !== kart.pad;
-  if (fresh) kart.boost = Math.max(kart.boost, PAD_BOOST);
+  if (fresh) kart.boost = Math.max(kart.boost, PAD_BOOST * spec.padTime);
   kart.pad = hit;
   return fresh ? hit : -1;
 }

@@ -1,7 +1,7 @@
 // The whole race: karts, boxes, hazards, places, events. Pure data in, data out.
-import { COUNTDOWN } from '../config.js';
+import { COUNTDOWN, CATCH_UP, BOT } from '../config.js';
 import { kartSpec, makeKart, stepKart } from './kart.js';
-import { createBoxes, stepItems } from './items.js';
+import { createBoxes, stepItems, rand } from './items.js';
 import { botInput } from './bot.js';
 
 const NEUTRAL = { steer: 0, gas: 0, brake: 0, use: 0 };
@@ -18,9 +18,12 @@ export function createRace(track, players, { laps = track.def.laps || 3, seed = 
     // Bookkeeping, all plain data so the whole race serialises.
     rng: seed >>> 0, nextId: 1,
     specs: Object.fromEntries(players.map((p) => [p.id, kartSpec(p, laps)])),
-    useHeld: {}, botWait: {}, touch: {},
+    botWait: {}, touch: {}, pace: {},
     lastCount: null, firstFinish: null, finishedCount: 0,
   };
+  // Deal the CPU racers their paces in a random order.
+  const paces = [...BOT.paces];
+  for (const p of players) if (p.isBot) race.pace[p.id] = paces.splice(Math.floor(rand(race) * paces.length), 1)[0] ?? BOT.paces[BOT.paces.length - 1];
   // The track is shared and large: keep it out of JSON snapshots.
   Object.defineProperty(race, 'track', { value: track, enumerable: false });
   return race;
@@ -69,6 +72,9 @@ export function stepRace(race, inputs, dt) {
   const order = [...race.karts].sort((a, b) =>
     a.finished && b.finished ? a.finishTime - b.finishTime : a.finished ? -1 : b.finished ? 1 : b.prog - a.prog);
   order.forEach((k, i) => { k.place = i + 1; });
+  // Whoever is behind gets a little extra top speed (see CATCH_UP).
+  const lead = Math.max(...race.karts.map((k) => k.prog));
+  for (const k of race.karts) k.help = Math.min(1, (lead - k.prog) / CATCH_UP.gap);
   for (const k of justFinished) race.events.push({ type: 'finish', id: k.id, place: k.place });
 
   if (race.phase === 'racing' && race.firstFinish !== null) {

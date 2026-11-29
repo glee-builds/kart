@@ -34,6 +34,9 @@ const KART_ART = {
   leaf: (c) => `<path d="M4 14 C6 5 18 2 36 7 C34 14 22 17 4 14 Z" fill="#4cb85c" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 12 C15 9 25 8 33 8" fill="none" stroke="#2c8a3c" stroke-width="1.4" stroke-linecap="round"/><rect x="15" y="3" width="10" height="5" rx="2.5" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
   log: (c) => `<rect x="4" y="6" width="32" height="10" rx="5" fill="#a8672d" stroke="${INK}" stroke-width="1.6"/><ellipse cx="34" cy="11" rx="2.6" ry="4.4" fill="#e3b06a" stroke="${INK}" stroke-width="1.2"/><path d="M9 9 H26 M9 13 H22" stroke="#7b4519" stroke-width="1.3" stroke-linecap="round"/><rect x="14" y="3" width="9" height="4" rx="2" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
   sled: (c) => `<path d="M4 7 H35 C37 7 37 14 34 14 H6 C3 14 3 7 4 7 Z" fill="#bfe6fa" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 18 H33 C38 18 38 12 35 12" fill="none" stroke="#5b6b7a" stroke-width="2" stroke-linecap="round"/><rect x="13" y="3" width="10" height="5" rx="2.5" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
+  banana: (c) => `<path d="M2 5 C6 17 31 19 38 4 C35 10 28 11 20 11 C12 11 7 10 2 5 Z" fill="#ffd93b" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M6 8 C12 13 26 13 34 7" fill="none" stroke="#e0a800" stroke-width="1.3" stroke-linecap="round"/><circle cx="2.8" cy="5" r="1.6" fill="#7b4519" stroke="${INK}" stroke-width="1"/><circle cx="37.2" cy="4" r="1.6" fill="#7b4519" stroke="${INK}" stroke-width="1"/><rect x="15" y="3" width="10" height="5" rx="2.5" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
+  coconut: (c) => `<path d="M4 12 C4 4 36 4 36 12 C36 17 4 17 4 12 Z" fill="#9a6532" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 8 C15 5 25 5 32 8" fill="none" stroke="#c99458" stroke-width="1.3" stroke-linecap="round"/><circle cx="16" cy="12" r="1.2" fill="${INK}"/><circle cx="20" cy="13" r="1.2" fill="${INK}"/><circle cx="24" cy="12" r="1.2" fill="${INK}"/><rect x="15" y="2" width="10" height="5" rx="2.5" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
+  jeep: (c) => `<path d="M3 9 H9 L12 5 H26 L29 9 H37 V16 H3 Z" fill="#d7b25a" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M13 6.5 H25 L27 9 H11 Z" fill="#bfe6fa" stroke="${INK}" stroke-width="1"/><path d="M8 4 V9 M32 4 V9" stroke="${INK}" stroke-width="1.4" stroke-linecap="round"/><rect x="15" y="1.5" width="10" height="4.5" rx="2.2" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
 };
 const kartSvg = (shape, color) => {
   const wheels = shape === 'sled' ? '' : `<circle cx="11" cy="17.5" r="3.6" fill="${WHEEL}" stroke="${RIM}" stroke-width="1.2"/><circle cx="29" cy="17.5" r="3.6" fill="${WHEEL}" stroke="${RIM}" stroke-width="1.2"/>`;
@@ -45,6 +48,10 @@ const FACES = {
   elephant: `<ellipse cx="8" cy="19" rx="6.5" ry="8.5" fill="#8fb7d6" stroke="${INK}" stroke-width="1.4"/><ellipse cx="32" cy="19" rx="6.5" ry="8.5" fill="#8fb7d6" stroke="${INK}" stroke-width="1.4"/><ellipse cx="20" cy="18" rx="11" ry="11.5" fill="#a9cbe6" stroke="${INK}" stroke-width="1.5"/>${eyes(15.5, 24.5, 16)}<path d="M16.5 22 C16.5 31 18 35 21.5 35 C23.5 35 23.5 32.5 22 32 C21 31.5 22.5 27 23.5 22 Z" fill="#a9cbe6" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>`,
   penguin: `<ellipse cx="20" cy="21" rx="13" ry="14" fill="#34405a" stroke="${INK}" stroke-width="1.5"/><path d="M20 12 C10 12 9 24 14 29 C17 32 23 32 26 29 C31 24 30 12 20 12 Z" fill="#fff9ec"/>${eyes(15.5, 24.5, 19)}<path d="M16.5 22.5 h7 l-3.5 5 z" fill="#ff9a1f" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/><circle cx="12.5" cy="23" r="1.6" fill="#ff9aa8" opacity=".7"/><circle cx="27.5" cy="23" r="1.6" fill="#ff9aa8" opacity=".7"/>`,
   raccoon: `<path d="M6 13 L8 3 L16 9 Z M34 13 L32 3 L24 9 Z" fill="#9aa0a8" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/><ellipse cx="20" cy="22" rx="14" ry="11.5" fill="#b3b8bf" stroke="${INK}" stroke-width="1.5"/><path d="M6.5 19 Q20 12 33.5 19 Q31 26 25 24.5 Q20 22 15 24.5 Q9 26 6.5 19 Z" fill="#3b3d48"/><ellipse cx="20" cy="27" rx="6.5" ry="5" fill="#fbfaf5"/><circle cx="14.5" cy="20.5" r="1.9" fill="#fff"/><circle cx="25.5" cy="20.5" r="1.9" fill="#fff"/><circle cx="14.8" cy="20.7" r="1" fill="${INK}"/><circle cx="25.2" cy="20.7" r="1" fill="${INK}"/><ellipse cx="20" cy="25.4" rx="2.2" ry="1.6" fill="${INK}"/>`,
+  giraffe: `<path d="M13 11 V4 M27 11 V4" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/><circle cx="13" cy="3.6" r="2" fill="#a8671b" stroke="${INK}" stroke-width="1.2"/><circle cx="27" cy="3.6" r="2" fill="#a8671b" stroke="${INK}" stroke-width="1.2"/><ellipse cx="6.5" cy="15" rx="5" ry="2.8" transform="rotate(-20 6.5 15)" fill="#f2c14e" stroke="${INK}" stroke-width="1.3"/><ellipse cx="33.5" cy="15" rx="5" ry="2.8" transform="rotate(20 33.5 15)" fill="#f2c14e" stroke="${INK}" stroke-width="1.3"/><path d="M10 14 C10 8 30 8 30 14 L29 28 C28 35 12 35 11 28 Z" fill="#f7cf6a" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/><ellipse cx="20" cy="29" rx="7.5" ry="5.2" fill="#fff0c2"/>${eyes(15, 25, 19, 1.6)}<circle cx="17.3" cy="29" r="1" fill="${INK}"/><circle cx="22.7" cy="29" r="1" fill="${INK}"/><circle cx="13" cy="25" r="1.7" fill="#b8741f"/><circle cx="27.5" cy="24" r="1.5" fill="#b8741f"/><circle cx="20" cy="12.5" r="1.4" fill="#b8741f"/>`,
+  zebra: `<path d="M9 14 L8 3 L17 9 Z M31 14 L32 3 L23 9 Z" fill="#fbfaf5" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/><path d="M9.6 10 L9 5.5 L12.5 8 Z M30.4 10 L31 5.5 L27.5 8 Z" fill="${INK}"/><path d="M10 12 C10 7 30 7 30 12 L30 25 C30 33 10 33 10 25 Z" fill="#fbfaf5" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/><path d="M20 8 V15 M15.5 8.6 L16.5 13 M24.5 8.6 L23.5 13 M10.5 17 L14 18 M29.5 17 L26 18 M10.8 22 L14 22.5 M29.2 22 L26 22.5" stroke="${INK}" stroke-width="2" stroke-linecap="round"/><ellipse cx="20" cy="28" rx="7" ry="5" fill="#d9c9a8" stroke="${INK}" stroke-width="1.2"/>${eyes(15.5, 24.5, 19.5, 1.6)}<ellipse cx="17.2" cy="28" rx="1" ry="1.4" fill="${INK}"/><ellipse cx="22.8" cy="28" rx="1" ry="1.4" fill="${INK}"/>`,
+  lion: `<circle cx="20" cy="21" r="17" fill="#c9782b" stroke="${INK}" stroke-width="1.5"/><path d="M6 14 L10 9 L12 14 M34 14 L30 9 L28 14 M5 25 L9 25 M31 25 L35 25" fill="none" stroke="#8a4a14" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="9" r="3.4" fill="#f2b45a" stroke="${INK}" stroke-width="1.3"/><circle cx="29" cy="9" r="3.4" fill="#f2b45a" stroke="${INK}" stroke-width="1.3"/><ellipse cx="20" cy="22" rx="11" ry="10.5" fill="#f7c76a" stroke="${INK}" stroke-width="1.4"/><ellipse cx="20" cy="27" rx="6" ry="4.6" fill="#fff0c2"/>${eyes(15, 25, 19.5)}<path d="M17.3 24 h5.4 l-2.7 3 z" fill="#b04a3a" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/><path d="M20 27 V29 M16.5 29.5 Q20 31.5 23.5 29.5" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/>`,
+  hippo: `<ellipse cx="9.5" cy="9" rx="3.6" ry="4" fill="#9a8fb8" stroke="${INK}" stroke-width="1.3"/><ellipse cx="30.5" cy="9" rx="3.6" ry="4" fill="#9a8fb8" stroke="${INK}" stroke-width="1.3"/><ellipse cx="20" cy="20" rx="15" ry="12.5" fill="#a89ec6" stroke="${INK}" stroke-width="1.5"/><circle cx="14" cy="11.5" r="2.4" fill="#a89ec6" stroke="${INK}" stroke-width="1.2"/><circle cx="26" cy="11.5" r="2.4" fill="#a89ec6" stroke="${INK}" stroke-width="1.2"/>${eyes(14, 26, 11.8, 1.4)}<ellipse cx="20" cy="27" rx="12" ry="8" fill="#c9bfe0" stroke="${INK}" stroke-width="1.4"/><ellipse cx="15.5" cy="24.5" rx="1.7" ry="1.3" fill="${INK}"/><ellipse cx="24.5" cy="24.5" rx="1.7" ry="1.3" fill="${INK}"/><path d="M13.5 30 Q20 34 26.5 30" fill="none" stroke="${INK}" stroke-width="1.3" stroke-linecap="round"/><circle cx="9.5" cy="22" r="1.7" fill="#ff9aa8" opacity=".7"/><circle cx="30.5" cy="22" r="1.7" fill="#ff9aa8" opacity=".7"/>`,
 };
 const faceSvg = (id, color) => `<svg class="face" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="${color}" stroke="${INK}" stroke-width="1.6"/><g transform="translate(20 20) scale(.8) translate(-20 -20)">${FACES[id] ?? ''}</g></svg>`;
 const svgNode = (html) => { const e = h('span', { style: 'display:contents' }); e.innerHTML = html; return e; };
@@ -59,20 +66,37 @@ const load = () => {
   return p;
 };
 
-// A row of racer chips and a row of kart chips; shared by title and lobby.
+// A kart's trade-off in words, read from its numbers in config.KARTS.
+const TRAITS = { speed: 'top speed', accel: 'pickup', turn: 'turning', boost: 'rockets', offroad: 'speed on grass' };
+function kartTraits(k) {
+  const up = [], down = [];
+  for (const [key, word] of Object.entries(TRAITS)) {
+    const v = k[key] ?? 1;
+    if (v >= 1.005) up.push(word); else if (v <= 0.995) down.push(word);
+  }
+  if (!up.length && !down.length) return 'Even all round';
+  return [up.length && `More ${up.join(' and ')}`, down.length && `${up.length ? 'less' : 'Less'} ${down.join(' and ')}`].filter(Boolean).join(', ');
+}
+
+// A grid of racer chips and a grid of kart chips; shared by title and lobby.
 function pickers(state, onChange) {
-  const racerRow = h('div', { class: 'chips', role: 'group', 'aria-label': 'Racer' });
-  const kartRow = h('div', { class: 'chips', role: 'group', 'aria-label': 'Kart' });
+  const racerRow = h('div', { class: 'chips racers', role: 'group', 'aria-label': 'Racer' });
+  const kartRow = h('div', { class: 'chips karts', role: 'group', 'aria-label': 'Kart' });
+  // One line under each grid says what the current pick is good at.
+  const racerNote = h('p', { class: 'note' }), kartNote = h('p', { class: 'note' });
   const refresh = () => {
-    for (const b of racerRow.children) b.setAttribute('aria-pressed', String(b.dataset.id === state.racer));
-    const c = racerOf(state.racer).color;
-    kartRow.replaceChildren(...KARTS.map((k) => {
+    for (const b of racerRow.querySelectorAll('.chip')) b.setAttribute('aria-pressed', String(b.dataset.id === state.racer));
+    const r = racerOf(state.racer), c = r.color;
+    racerNote.replaceChildren(h('b', {}, r.name), ` ${r.strength}`);
+    const kart = KARTS.find((k) => k.id === state.kart) || KARTS[0];
+    kartNote.replaceChildren(h('b', {}, kart.name), ` ${kartTraits(kart)}`);
+    kartRow.replaceChildren(kartNote, ...KARTS.map((k) => {
       const b = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(k.id === state.kart), style: `--c:${c}`, onclick: () => { state.kart = k.id; onChange('kart'); refresh(); } });
       b.append(svgNode(kartSvg(k.shape, c)), h('span', { class: 'nm' }, k.name));
       return b;
     }));
   };
-  racerRow.replaceChildren(...RACERS.map((r) => {
+  racerRow.replaceChildren(racerNote, ...RACERS.map((r) => {
     const b = h('button', {
       class: 'chip', type: 'button', 'data-id': r.id, style: `--c:${r.color}`, 'aria-label': `${r.name}, ${r.animal}`,
       onclick: () => { state.racer = r.id; onChange('racer'); refresh(); },

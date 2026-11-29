@@ -20,7 +20,7 @@ export function createRenderer(canvas) {
   scene.add(hemi, key, fill);
 
   let track = null, trackMesh = null, scenery = null;
-  const karts = new Map(), boxes = new Map(), puddles = new Map();
+  const karts = new Map(), boxes = new Map(), hazards = new Map();
   let clock = 0, w = 0, h = 0;
 
   function resize() {
@@ -62,12 +62,15 @@ export function createRenderer(canvas) {
     root.add(shadow, bubble);
     scene.add(root);
     const color = RACERS.find((r) => r.id === k.racer)?.color ?? '#ffffff';
-    return { root, bubble, comet: fx.makeComet(scene, root), tag: null, tagName: null, color, racer: k.racer, kartId: k.kartId,
+    const holder = fx.makeHolder(), cloud = fx.makeSlowCloud();
+    root.add(holder.root, cloud);
+    return { root, bubble, holder, cloud, flameSc: 1, comet: fx.makeComet(scene, root), tag: null, tagName: null, color, racer: k.racer, kartId: k.kartId,
       roll: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0 };
   }
   function dropRig(r) {
     scene.remove(r.root);
     r.comet.dispose();
+    r.holder.dispose();
     r.root.userData.tilt.traverse((m) => m.geometry?.dispose());
   }
 
@@ -95,7 +98,12 @@ export function createRenderer(canvas) {
     }
 
     u.flame.visible = k.boost > 0;
-    if (u.flame.visible) u.flame.scale.set(1, 1, 0.8 + 0.5 * Math.abs(Math.sin(clock * 40 + r.phase)));
+    // Mega Rocket (a long boost) burns bigger.
+    r.flameSc += ((k.boost > 1.8 ? 1.9 : 1) - r.flameSc) * Math.min(1, dt * 10);
+    if (u.flame.visible) u.flame.scale.set(r.flameSc, r.flameSc, (0.8 + 0.5 * Math.abs(Math.sin(clock * 40 + r.phase))) * (0.6 + 0.4 * r.flameSc));
+
+    r.holder.update(k.holding && k.item ? k.item : null, clock + r.phase, dt);
+    fx.updateSlowCloud(r.cloud, k.slow > 0, clock + r.phase, dt);
 
     r.bubbleSc += ((k.bubble > 0 ? 1 : 0) - r.bubbleSc) * Math.min(1, dt * 12);
     r.bubble.visible = r.bubbleSc > 0.02;
@@ -138,23 +146,44 @@ export function createRenderer(canvas) {
     for (const [id, g] of boxes) if (!g.userData.seen) (scene.remove(g), boxes.delete(id));
   }
 
-  function updatePuddles(list, dt) {
+  // Moving hazards are eased per id: positions arrive every frame on the host
+  // but only 20 times a second on guests, so each mesh coasts at the speed it
+  // was last seen moving and is pulled gently toward the newest position.
+  function updateHazards(list, dt) {
     const live = new Set();
     for (const p of list) {
+      const vis = fx.HAZARD_VISUALS[p.type];
+      if (!vis) continue;
       live.add(p.id);
-      let m = puddles.get(p.id);
+      let m = hazards.get(p.id);
       if (!m) {
-        m = fx.makePuddle(puddles.size + p.x);
-        puddles.set(p.id, m);
+        m = vis.make(hazards.size + p.x);
+        Object.assign(m.userData, { age: 0, vx: 0, vz: 0, tx: p.x, tz: p.z, since: 0, type: p.type });
+        m.position.set(p.x, 0, p.z);
+        hazards.set(p.id, m);
         scene.add(m);
       }
-      m.userData.age += dt;
-      m.position.x = p.x;
-      m.position.z = p.z;
-      const grow = Math.min(1, m.userData.age * 5);
-      m.scale.setScalar(2.2 * (1 - (1 - grow) ** 2) * (1 + 0.025 * Math.sin(clock * 3 + p.x)));
+      const u = m.userData;
+      u.age += dt;
+      u.since += dt;
+      if (p.x !== u.tx || p.z !== u.tz) {
+        if (Math.hypot(p.x - u.tx, p.z - u.tz) > 25) m.position.set(p.x, 0, p.z), (u.vx = u.vz = 0);
+        else if (u.since > 1e-3) {
+          const f = Math.min(1, dt / u.since); // blend the new speed estimate in
+          u.vx += ((p.x - u.tx) / u.since - u.vx) * Math.max(f, 0.5);
+          u.vz += ((p.z - u.tz) / u.since - u.vz) * Math.max(f, 0.5);
+        }
+        u.tx = p.x; u.tz = p.z; u.since = 0;
+      } else if (u.since > 0.15) u.vx = u.vz = 0; // stopped
+      const k = Math.min(1, dt * 10);
+      if (vis === fx.HAZARD_VISUALS.puddle) m.position.set(p.x, 0.06, p.z);
+      else {
+        m.position.x += u.vx * dt + (u.tx - m.position.x) * k;
+        m.position.z += u.vz * dt + (u.tz - m.position.z) * k;
+      }
+      vis.update(m, p, dt, clock);
     }
-    for (const [id, m] of puddles) if (!live.has(id)) (scene.remove(m), m.geometry.dispose(), puddles.delete(id));
+    for (const [id, m] of hazards) if (!live.has(id)) (scene.remove(m), m.traverse((o) => o.userData.own && o.geometry.dispose()), hazards.delete(id));
   }
 
   // ------------------------------------------------------------- frame
@@ -176,7 +205,7 @@ export function createRenderer(canvas) {
     for (const [id, r] of karts) if (!r.seen) (dropRig(r), karts.delete(id));
 
     updateBoxes(view.boxes ?? [], dt);
-    updatePuddles((view.hazards ?? []).filter((x) => x.type === 'puddle'), dt);
+    updateHazards(view.hazards ?? [], dt);
 
     const me = view.me ? (typeof view.me === 'object' ? view.me : list.find((k) => k.id === view.me)) ?? null : null;
     cam.update(view, me, track, dt, clock);

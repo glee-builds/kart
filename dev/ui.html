@@ -16,7 +16,6 @@
 </head><body>
 <canvas id="game"></canvas>
 <div id="ui"></div>
-<div id="rotate"><div class="rotate-icon"></div><p>Turn your device sideways</p></div>
 <div id="dev"></div><div id="log"></div>
 <script type="module">
 import { createMenus } from '../src/ui/menus.js';
@@ -84,6 +83,7 @@ const screens = {
   hudtilt: () => { screens.hud(); controls.setAutoGas(true); controls.setScheme('tilt'); },
   count: () => { screens.hud(); window.__over = { phase: 'countdown', time: -2.4 }; },
   final: () => { screens.hud(); window.__over = { me: { lap: 2 } }; setTimeout(() => (window.__over = { me: { lap: 3 } }), 200); },
+  hold: () => { screens.hud(); window.__over = { me: { item: 'melon', holding: true } }; },
   roll: () => { screens.hud(); window.__over = { me: { item: null, rolling: 1 } }; },
   finish: () => { screens.hud(); window.__over = { me: { finished: true, place: 2 } }; },
 };
@@ -98,6 +98,8 @@ setInterval(() => {
   const o = window.__over ?? {};
   const v = hudView({ time: 47.3 + t, ...o, me: o.me });
   hud.update(v);
+  const it = ITEMS.find((i) => i.id === v.me.item);
+  controls.setItem(v.me.rolling ? null : it?.icon, v.me.holding);
 }, 50);
 </script>
 </body></html>

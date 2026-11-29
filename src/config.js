@@ -37,34 +37,66 @@ export const ASSIST = {
 };
 
 // `color` is the racer's team colour: scarf, kart paint, minimap dot.
+// `perk` is the racer's one strength: small multipliers that kartSpec folds
+// into the kart (see sim/kart.js for the keys). Each is worth about the same;
+// `node tools/race-stats.mjs` shows how evenly they finish.
 export const RACERS = [
-  { id: 'cheetah', name: 'Dash', animal: 'Cheetah cub', color: '#ffb020', accent: '#fff0c2' },
-  { id: 'elephant', name: 'Peanut', animal: 'Baby elephant', color: '#4aa8ff', accent: '#d4ebff' },
-  { id: 'penguin', name: 'Waddles', animal: 'Penguin', color: '#ff5d8f', accent: '#ffd6e3' },
-  { id: 'raccoon', name: 'Bandit', animal: 'Raccoon', color: '#9b6bff', accent: '#e2d6ff' },
+  { id: 'cheetah', name: 'Dash', animal: 'Cheetah cub', color: '#ffb020', accent: '#fff0c2', strength: 'Quick off the line', perk: { accel: 1.6 } },
+  { id: 'elephant', name: 'Peanut', animal: 'Baby elephant', color: '#4aa8ff', accent: '#d4ebff', strength: 'Shrugs off hits', perk: { tough: 0.5 } },
+  { id: 'penguin', name: 'Waddles', animal: 'Penguin', color: '#ff5d8f', accent: '#ffd6e3', strength: 'Loves boost pads', perk: { padTime: 1.22 } },
+  { id: 'raccoon', name: 'Bandit', animal: 'Raccoon', color: '#9b6bff', accent: '#e2d6ff', strength: 'Lucky with items', perk: { luck: 0.2 } },
+  { id: 'giraffe', name: 'Stretch', animal: 'Giraffe', color: '#37c871', accent: '#cff5de', strength: 'Longer rockets', perk: { boostTime: 1.3 } },
+  { id: 'zebra', name: 'Zigzag', animal: 'Zebra', color: '#ef4444', accent: '#ffd4d4', strength: 'Great at catching up', perk: { catchUp: 2.5, luck: 0.15 } },
+  { id: 'lion', name: 'Roary', animal: 'Lion cub', color: '#14b8a6', accent: '#c8f3ee', strength: 'Fastest on a clear road', perk: { speed: 1.015 } },
+  { id: 'hippo', name: 'Splash', animal: 'Hippo', color: '#a3d42a', accent: '#e8f7c2', strength: 'Puddles and rain are no bother', perk: { immune: ['puddle', 'cloud'] } },
 ];
 
-// Karts differ a little in feel, never enough to decide a race.
-// speed / accel / turn are multipliers on PHYS.
+// Karts trade one thing for another, never enough to decide a race.
+// speed / accel / turn / boost / offroad are multipliers on PHYS; the bars in
+// the picker are drawn from these numbers.
 export const KARTS = [
   { id: 'leaf', name: 'Leaf Buggy', shape: 'leaf', speed: 1.0, accel: 1.0, turn: 1.0 },
-  { id: 'log', name: 'Log Racer', shape: 'log', speed: 1.02, accel: 0.93, turn: 0.97 },
-  { id: 'sled', name: 'Ice Sled', shape: 'sled', speed: 0.98, accel: 1.1, turn: 1.04 },
+  { id: 'log', name: 'Log Racer', shape: 'log', speed: 1.009, accel: 0.9, turn: 0.95 },
+  { id: 'sled', name: 'Ice Sled', shape: 'sled', speed: 0.992, accel: 1.2, turn: 1.05 },
+  { id: 'banana', name: 'Banana Boat', shape: 'banana', speed: 0.99, accel: 1.0, turn: 0.98, boost: 1.04 },
+  { id: 'coconut', name: 'Coconut Cruiser', shape: 'coconut', speed: 0.995, accel: 1.08, turn: 1.1 },
+  { id: 'jeep', name: 'Safari Jeep', shape: 'jeep', speed: 1.0, accel: 0.95, turn: 0.98, offroad: 1.6 },
 ];
 
-// Items are gentle: nothing stops a kart for more than about a second.
-// `weight` is [leading .. trailing]: the chance shifts toward helpful
-// items the further back a kart is running.
+// Items are gentle: nothing stops a kart for more than about a second, and a
+// kart that was just hit is safe for `ITEM_RULES.safe` seconds.
+// `weight` is [leading .. far behind]: the further back a kart runs, the
+// more boosts and strong items it rolls (see ITEM_RULES.gapFull).
+// Hold the item button to carry an item; let go to use it.
 export const ITEMS = [
-  { id: 'boost', name: 'Rocket', icon: '🚀', weight: [3, 5], time: 1.6 },
-  { id: 'bubble', name: 'Bubble', icon: '🫧', weight: [3, 2], time: 10 },
-  { id: 'puddle', name: 'Puddle', icon: '💧', weight: [3, 1], slow: 0.55, time: 1.1, life: 25, radius: 2.2, grace: 1.5 },
-  { id: 'comet', name: 'Comet', icon: '☄️', weight: [0, 3], time: 4, speed: 28, hitSpin: 0.7 },
+  { id: 'boost', name: 'Rocket', icon: '🚀', weight: [4, 3], time: 1.6 },
+  { id: 'mega', name: 'Mega Rocket', icon: '🔥', weight: [0, 6], time: 3.4 },
+  { id: 'bubble', name: 'Bubble', icon: '🫧', weight: [3, 1], time: 10 },
+  { id: 'puddle', name: 'Puddle', icon: '💧', weight: [4, 0], time: 1.0, life: 25, radius: 2.2, grace: 1.5 },
+  // Rolls ahead along the road and spins the first kart it reaches.
+  { id: 'melon', name: 'Melon', icon: '🍉', weight: [2, 3], time: 0.8, speed: 42, life: 6, radius: 2.0, grace: 0.6 },
+  // Flies to the kart one place ahead and slows it for a moment.
+  { id: 'bees', name: 'Bees', icon: '🐝', weight: [0, 3], time: 1.6, slow: 0.6, speed: 46, life: 8, radius: 2.4, grace: 0 },
+  // Rains on every kart ahead: each one slows for a moment.
+  { id: 'cloud', name: 'Rain Cloud', icon: '🌧️', weight: [0, 2], time: 1.8, slow: 0.65 },
+  { id: 'comet', name: 'Comet', icon: '☄️', weight: [0, 4], time: 4, speed: 28, hitSpin: 0.7 },
 ];
+// gapFull: metres behind the leader at which a kart rolls the full "far behind" weights, whatever its place.
+// safe: seconds a kart cannot be hit again after a hit.
+export const ITEM_RULES = { gapFull: 120, safe: 3 };
 export const ITEM_BOX = { respawn: 4, radius: 2.4, rollTime: 1.2, lanes: [-0.75, -0.25, 0.25, 0.75] }; // lanes: fractions of the half-width
 
-// CPU racers. They ease off when ahead of every human so young players
-// stay in the race.
-export const BOT = { speed: 0.84, leadEase: 0.72 };
+// Help for whoever is behind: a kart gains top speed with its distance to
+// the leader, reaching `speed` extra at `gap` metres back. Small on purpose,
+// so the items do most of the catching up and a good drive still counts.
+export const CATCH_UP = { gap: 160, speed: 0.08 };
+
+// CPU racers. Each race deals them these paces (shares of top speed) at
+// random, so the field spreads out: one quick, one middling, one gentle.
+// Each pace also swells and fades by `surge` every `surgeEvery` seconds, so
+// the order keeps changing. A CPU racer ahead of every player eases to
+// `leadEase` so young players stay in the race. They line up for a boost
+// pad from `padSight` metres away.
+export const BOT = { paces: [0.98, 0.91, 0.83], surge: 0.05, surgeEvery: 28, leadEase: 0.95, padSight: 45 };
 
 export const DEFAULT_PROFILE = { name: 'Player', racer: 'cheetah', kart: 'leaf', assist: true, autoGas: true };

@@ -184,6 +184,287 @@ export function makePuddle(seed) {
   m.position.y = 0.06;
   m.renderOrder = 2;
   m.rotation.y = seed;
-  m.userData.age = 0;
+  m.userData = { age: 0, own: true };
   return m;
 }
+
+// ================================================================ props
+// Held items, rain clouds and moving hazards. Every prop is one merged
+// vertex-coloured mesh (or one Points object), so each costs a single draw call.
+let propShared = null;
+function props() {
+  if (propShared) return propShared;
+  const dot = (draw) => tex.canvasTexture(64, 64, draw);
+  const beeTex = dot((g) => {
+    g.fillStyle = 'rgba(255,255,255,0.9)'; // wings
+    g.beginPath(); g.ellipse(22, 20, 12, 7, -0.5, 0, 7); g.ellipse(42, 20, 12, 7, 0.5, 0, 7); g.fill();
+    g.fillStyle = '#ffd21f'; // body, with black stripes and a black head
+    g.beginPath(); g.ellipse(32, 38, 17, 15, 0, 0, 7); g.fill();
+    g.save(); g.clip();
+    g.fillStyle = '#1d1a14';
+    g.fillRect(20, 30, 6, 30); g.fillRect(34, 30, 6, 30);
+    g.restore();
+    g.strokeStyle = '#1d1a14'; g.lineWidth = 3;
+    g.beginPath(); g.ellipse(32, 38, 17, 15, 0, 0, 7); g.stroke();
+  });
+  const dropTex = dot((g) => {
+    g.fillStyle = '#3a8ff0';
+    g.beginPath(); g.moveTo(32, 6); g.bezierCurveTo(46, 28, 52, 38, 32, 58); g.bezierCurveTo(12, 38, 18, 28, 32, 6); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.ellipse(26, 40, 4, 7, 0.3, 0, 7); g.fill();
+  });
+  const melonTex = tex.canvasTexture(128, 64, (g) => {
+    g.fillStyle = '#3fae45'; g.fillRect(0, 0, 128, 64);
+    g.fillStyle = '#1f6b34';
+    for (let x = 0; x < 128; x += 16) {
+      g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 8, 20, x + 8, 44, x, 64); g.lineTo(x + 7, 64); g.bezierCurveTo(x + 14, 44, x + 14, 20, x + 7, 0); g.fill();
+    }
+  });
+  melonTex.wrapS = THREE.RepeatWrapping;
+  propShared = {
+    beeTex, dropTex, melonTex,
+    mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: '#3a3a3a' }),
+    melonMat: new THREE.MeshLambertMaterial({ map: melonTex, emissive: '#1a3a1a' }),
+    melonGeo: new THREE.SphereGeometry(0.9, 16, 12),
+    beeMat: new THREE.PointsMaterial({ map: beeTex, size: 0.55, alphaTest: 0.3, transparent: true, depthWrite: false }),
+    dropMat: new THREE.PointsMaterial({ map: dropTex, size: 0.45, alphaTest: 0.3, transparent: true, depthWrite: false }),
+    smallShadowMat: null,
+  };
+  return propShared;
+}
+
+// Merge [geometry, colour, matrix?] parts into one vertex-coloured geometry.
+function merged(parts) {
+  const pos = [], nor = [], col = [], c = new THREE.Color();
+  for (const [geo, color, m] of parts) {
+    const g = (geo.index ? geo.toNonIndexed() : geo.clone());
+    if (m) g.applyMatrix4(m);
+    c.set(color);
+    pos.push(...g.attributes.position.array);
+    nor.push(...g.attributes.normal.array);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
+const T = (x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) => new THREE.Matrix4().makeScale(sx, sy, sz).setPosition(x, y, z);
+const toZ = (geo) => geo.rotateX(Math.PI / 2); // a cone's tip (+y) now points to +z
+const propGeos = {};
+const propGeo = (key, build) => (propGeos[key] ??= build());
+
+function rocketGeo(body, nose, fin) {
+  return merged([
+    [new THREE.CylinderGeometry(0.2, 0.2, 0.9, 10).rotateX(Math.PI / 2), body],
+    [toZ(new THREE.ConeGeometry(0.2, 0.45, 10)).translate(0, 0, 0.67), nose],
+    [new THREE.BoxGeometry(0.62, 0.05, 0.3), fin, T(0, 0, -0.38)],
+    [new THREE.BoxGeometry(0.05, 0.5, 0.3), fin, T(0, 0, -0.38)],
+    [new THREE.CylinderGeometry(0.14, 0.17, 0.12, 8).rotateX(Math.PI / 2), '#444', T(0, 0, -0.5)],
+  ]);
+}
+
+// ---- held items: item id -> builder returning an Object3D (one entry per item).
+// userData.tick(t) may animate it. Models are about 0.9 m long at scale 1.
+// Turn a rocket side-on and tip its nose up, so it reads from behind the kart.
+const profile = (m, sc) => {
+  const g = new THREE.Group();
+  m.rotation.set(-0.5, 0, 0);
+  g.rotation.y = 1.25;
+  g.scale.setScalar(sc);
+  g.add(m);
+  return g;
+};
+const HELD = {
+  boost: () => profile(new THREE.Mesh(propGeo('boost', () => rocketGeo("#f4f1ea", "#ee3b3b", "#ee3b3b")), props().mat), 1.3),
+  mega: () => {
+    const m = new THREE.Mesh(propGeo('mega', () => rocketGeo('#ffb11f', '#e2231f', '#e2231f')), props().mat);
+    return profile(m, 1.75);
+  },
+  bubble: () => {
+    const m = new THREE.Mesh(assets().bubbleGeo, assets().bubbleMat);
+    m.scale.setScalar(0.3);
+    m.renderOrder = 6;
+    return m;
+  },
+  puddle: () => new THREE.Mesh(propGeo('drop', () => merged([
+    [new THREE.SphereGeometry(0.38, 12, 10), '#3a8cf0', T(0, 0, 0, 0.8)],
+    [new THREE.ConeGeometry(0.33, 0.7, 12), '#3a8cf0', T(0, 0.4, 0, 0.8)],
+    [new THREE.SphereGeometry(0.1, 6, 5), '#d8f2ff', T(-0.14, 0.05, 0.3)],
+  ])), props().mat),
+  melon: () => {
+    const m = new THREE.Mesh(props().melonGeo, props().melonMat);
+    m.scale.setScalar(0.45);
+    m.userData.tick = (t) => (m.rotation.y = t * 1.5);
+    return m;
+  },
+  bees: () => {
+    const b = makeBees(5, 0.55);
+    b.userData.tick = (t) => b.userData.buzz(t);
+    return b;
+  },
+  cloud: () => {
+    const g = new THREE.Group();
+    g.add(makeRainCloud(0.55));
+    return g;
+  },
+  comet: () => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(propGeo('comet', () => merged([
+      [new THREE.IcosahedronGeometry(0.3, 0), '#bfefff'],
+      [toZ(new THREE.ConeGeometry(0.26, 1.0, 8)).rotateY(Math.PI).translate(0, 0, -0.55), '#4fb6ff'],
+      [toZ(new THREE.ConeGeometry(0.14, 0.9, 6)).rotateY(Math.PI).translate(0.2, 0.1, -0.65), '#9fe8ff'],
+      [toZ(new THREE.ConeGeometry(0.14, 0.9, 6)).rotateY(Math.PI).translate(-0.2, -0.1, -0.65), '#9fe8ff'],
+    ])), props().mat));
+    const s = new THREE.Sprite(assets().cometGlowMat);
+    s.scale.setScalar(1.6);
+    g.add(s);
+    return g;
+  },
+};
+export const heldKinds = () => Object.keys(HELD);
+
+// A holder trailing behind and above the kart; call update(itemId|null, t, dt).
+export function makeHolder() {
+  const root = new THREE.Group(), built = new Map();
+  root.position.set(0, 1.4, -2.7);
+  root.visible = false;
+  let cur = null, sc = 0;
+  return {
+    root,
+    update(id, t, dt) {
+      if (id !== cur) {
+        for (const o of built.values()) o.visible = false;
+        cur = id;
+        if (id && HELD[id]) {
+          if (!built.has(id)) (built.set(id, HELD[id]()), root.add(built.get(id)));
+          built.get(id).visible = true;
+        }
+      }
+      sc += ((id && HELD[id] ? 1 : 0) - sc) * Math.min(1, dt * 12);
+      root.visible = sc > 0.03;
+      root.scale.setScalar(Math.max(0.01, sc) * 1.25);
+      root.position.y = 1.4 + Math.sin(t * 5) * 0.12;
+      root.rotation.z = Math.sin(t * 3.1) * 0.12;
+      const o = id && built.get(id);
+      if (o?.userData.tick) o.userData.tick(t);
+    },
+    dispose() { for (const o of built.values()) o.traverse((m) => m.userData.own && m.geometry.dispose()); },
+  };
+}
+
+// ---- bees: one Points object, n dots circling a point.
+function makeBees(n, radius) {
+  const pos = new Float32Array(n * 3), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const p = new THREE.Points(g, props().beeMat);
+  p.frustumCulled = false;
+  p.renderOrder = 7;
+  p.userData.own = true;
+  p.userData.buzz = (t, seed = 0) => {
+    for (let i = 0; i < n; i++) {
+      const a = t * (3 + i * 0.7) + i * 2.4 + seed, b = t * (4.3 + i * 0.5) + i * 1.3;
+      pos[i * 3] = Math.cos(a) * radius * (0.6 + 0.4 * Math.sin(b * 0.7));
+      pos[i * 3 + 1] = Math.sin(b) * radius * 0.45;
+      pos[i * 3 + 2] = Math.sin(a) * radius * (0.6 + 0.4 * Math.cos(b * 0.9));
+    }
+    g.attributes.position.needsUpdate = true;
+  };
+  p.userData.buzz(0);
+  return p;
+}
+
+// ---- rain cloud: a merged grey puffy mesh; with drops, a falling Points object.
+function makeRainCloud(size, drops = 0) {
+  const g = new THREE.Group();
+  const cloud = new THREE.Mesh(propGeo('cloud', () => merged([
+    [new THREE.SphereGeometry(0.5, 10, 8), '#9aa3ad', T(0, 0, 0, 1.3, 0.8, 1)],
+    [new THREE.SphereGeometry(0.42, 10, 8), '#aab2bb', T(-0.6, -0.05, 0.05, 1, 0.8, 1)],
+    [new THREE.SphereGeometry(0.46, 10, 8), '#aab2bb', T(0.62, -0.02, -0.05, 1, 0.8, 1)],
+    [new THREE.SphereGeometry(0.4, 10, 8), '#b9c0c8', T(0.1, 0.3, 0, 1)],
+    [new THREE.SphereGeometry(0.36, 10, 8), '#808992', T(0, -0.22, 0.1, 1.6, 0.5, 1)],
+  ])), props().mat);
+  cloud.scale.setScalar(size);
+  g.add(cloud);
+  if (drops) {
+    const pos = new Float32Array(drops * 3), geo = new THREE.BufferGeometry(), seed = [];
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    for (let i = 0; i < drops; i++) seed.push([(Math.random() - 0.5) * 1.5 * size, Math.random(), (Math.random() - 0.5) * 0.7 * size]);
+    const pts = new THREE.Points(geo, props().dropMat);
+    pts.frustumCulled = false;
+    pts.renderOrder = 7;
+    g.userData.fall = (t) => {
+      for (let i = 0; i < drops; i++) {
+        const f = (seed[i][1] + t * 0.9) % 1;
+        pos.set([seed[i][0], -0.3 - f * 1.5, seed[i][2]], i * 3);
+      }
+      geo.attributes.position.needsUpdate = true;
+    };
+    g.add(pts);
+  }
+  return g;
+}
+
+// Little grey cloud with falling drops, floated above a slowed kart.
+export function makeSlowCloud() {
+  const g = makeRainCloud(0.9, 7);
+  g.position.y = 3.1;
+  g.visible = false;
+  g.userData.sc = 0;
+  return g;
+}
+export function updateSlowCloud(c, on, t, dt) {
+  const u = c.userData;
+  u.sc += ((on ? 1 : 0) - u.sc) * Math.min(1, dt * 8);
+  c.visible = u.sc > 0.03;
+  if (!c.visible) return;
+  c.scale.setScalar(u.sc);
+  c.position.y = 3.1 + Math.sin(t * 2.6) * 0.1;
+  u.fall(t);
+}
+
+// ---- hazards: type -> { make(seed), update(mesh, h, dt, t) } (puddle lives here too).
+// A hazard mesh gets userData.vx/vz (estimated speed) and userData.age.
+const MELON_R = 0.9;
+export const HAZARD_VISUALS = {
+  puddle: {
+    make: (seed) => makePuddle(seed),
+    update(m, h, dt, t) {
+      const grow = Math.min(1, m.userData.age * 5);
+      m.scale.setScalar(2.2 * (1 - (1 - grow) ** 2) * (1 + 0.025 * Math.sin(t * 3 + h.x)));
+    },
+  },
+  melon: {
+    make() {
+      const g = new THREE.Group(), ball = new THREE.Mesh(props().melonGeo, props().melonMat);
+      ball.position.y = MELON_R;
+      const sh = new THREE.Mesh(assets().shadowGeo, assets().shadowMat);
+      sh.position.y = 0.05;
+      sh.scale.setScalar(0.7);
+      g.add(ball, sh);
+      g.userData.ball = ball;
+      return g;
+    },
+    update(m, h, dt) {
+      const u = m.userData, sp = Math.hypot(u.vx, u.vz);
+      if (sp > 1) m.rotation.y = Math.atan2(u.vx, u.vz);
+      u.ball.rotation.x += (sp * dt) / MELON_R; // rolls forward about its own x axis
+      u.ball.position.y = MELON_R + Math.abs(Math.sin(u.age * 9)) * 0.05;
+    },
+  },
+  bees: {
+    make(seed) {
+      const g = new THREE.Group(), b = makeBees(6, 0.8);
+      b.position.y = 1.5;
+      g.add(b);
+      g.userData.swarm = b;
+      g.userData.seed = seed;
+      return g;
+    },
+    update(m, h, dt, t) {
+      m.userData.swarm.userData.buzz(t * 1.6, m.userData.seed);
+      m.userData.swarm.position.y = 1.5 + Math.sin(t * 3 + m.userData.seed) * 0.15;
+    },
+  },
+};

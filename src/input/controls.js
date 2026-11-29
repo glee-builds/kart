@@ -44,7 +44,8 @@ export function createControls(root) {
     el.append(b);
     return b;
   };
-  mk('cb-item', 'use', 'Item');
+  const itemBtn = mk('cb-item', 'use', '<span class="ic">Item</span><span class="cap"></span>');
+  const itemIc = itemBtn.querySelector('.ic'), itemCap = itemBtn.querySelector('.cap');
   mk('cb-brake', 'brake', 'Brake');
   mk('cb-gas', 'gas', 'Gas');
   mk('cb-left', 'left', ICON.left);
@@ -72,6 +73,12 @@ export function createControls(root) {
     tilt += (Math.sign(d) * clamp(mag, 0, 1) - tilt) * SMOOTH;
   }
 
+  // Turning the device mid-race changes which way is "level": zero the wheel again once it settles.
+  let portrait = innerHeight > innerWidth, settle = 0;
+  const recal = () => { clearTimeout(settle); settle = setTimeout(() => { if (!el.hidden) api.calibrate(); }, 400); };
+  addEventListener('orientationchange', recal);
+  addEventListener('resize', () => { const p = innerHeight > innerWidth; if (p !== portrait) { portrait = p; recal(); } });
+
   let listening = false;
   const api = {
     read() {
@@ -94,10 +101,16 @@ export function createControls(root) {
       this.setScheme('tilt');
       return true;
     },
+    // Show the carried item on the Item button; `holding` while the button keeps it.
+    setItem(icon, holding) {
+      itemIc.textContent = icon || 'Item';
+      itemCap.textContent = icon ? (holding ? 'Holding' : 'Hold') : '';
+      itemBtn.classList.toggle('has', !!icon); itemBtn.classList.toggle('holding', !!icon && !!holding);
+    },
     calibrate() { if (raw != null) { zero = level(raw); tilt = 0; } },
     setAutoGas(v) { autoGas = !!v; paint(); },
     show() { el.hidden = !isTouch(); },
-    hide() { el.hidden = true; },
+    hide() { el.hidden = true; keys.clear(); },
   };
   return api;
 }

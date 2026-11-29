@@ -14,6 +14,11 @@ const mat = (color, emissive = 0) => {
   }
   return mats.get(key);
 };
+const matsD = new Map();
+const matD = (color) => { // two-sided, for open shells
+  if (!matsD.has(color)) matsD.set(color, new THREE.MeshLambertMaterial({ color, flatShading: true, side: THREE.DoubleSide }));
+  return matsD.get(color);
+};
 const glowMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 
 function part(parent, geo, material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
@@ -35,6 +40,9 @@ const WHEEL = {
   leaf: { tyre: '#4a3322', hub: '#a8d65a', spoke: '#6f8f2e' },
   log: { tyre: '#8a5a35', hub: '#e2bd87', spoke: '#a8794a' },
   sled: { tyre: '#d6f0ff', hub: '#ffffff', spoke: '#8fc4e8' }, // small icy rollers
+  banana: { tyre: '#4a3a1c', hub: '#f6e27a', spoke: '#c9a92a' },
+  coconut: { tyre: '#4e3320', hub: '#efe3c4', spoke: '#a88a5a' },
+  jeep: { tyre: '#2a2a30', hub: '#d4d9e2', spoke: '#8d939e' },
 };
 function wheel(parent, r, w, x, y, z, steers, info, style) {
   const pivot = new THREE.Group(); // turns with the steering
@@ -137,6 +145,87 @@ const BODIES = {
     wheels4(g, info, WHEEL.sled, [[0.84, 0.8, 0.32, 0.28], [0.84, -0.8, 0.32, 0.28]]);
     return { seat: [0, 0.8, -0.15], exhaust: [0, 0.55, -1.3] };
   },
+
+  // Banana Boat: a curved banana hull with a brown stem, a dark tip and a cut-out cockpit.
+  banana(g, c, info) {
+    const Y = '#ffd83a', YL = '#fff08a', BR = '#7a5a2a', K = '#3a2a1a';
+    const pts = [];
+    for (let i = 0; i <= 8; i++) { const z = -1.25 + (i / 8) * 2.5; pts.push(new THREE.Vector3(0, 0.62 + 0.55 * (z / 1.25) ** 2, z)); }
+    const curve = new THREE.CatmullRomCurve3(pts), TS = 14;
+    const hull = new THREE.TubeGeometry(curve, TS, 0.4, 5, false); // 5 sides: a banana's ridges
+    const pa = hull.attributes.position, mid = new THREE.Vector3();
+    for (let i = 0; i <= TS; i++) { // taper both ends like a real banana
+      const t = i / TS, k = Math.max(0.2, Math.sqrt(Math.sin(Math.PI * t)));
+      curve.getPointAt(t, mid);
+      for (let j = 0; j <= 5; j++) pa.setXYZ(i * 6 + j, mid.x + (pa.getX(i * 6 + j) - mid.x) * k, mid.y + (pa.getY(i * 6 + j) - mid.y) * k, mid.z + (pa.getZ(i * 6 + j) - mid.z) * k);
+    }
+    hull.computeVertexNormals();
+    part(g, hull, mat(Y), 0, 0, 0, 1.5, 1, 1);
+    part(g, box(0.07, 0.05, 1.8), mat(YL), 0, 1.03, 0); // light ridge along the top
+    part(g, ball(1, 12), mat(K), 0, 1.0, -0.12, 0.5, 0.06, 0.75); // cockpit hole
+    part(g, new THREE.TorusGeometry(0.5, 0.06, 6, 16).rotateX(Math.PI / 2), mat(c.color), 0, 1.0, -0.12, 1, 1, 1.55); // team rim
+    part(g, ball(0.13, 6), mat(K), 0, 1.2, 1.28, 1.6, 1, 1.2); // dark banana tip at the nose
+    part(g, ball(0.13, 6), mat(Y), 0, 1.2, -1.28, 1.6, 1, 1.2); // closed rear end
+    rot(part(g, cyl(0.08, 0.12, 0.4, 6), mat(BR), 0, 1.45, -1.4), -0.7, 0, 0); // stem
+    part(g, ball(0.1, 6), mat('#4a3a1c'), 0, 1.62, -1.55);
+    for (const s of [-1, 1]) for (const z of [-0.3, 0.45]) part(g, ball(0.06, 5), mat('#b88a14'), s * 0.62, 0.8 + 0.5 * (z / 1.25) ** 2, z, 1, 1, 1.6); // freckles
+    flag(g, c, 0.45, 1.0, -0.85);
+    wheels4(g, info, WHEEL.banana, [[0.88, 0.85, 0.4, 0.34], [0.88, -0.85, 0.42, 0.36]]);
+    return { seat: [0, 0.72, -0.12], exhaust: [0, 0.95, -1.4] };
+  },
+
+  // Coconut Cruiser: a round hairy brown shell, cut open to show white flesh.
+  coconut(g, c, info) {
+    const B = '#7a4a2a', BD = '#5a3520', W = '#fffaf0';
+    const shell = (r) => new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 1.0, Math.PI - 1.0);
+    part(g, shell(1), matD(B), 0, 0.62, 0, 0.74, 0.7, 1.2);
+    part(g, shell(1), matD(W), 0, 0.62, 0, 0.7, 0.66, 1.15); // white flesh inside
+    const ring = (z, k) => { // bands round the shell
+      const f = Math.sqrt(1 - (z / 1.2) ** 2);
+      part(g, new THREE.TorusGeometry(1, 0.04, 5, 16, Math.PI * 2 - 2.0).rotateZ(Math.PI / 2 + 1.0), mat(k), 0, 0.62, z, 0.74 * f + 0.02, 0.7 * f + 0.02, 1);
+    };
+    ring(-0.65, c.color); ring(0.6, c.color); ring(0, BD);
+    part(g, new THREE.TorusGeometry(0.8, 0.06, 5, 16).rotateX(Math.PI / 2), mat(W), 0, 0.99, 0, 0.74 / 0.8 * 0.84, 1, 1.2 / 0.8 * 0.84); // cut rim
+    for (const [x, y] of [[-0.14, 0.78], [0.14, 0.78], [0, 0.62]]) part(g, ball(0.075, 6), mat('#2e1a10'), x, y, 1.14 - (y < 0.7 ? 0.01 : 0), 1, 1, 0.5); // three "eyes"
+    for (const s of [-1, 1]) for (const [z, y] of [[0.3, 0.3], [-0.4, 0.3], [0.9, 0.5]]) part(g, cone(0.09, 0.2, 4), mat(BD), s * 0.58, y + 0.15, z).rotation.z = -s * 1.2; // hairy tufts
+    rot(part(g, cyl(0.04, 0.06, 0.55, 5), mat('#5a3a20'), 0, 1.15, -1.1), -0.5, 0, 0); // little palm sprout
+    for (const [a, y] of [[-0.9, 1.4], [0, 1.5], [0.9, 1.4]]) rot(part(g, ball(0.18, 6), mat('#4fb84a'), Math.sin(a) * 0.22, y, -1.28, 1.4, 0.25, 0.7), 0, 0, -a * 0.6);
+    part(g, ball(0.09, 6), mat('#ff5a4a'), 0.28, 0.72, -1.17); part(g, ball(0.09, 6), mat('#ff5a4a'), -0.28, 0.72, -1.17);
+    flag(g, c, 0.45, 0.85, -0.7);
+    wheels4(g, info, WHEEL.coconut, [[0.92, 0.82, 0.38, 0.34], [0.92, -0.82, 0.4, 0.36]]);
+    return { seat: [0, 0.58, -0.1], exhaust: [0, 0.62, -1.3] };
+  },
+
+  // Safari Jeep: boxy khaki body, windscreen, roll bar and a spare wheel on the back.
+  jeep(g, c, info) {
+    const KH = '#d8b968', KD = '#a88a45', DK = '#4a3a22', GL = '#bfe6f5', CH = '#c9ced8';
+    part(g, box(1.5, 0.35, 2.2), mat(KH), 0, 0.55, 0); // chassis
+    part(g, box(1.3, 0.3, 0.85), mat(KH), 0, 0.88, 0.7); // hood
+    part(g, box(0.4, 0.04, 0.8), mat(c.color), 0, 1.04, 0.7); // team stripe on the hood
+    part(g, box(1.46, 0.08, 0.1), mat(DK), 0, 0.62, 1.12); // bumper
+    part(g, box(1.46, 0.3, 0.1), mat(CH), 0, 0.5, 1.2);
+    for (const s of [-1, 1]) {
+      part(g, box(0.12, 0.4, 1.35), mat(KH), s * 0.69, 0.92, -0.25); // doors
+      part(g, ball(0.13, 7), mat('#fff6c0'), s * 0.46, 0.92, 1.14, 1, 1, 0.6); // headlights
+      part(g, ball(0.09, 6), mat('#ff5a4a'), s * 0.55, 0.78, -1.12, 1, 1, 0.6); // tail lights
+    }
+    part(g, box(1.4, 0.38, 0.14), mat(KH), 0, 0.92, -1.0); // rear panel
+    part(g, box(0.62, 0.12, 0.5), mat('#8a5a35'), 0, 0.82, -0.3); // seat
+    // windscreen
+    for (const s of [-1, 1]) rot(part(g, box(0.07, 0.62, 0.07), mat(DK), s * 0.64, 1.28, 0.55), -0.3, 0, 0);
+    rot(part(g, box(1.2, 0.5, 0.04), mat(GL), 0, 1.3, 0.55), -0.3, 0, 0);
+    // roll bar
+    for (const s of [-1, 1]) {
+      part(g, cyl(0.055, 0.055, 1.7, 6), mat(c.color), s * 0.62, 1.75, -0.85);
+    }
+    part(g, cyl(0.055, 0.055, 1.3, 6).rotateZ(Math.PI / 2), mat(c.color), 0, 2.6, -0.85);
+    // spare wheel
+    part(g, cyl(0.42, 0.42, 0.24, 10).rotateX(Math.PI / 2), mat('#2a2a30'), 0, 1.02, -1.22);
+    part(g, cyl(0.22, 0.22, 0.28, 10).rotateX(Math.PI / 2), mat(c.color), 0, 1.02, -1.22);
+    for (const s of [-1, 1]) part(g, cyl(0.06, 0.06, 0.4, 6).rotateX(Math.PI / 2), mat('#9a8a78'), s * 0.5, 0.52, -1.28); // exhaust pipes
+    wheels4(g, info, WHEEL.jeep, [[0.9, 0.8, 0.42, 0.36], [0.9, -0.8, 0.44, 0.38]]);
+    return { seat: [0, 0.74, -0.25], exhaust: [0, 0.52, -1.45] };
+  },
 };
 
 // ---------------------------------------------------------------- animal drivers
@@ -170,7 +259,7 @@ const torso = (d, col, belly) => {
   part(d, ball(0.34, 10), mat(col), 0, 0.3, 0, 1, 1.05, 0.95);
   if (belly) part(d, ball(0.3, 8), mat(belly), 0, 0.28, 0.1, 0.95, 1, 0.9);
 };
-const spot = (d, x, y, z, r = 0.05) => part(d, ball(r, 5), mat('#3a2412'), x, y, z, 1, 0.5, 1);
+const spot = (d, x, y, z, r = 0.05, col = '#3a2412') => part(d, ball(r, 5), mat(col), x, y, z, 1, 0.5, 1);
 
 const DRIVERS = {
   // Cheetah cub: golden, dark spots, tear lines, round ears, spotted tail.
@@ -257,6 +346,113 @@ const DRIVERS = {
       const t = i / 5;
       rot(part(d, cyl(0.15 + t * 0.03, 0.17 + t * 0.03, 0.17, 8), mat(i === 5 ? D : i % 2 ? D : '#b9bec9'), 0, 0.2 + t * 0.5, -0.42 - t * 0.32), -0.9, 0, 0);
     }
+    scarf(d, c);
+  },
+  // Giraffe: tall spotted neck, two knobbly ossicones, little ears, brown mane.
+  giraffe(d, c) {
+    const F = '#f6c84e', C = '#fff0c8', D = '#a8602a', M = '#7a4420';
+    const GY = 1.3, GZ = 0.1; // head sits up on the neck
+    torso(d, F, C);
+    arms(d, F, D);
+    rot(part(d, cyl(0.17, 0.22, 0.85, 9), mat(F), 0, 0.88, 0.0), 0.1, 0, 0); // neck
+    for (let i = 0; i < 3; i++) part(d, box(0.07, 0.24, 0.1), mat(M), 0, 0.68 + i * 0.27, -0.2 + i * 0.03).rotation.x = 0.1; // mane down the back of the neck
+    part(d, ball(0.3, 12), mat(F), 0, GY, GZ);
+    part(d, ball(0.17, 8), mat(C), 0, GY - 0.1, GZ + 0.22, 1.1, 0.85, 1.1); // muzzle
+    nose(d, D, GY - 0.08, GZ + 0.37, 0.05);
+    smile(d, GY - 0.17, GZ + 0.3);
+    eyes(d, GY + 0.08, 0.14, GZ + 0.2, 0.08);
+    for (const s of [-1, 1]) {
+      rot(part(d, cyl(0.04, 0.05, 0.3, 5), mat(F), s * 0.1, GY + 0.36, GZ - 0.04), 0, 0, -s * 0.12); // ossicones
+      part(d, ball(0.075, 6), mat(M), s * 0.125, GY + 0.53, GZ - 0.04);
+      rot(part(d, ball(0.08, 7), mat(F), s * 0.28, GY + 0.1, GZ - 0.1, 1.2, 0.6, 0.7), 0, 0, s * 0.3); // ears out to the sides
+      part(d, ball(0.045, 6), mat('#f3b8c8'), s * 0.3, GY + 0.1, GZ - 0.08, 1, 0.5, 0.5);
+    }
+    for (const [a, y, r] of [[0.5, 0.62, 0.06], [-0.6, 0.8, 0.06], [2.7, 0.7, 0.065], [3.6, 0.95, 0.06]]) { // spots on the neck
+      const nr = 0.22 - 0.05 * (y - 0.46) / 0.85;
+      part(d, ball(r, 5), mat(D), Math.sin(a) * nr, y, (y - 0.88) * 0.1 + Math.cos(a) * nr, 1, 1, 0.6).rotation.y = a;
+    }
+    for (const s of [-1, 1]) { spot(d, s * 0.2, GY + 0.2, GZ - 0.1, 0.06, D); spot(d, s * 0.16, 0.4, -0.3, 0.08, D); }
+    spot(d, 0, GY + 0.28, GZ - 0.12, 0.06, D);
+    part(d, cyl(0.025, 0.03, 0.4, 5), mat(F), 0, 0.2, -0.36).rotation.x = -0.4; // tail
+    part(d, ball(0.07, 6), mat(M), 0, 0.03, -0.44);
+    scarf(d, c);
+  },
+
+  // Zebra: white with black stripes, a standing mane, pointed ears and a soft grey muzzle.
+  zebra(d, c) {
+    const F = '#f8f8fb', D = '#22222e', MZ = '#585868';
+    torso(d, F);
+    arms(d, F, D);
+    const hoops = (cy, R, zs, sy) => { // stripes: half rings round the front-to-back axis
+      for (const z of zs) {
+        const f = Math.sqrt(Math.max(0.05, 1 - (z / R) ** 2));
+        part(d, new THREE.TorusGeometry(R * f + 0.005, 0.026, 4, 14, Math.PI), mat(D), 0, cy, z, 1, sy, 1);
+      }
+    };
+    hoops(0.3, 0.34, [-0.2, -0.05, 0.1, 0.25], 1.05);
+    part(d, ball(0.38, 12), mat(F), 0, HY, 0);
+    hoops(HY, 0.38, [-0.22, -0.08, 0.06], 1);
+    part(d, ball(0.2, 8), mat(MZ), 0, HY - 0.13, 0.27, 1.05, 0.85, 1.1); // muzzle
+    for (const s of [-1, 1]) part(d, ball(0.03, 5), mat(D), s * 0.07, HY - 0.08, 0.47, 1, 1, 0.6); // nostrils
+    smile(d, HY - 0.22, 0.38);
+    eyes(d, HY + 0.1, 0.17, 0.29, 0.085);
+    for (const s of [-1, 1]) {
+      rot(part(d, cone(0.1, 0.3, 5), mat(F), s * 0.2, HY + 0.43, -0.02), 0, 0, -s * 0.2); // ears
+      rot(part(d, cone(0.06, 0.2, 4), mat('#f3b8c8'), s * 0.2, HY + 0.4, 0.04), 0, 0, -s * 0.2);
+      part(d, box(0.035, 0.18, 0.03), mat(D), s * 0.19, HY - 0.0, 0.34).rotation.z = s * 0.15; // face stripes
+    }
+    for (let i = 0; i < 6; i++) part(d, box(0.075, 0.17, 0.12), mat(D), 0, HY + 0.37 - i * 0.14, -0.03 - i * 0.07).rotation.x = -0.5; // standing mane
+    part(d, box(0.1, 0.16, 0.1), mat(D), 0, HY + 0.28, 0.3).rotation.x = 0.5; // forelock
+    part(d, cyl(0.025, 0.03, 0.4, 5), mat(F), 0, 0.2, -0.36).rotation.x = -0.5; // tail
+    part(d, ball(0.09, 6), mat(D), 0, 0.03, -0.46, 1, 1.4, 1);
+    scarf(d, c);
+  },
+
+  // Lion cub: golden fur, a small tufty brown mane behind the face, round ears, tail tuft.
+  lion(d, c) {
+    const F = '#efb552', C = '#fff0cc', M = '#a8602a', MD = '#7a4420';
+    torso(d, F, C);
+    arms(d, F, C);
+    part(d, ball(0.41, 10), mat(M), 0, HY - 0.02, -0.1, 1, 1, 0.95); // mane
+    for (let i = 0; i < 9; i++) { // tufts round the mane, pointing outwards
+      const a = (i / 9) * Math.PI * 2 + 0.2, x = Math.sin(a) * 0.43, y = HY - 0.02 + Math.cos(a) * 0.43;
+      rot(part(d, cone(0.1, 0.24, 4), mat(i % 2 ? MD : M), x, y, -0.12), 0, 0, -a);
+    }
+    part(d, ball(0.37, 12), mat(F), 0, HY - 0.02, 0.06);
+    part(d, ball(0.17, 8), mat(C), 0, HY - 0.14, 0.31, 1.2, 0.85, 1); // muzzle
+    nose(d, '#7a3a3a', HY - 0.08, 0.46, 0.06);
+    smile(d, HY - 0.19, 0.41);
+    eyes(d, HY + 0.06, 0.15, 0.32, 0.085);
+    rot(part(d, cone(0.07, 0.2, 4), mat(MD), 0, HY + 0.36, 0.22), 0.3, 0, 0); // forehead tuft
+    for (const s of [-1, 1]) {
+      part(d, ball(0.12, 8), mat(F), s * 0.28, HY + 0.3, 0.0, 1, 1, 0.7); // round ears
+      part(d, ball(0.07, 6), mat('#f3b8a0'), s * 0.28, HY + 0.3, 0.05, 1, 1, 0.5);
+      part(d, ball(0.075, 6), mat(C), s * 0.15, HY - 0.15, 0.36, 1, 0.8, 0.6); // whisker pads
+    }
+    for (let i = 0; i < 4; i++) part(d, ball(0.06 - i * 0.005, 6), mat(F), 0, 0.1 + i * 0.08, -0.4 - Math.sin(i * 0.7) * 0.22); // tail
+    part(d, ball(0.13, 7), mat(MD), 0, 0.5, -0.66, 1, 1.3, 1); // tail tuft
+    scarf(d, c);
+  },
+
+  // Hippo: soft grey-lilac, a huge rounded muzzle, tiny ears, nostrils and bulging eyes.
+  hippo(d, c) {
+    const F = '#9d96c0', FL = '#c0bad8', FD = '#7c76a2', P = '#f3b8c8';
+    part(d, ball(0.38, 10), mat(F), 0, 0.3, 0, 1.12, 1.0, 1); // roomy tummy
+    part(d, ball(0.32, 8), mat(FL), 0, 0.26, 0.1, 1, 1, 0.9);
+    arms(d, F, FD);
+    part(d, ball(0.4, 12), mat(F), 0, HY + 0.02, -0.02, 1.25, 0.95, 1);
+    part(d, ball(0.34, 12), mat(FL), 0, HY - 0.1, 0.2, 1.2, 0.8, 0.95); // big muzzle
+    for (const s of [-1, 1]) {
+      part(d, ball(0.045, 6), mat(FD), s * 0.14, HY + 0.07, 0.48, 1.2, 0.8, 0.8); // nostrils
+      part(d, ball(0.055, 6), mat(P), s * 0.3, HY - 0.08, 0.28, 1, 0.7, 0.5); // pink cheeks
+      part(d, box(0.06, 0.06, 0.03), mat('#ffffff'), s * 0.12, HY - 0.25, 0.44); // two little teeth
+      rot(part(d, ball(0.11, 7), mat(F), s * 0.28, HY + 0.38, -0.08, 1, 0.9, 0.7), 0, 0, -s * 0.3); // tiny ears
+      part(d, ball(0.06, 6), mat(P), s * 0.28, HY + 0.38, -0.03, 1, 0.9, 0.5);
+    }
+    smile(d, HY - 0.2, 0.46);
+    for (const s of [-1, 1]) part(d, ball(0.13, 7), mat(F), s * 0.23, HY + 0.33, 0.12); // eye bumps on top of the head
+    eyes(d, HY + 0.28, 0.21, 0.22, 0.085);
+    part(d, ball(0.07, 6), mat(FD), 0, 0.1, -0.42, 1, 1, 1.2); // stubby tail
     scarf(d, c);
   },
 };

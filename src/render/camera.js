@@ -36,12 +36,16 @@ export function createCamera() {
         const speed = clamp01(Math.abs(me.v) / 26), boosting = me.boost > 0 || me.comet > 0;
         // Countdown intro: start off to the side and swing in behind.
         const intro = view.phase === 'countdown' ? clamp01(-view.time / 3) : 0;
-        const dist = 6.2 + speed * 1.0 + (boosting ? 1.2 : 0) + intro * 4;
-        const high = 3.0 + intro * 2.5, a = heading + intro * intro * 1.5;
+        // Portrait: 0 at aspect 1.3 and wider, 1 at 0.46 (a phone held upright). Pull back and up,
+        // look further down the road so the kart sits in the lower-middle of the screen.
+        const tall = clamp01((1.3 - camera.aspect) / 0.84);
+        const dist = 6.2 + speed * 1.0 + (boosting ? 1.2 : 0) + intro * 4 + tall * 2.6;
+        const high = 3.0 + intro * 2.5 + tall * 3.4, a = heading + intro * intro * 1.5;
         want.set(me.x - Math.sin(a) * dist, high, me.z - Math.cos(a) * dist);
-        aim.set(me.x + Math.sin(heading) * 9, 1.1, me.z + Math.cos(heading) * 9);
+        const ahead = 9 + tall * 1.5;
+        aim.set(me.x + Math.sin(heading) * ahead, 1.1, me.z + Math.cos(heading) * ahead);
         wantFov = 52 + speed * 7 + (boosting ? 7 : 0);
-        if (camera.aspect < 1.3) wantFov *= Math.min(1.5, 1.3 / camera.aspect); // tall screens need a wider view
+        wantFov += tall * 26; // portrait: vertical fov about 78 to 85 degrees
         place(dt, snap || pos.distanceToSquared(want) > 2500, 10);
       } else {
         // Attract orbit: glide along the circuit, a little above it.
