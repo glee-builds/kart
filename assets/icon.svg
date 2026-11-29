@@ -1,1 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#7ccaf2"/><rect y="300" width="512" height="212" fill="#f0c24b"/><circle cx="388" cy="136" r="58" fill="#ffc61a" stroke="#5a2d0c" stroke-width="12"/><path d="M0 300 Q130 250 260 300 T512 290 V320 H0Z" fill="#3fae4f"/><g stroke="#3a2410" stroke-width="12" stroke-linejoin="round"><ellipse cx="256" cy="330" rx="148" ry="104" fill="#f7c24a"/><circle cx="130" cy="236" r="40" fill="#f2b137"/><circle cx="382" cy="236" r="40" fill="#f2b137"/></g><ellipse cx="256" cy="372" rx="76" ry="52" fill="#fff0c2"/><circle cx="196" cy="318" r="16" fill="#3a2410"/><circle cx="316" cy="318" r="16" fill="#3a2410"/><path d="M196 336 Q184 390 210 410 M316 336 Q328 390 302 410" fill="none" stroke="#3a2410" stroke-width="11" stroke-linecap="round"/><path d="M232 360 h48 l-24 30z" fill="#3a2410"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f9bf0"/><stop offset=".62" stop-color="#9fdcff"/><stop offset="1" stop-color="#ffe9a8"/></linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd257"/><stop offset="1" stop-color="#f5a52a"/></linearGradient>
+    <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff7c9"/><stop offset=".45" stop-color="#ffd84a"/><stop offset="1" stop-color="#ffd84a" stop-opacity="0"/></radialGradient>
+    <pattern id="check" width="64" height="64" patternUnits="userSpaceOnUse"><rect width="64" height="64" fill="#fffaf0"/><rect width="32" height="32" fill="#2b1a0e"/><rect x="32" y="32" width="32" height="32" fill="#2b1a0e"/></pattern>
+    <clipPath id="face"><ellipse cx="256" cy="262" rx="170" ry="150"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <circle cx="404" cy="104" r="150" fill="url(#sun)"/>
+  <circle cx="404" cy="104" r="50" fill="#ffe36b"/>
+  <path d="M0 372 Q128 316 256 356 T512 340 V512 H0Z" fill="#58bf55"/>
+  <path d="M0 404 Q150 360 300 396 T512 384 V512 H0Z" fill="#3da548"/>
+  <!-- ears -->
+  <g stroke="#3a2410" stroke-width="12">
+    <circle cx="118" cy="142" r="54" fill="#f5a52a"/><circle cx="394" cy="142" r="54" fill="#f5a52a"/>
+  </g>
+  <circle cx="118" cy="146" r="27" fill="#7a431c"/><circle cx="394" cy="146" r="27" fill="#7a431c"/>
+  <!-- scarf -->
+  <path d="M132 380 Q256 452 380 380 L392 424 Q256 500 120 424Z" fill="#e8402f" stroke="#3a2410" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M350 408 l66 54 -58 12 -30 -46Z" fill="#e8402f" stroke="#3a2410" stroke-width="12" stroke-linejoin="round"/>
+  <!-- head -->
+  <ellipse cx="256" cy="262" rx="170" ry="150" fill="url(#fur)" stroke="#3a2410" stroke-width="12"/>
+  <g clip-path="url(#face)" fill="#3a2410">
+    <circle cx="256" cy="132" r="13"/><circle cx="208" cy="146" r="11"/><circle cx="304" cy="146" r="11"/>
+    <circle cx="162" cy="176" r="12"/><circle cx="350" cy="176" r="12"/><circle cx="232" cy="176" r="9"/><circle cx="280" cy="176" r="9"/>
+    <circle cx="112" cy="232" r="12"/><circle cx="400" cy="232" r="12"/><circle cx="104" cy="290" r="11"/><circle cx="408" cy="290" r="11"/>
+    <circle cx="136" cy="338" r="10"/><circle cx="376" cy="338" r="10"/>
+  </g>
+  <!-- muzzle -->
+  <ellipse cx="256" cy="322" rx="92" ry="66" fill="#fff3d1"/>
+  <!-- tear lines -->
+  <path d="M190 268 Q170 320 196 356 M322 268 Q342 320 316 356" fill="none" stroke="#3a2410" stroke-width="13" stroke-linecap="round"/>
+  <!-- eyes -->
+  <ellipse cx="190" cy="240" rx="30" ry="34" fill="#3a2410"/><ellipse cx="322" cy="240" rx="30" ry="34" fill="#3a2410"/>
+  <circle cx="200" cy="227" r="12" fill="#fff"/><circle cx="332" cy="227" r="12" fill="#fff"/>
+  <circle cx="180" cy="252" r="5" fill="#fff"/><circle cx="312" cy="252" r="5" fill="#fff"/>
+  <!-- nose and smile -->
+  <path d="M228 292 h56 q6 0 2 6 l-24 28 q-6 6 -12 0 l-24 -28 q-4 -6 2 -6z" fill="#3a2410"/>
+  <path d="M256 330 v14 M256 344 q-26 26 -50 4 M256 344 q26 26 50 4" fill="none" stroke="#3a2410" stroke-width="10" stroke-linecap="round"/>
+  <!-- cheeks -->
+  <circle cx="142" cy="300" r="20" fill="#ff8d6b" opacity=".55"/><circle cx="370" cy="300" r="20" fill="#ff8d6b" opacity=".55"/>
+  <!-- finish-line band -->
+  <rect y="466" width="512" height="46" fill="url(#check)"/>
+  <rect y="460" width="512" height="8" fill="#3a2410"/>
+</svg>
