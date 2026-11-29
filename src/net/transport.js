@@ -5,14 +5,18 @@
 //
 // openHost(code, net)  -> { onJoin(fn(peerId)), onLeave(fn(peerId)), onMessage(fn(peerId, msg)),
 //                          send(peerId, msg), broadcast(msg), close() }
-// openGuest(code, net) -> { onMessage(fn(msg)), onClose(fn(reason)), send(msg), close() }
+// openGuest(code, net) -> { onMessage(fn(msg)), onClose(fn(reason, final)), send(msg), close() }
+//   `final` is true when the room meant it (host left, room full or gone); false for a dropped
+//   connection, which the session answers by joining again. The 'local' guest also has
+//   cut() for tests: drop the link as if the network failed. A `net.blocked = true` makes
+//   new local joins fail until it is set back to false (a test's way of keeping a guest out).
 // Messages are plain JSON objects. A host whose code is already in use
 // rejects with an Error whose `code` is 'taken'.
 
 const TIMEOUT = 8000;
 const noop = () => {};
 const taken = () => Object.assign(new Error('That room code is already in use'), { code: 'taken' });
-const notFound = () => new Error('Room not found. Check the code and try again.');
+const notFound = () => Object.assign(new Error('Room not found. Check the code and try again.'), { code: 'notfound' });
 
 // The relay is loaded only when used, so solo play and the tests never touch it.
 export async function openHost(code, net = {}) {
@@ -62,6 +66,7 @@ async function localHost(code) {
 }
 
 function localGuest(code, net) {
+  if (net.blocked) return Promise.reject(Object.assign(new Error('Could not reach the race server'), { code: 'unreachable' }));
   const ch = channel(code);
   const me = 'g' + ++guestCount + Math.random().toString(36).slice(2, 6);
   let onMessage = noop, onClose = noop, open = false;
@@ -75,6 +80,13 @@ function localGuest(code, net) {
       ch.postMessage({ k: 'leave', from: me, to: 'host' });
       ch.close();
     },
+    cut() { // test hook: the network failed. The host hears a leave with no bye, like the relay reports.
+      if (!open) return;
+      open = false;
+      ch.postMessage({ k: 'leave', from: me, to: 'host' });
+      ch.close();
+      onClose('Connection lost', false);
+    },
   };
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { ch.close(); reject(notFound()); }, net.timeout ?? TIMEOUT);
@@ -87,7 +99,7 @@ function localGuest(code, net) {
         resolve(link);
       } else if (!open) return;
       else if (k === 'msg' && (to === me || to === undefined)) onMessage(body);
-      else if (k === 'bye') { open = false; ch.close(); onClose('The host closed the room.'); }
+      else if (k === 'bye') { open = false; ch.close(); onClose('The host closed the room.', true); }
     };
     ch.postMessage({ k: 'knock', from: me });
   });

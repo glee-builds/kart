@@ -24,7 +24,9 @@ import { createControls } from '../src/input/controls.js';
 import { RACERS, KARTS, ITEMS } from '../src/config.js';
 import { buildTrack } from '../src/sim/track.js';
 import { TRACKS } from '../src/tracks/index.js';
+import { records } from '../src/ui/records.js';
 
+if (new URLSearchParams(location.search).has('insets')) document.documentElement.classList.add('fake-insets');
 if (new URLSearchParams(location.search).get('bg') === 'light') document.body.classList.add('light');
 const ui = document.getElementById('ui'), log = (m) => (document.getElementById('log').textContent = m);
 const menus = createMenus(ui, {
@@ -32,14 +34,15 @@ const menus = createMenus(ui, {
   onHost: (p) => { window.last = ['host', p]; log('host'); menus.showLobby(fake(true, 'KQZM')); },
   onJoin: (c, p) => { window.last = ['join', c, p]; log('join ' + c); menus.showLobby(fake(false, c)); },
 });
-const hud = createHud(ui), controls = createControls(ui);
-window.controls = controls; window.hud = hud;
+const controls = createControls(ui);
+const hud = createHud(ui, { onCoach: (t, w) => controls.setCoach(t, w) });
+window.controls = controls; window.hud = hud; window.records = records;
 
-function fake(isHost, code) {
+function fake(isHost, code, cup = null) {
   const listeners = {};
   const s = {
     myId: 'me', code, isHost, phase: 'lobby',
-    lobby: { laps: 3, bots: true, trackId: TRACKS[0].id, players: [
+    lobby: { laps: 3, bots: true, cup, trackId: TRACKS[0].id, players: [
       { id: 'me', name: 'Dash', racer: 'cheetah', kart: 'leaf', isHost, isBot: false },
       { id: 'p2', name: 'Peanut', racer: 'elephant', kart: 'log', isHost: !isHost, isBot: false },
       { id: 'b1', name: 'Waddles', racer: 'penguin', kart: 'sled', isBot: true },
@@ -48,13 +51,15 @@ function fake(isHost, code) {
     emit: (n) => listeners[n]?.forEach((f) => f()),
     setProfile: (p) => { Object.assign(s.lobby.players[0], p); s.emit('lobby'); },
     setOptions: (o) => { Object.assign(s.lobby, o); log('options ' + JSON.stringify(o)); s.emit('lobby'); },
-    start: () => log('start'), toLobby: () => log('toLobby'), close: () => log('close'),
+    start: () => log('start'), next: () => log('next'), toLobby: () => log('toLobby'), close: () => log('close'),
   };
   return s;
 }
 
 // ?tracks=3 pads the list with stand-in tracks (until the real ones exist) to test the picker layout.
 const want = +(new URLSearchParams(location.search).get('tracks') || 0);
+// ?cup shows the lobby and results in a cup; points are made up here, the real session supplies them.
+const mkCup = (o = {}) => ({ round: 1, of: 3, order: TRACKS.map((t) => t.id), points: { me: 17, k0: 14, k2: 5, k3: 3 }, last: { me: 7, k0: 10, k2: 0, k3: 0 }, done: false, ...o });
 const STAND = [
   { id: 'stand-a', name: 'Jungle Falls', points: [[0,0],[0,90],[40,150],[110,150],[150,100],[110,60],[150,10],[110,-50],[40,-60]], theme: { ground: '#3d8f4f', road: '#7a5c3c', line: '#fff6dc' } },
   { id: 'stand-b', name: 'Moonlit Dunes', points: [[0,0],[30,120],[100,190],[190,170],[200,90],[140,40],[190,-30],[120,-100],[40,-80]], theme: { ground: '#2a2250', road: '#5a4a9a', line: '#c8b8ff' } },
@@ -72,7 +77,7 @@ function hudView(extra = {}) {
   return { phase: 'racing', time: 47.3, laps: 3, track, karts, ...extra, me };
 }
 function resultsView() {
-  const karts = ['elephant', 'cheetah', 'penguin', 'raccoon'].map((r, i) => ({ ...mkKart(i, r, i + 1), isMe: r === 'cheetah', finished: true, finishTime: 71.4 + i * 4.3, name: RACERS.find((x) => x.id === r).name }));
+  const karts = ['elephant', 'cheetah', 'penguin', 'raccoon'].map((r, i) => ({ ...mkKart(i, r, i + 1), id: i === 1 ? 'me' : 'k' + i, isMe: r === 'cheetah', finished: true, finishTime: 71.4 + i * 4.3, name: RACERS.find((x) => x.id === r).name }));
   return { karts };
 }
 
@@ -81,13 +86,27 @@ const screens = {
   lobby: () => { hud.hide(); controls.hide(); menus.showLobby(fake(true, 'KQZM')); },
   solo: () => { hud.hide(); controls.hide(); menus.showLobby(fake(true, null)); },
   guest: () => { hud.hide(); controls.hide(); menus.showLobby(fake(false, 'KQZM')); },
-  results: () => { hud.hide(); controls.hide(); menus.showResults(resultsView(), fake(true, 'KQZM')); },
+  results: () => { hud.hide(); controls.hide(); menus.showResults(resultsView(), fake(true, 'KQZM'), { finished: true, trackId: TRACKS[0].id, time: 75.7, lap: 24.9, place: 2, beat: { time: true, lap: true, place: true } }); },
+  results4: () => { hud.hide(); controls.hide(); menus.showResults(resultsView(), fake(true, 'KQZM'), { finished: true, time: 90.2, lap: 30.1, place: 4, beat: {} }); },
+  cuplobby: () => { hud.hide(); controls.hide(); menus.showLobby(fake(true, 'KQZM', mkCup({ round: 0, points: {}, last: null }))); },
+  cupguest: () => { hud.hide(); controls.hide(); menus.showLobby(fake(false, 'KQZM', mkCup({ round: 1 }))); },
+  cupresults: () => { hud.hide(); controls.hide(); menus.showResults(resultsView(), fake(true, 'KQZM', mkCup()), { finished: true, trackId: TRACKS[0].id, time: 75.7, lap: 24.9, place: 2, beat: { lap: true } }); },
+  cupresultsguest: () => { hud.hide(); controls.hide(); menus.showResults(resultsView(), fake(false, 'KQZM', mkCup()), { finished: true, time: 75.7, lap: 24.9, place: 3, beat: {} }); },
+  cupfinal: () => { hud.hide(); controls.hide(); menus.showResults(resultsView(), fake(true, 'KQZM', mkCup()), {}); menus.showLobby(fake(true, 'KQZM', mkCup({ round: 2, done: true, points: { me: 27, k0: 21, k2: 9, k3: 8 }, last: { me: 10, k0: 7, k2: 5, k3: 3 } }))); },
+  records: () => { records.record({ trackId: TRACKS[0].id, finished: true, time: 71.4, lap: 23.1, place: 1 }); records.record({ trackId: TRACKS[1]?.id, finished: true, time: 88.2, lap: 29, place: 3 }); screens.lobby(); },
+  link: () => { screens.hud(); hud.setLink('stalled'); },
+  reconnect: () => { screens.hud(); hud.setLink('reconnecting'); },
+  draft: () => { screens.hud(); window.__over = { me: { draft: 0.6 } }; },
+  draftfull: () => { screens.hud(); window.__over = { me: { draft: 1 } }; },
+  rocket: () => { screens.hudtilt(); window.__over = { phase: 'countdown', time: -2.4 }; },
+  rocketgas: () => { screens.hud(); window.__over = { phase: 'countdown', time: -2.4 }; },
+  rockettoast: () => { screens.hud(); hud.onEvent({ type: 'rocket', id: 'k0' }, 'k0'); hud.onEvent({ type: 'draft', id: 'k0' }, 'k0'); },
   hud: () => {
     window.__over = {};
-    menus.hide(); hud.show(); controls.show(); controls.setAutoGas(false); controls.setScheme('buttons');
+    menus.hide(); hud.show(); controls.show(); controls.setAutoGas(false); hud.setAutoGas(false); controls.setScheme('buttons');
     hud.toast('Peanut joined');
   },
-  hudtilt: () => { screens.hud(); controls.setAutoGas(true); controls.setScheme('tilt'); },
+  hudtilt: () => { screens.hud(); controls.setAutoGas(true); hud.setAutoGas(true); controls.setScheme('tilt'); },
   count: () => { screens.hud(); window.__over = { phase: 'countdown', time: -2.4 }; },
   final: () => { screens.hud(); window.__over = { me: { lap: 2 } }; setTimeout(() => (window.__over = { me: { lap: 3 } }), 200); },
   hold: () => { screens.hud(); window.__over = { me: { item: 'melon', holding: true } }; },

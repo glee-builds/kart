@@ -1,7 +1,8 @@
 // Runs seeded races with no screen and reports how spread out and how lively
 // they are: `node tools/race-stats.mjs [races] [folder of another copy to measure]`.
 // A "player" drives with guided steering and auto gas, either holding a
-// lane or weaving the way a young driver does; CPU racers fill the
+// lane, weaving the way a young driver does, or playing for skill (rocket
+// start, then following the lane of a kart ahead to catch its slipstream); CPU racers fill the
 // other seats. Then every racer and kart is raced by equal CPU drivers to
 // show that no pick is far better or worse than another.
 import { pathToFileURL } from 'node:url';
@@ -14,11 +15,35 @@ const { createRace, stepRace } = await load('src/sim/race.js');
 const { buildTrack } = await load('src/sim/track.js');
 const { TRACKS } = await load('src/tracks/index.js');
 const { TICK, RACERS, KARTS } = await load('src/config.js');
+const { lapDelta } = await load('src/sim/track.js');
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 const fmt = (n) => n.toFixed(1).padStart(7);
 
-function playerRaces(track, weave) {
+// The lane the steady player holds (the grid lane): the quick line on these tracks.
+const FAST_LANE = 0.4;
+// What one scripted player does this step. `style`: 'steady', 'weave' or 'skilled'.
+function drive(style, race, seed, held) {
+  const me = race.karts[0], use = held > 0 && held < 1 ? 1 : 0;
+  if (style === 'weave') return { steer: Math.sign(Math.sin(race.time * 0.8 + seed)), gas: 1, brake: 0, use };
+  if (style === 'steady') return { steer: 0, gas: 1, brake: 0, use };
+  // skilled: Brake through the countdown and let go just after GO. Then sit in the quick
+  // left-hand lane, tuck in behind a kart ahead (within 30 m) when its lane is close to
+  // that, and once the slipstream is charged (or right on its tail) pull out to pass.
+  if (race.phase === 'countdown' || race.time < 0.1) return { steer: 0, gas: 1, brake: 1, use: 0 };
+  let best = 30, ahead = null;
+  for (const o of race.karts) {
+    const ds = lapDelta(race.track, o.s, me.s);
+    if (o !== me && ds > 0 && ds < best) { best = ds; ahead = o; }
+  }
+  let want = FAST_LANE;
+  const lane = ahead ? clamp(ahead.lat / race.track.half, -1, 1) : 0;
+  if (ahead && Math.abs(lane - FAST_LANE) < 0.35) want = me.draft >= 1 || best < 9 ? Math.min(0.8, lane + 0.4) : lane;
+  return { steer: clamp((me.lane - want) * 4, -1, 1), gas: 1, brake: 0, use };
+}
+
+function playerRaces(track, style) {
   const out = { gap: [], finishGap: [], leads: [], swaps: [], place: [], time: [] };
   for (let seed = 1; seed <= N; seed++) {
     const players = [0, 1, 2, 3].map((i) => ({
@@ -31,7 +56,7 @@ function playerRaces(track, weave) {
       const me = race.karts[0];
       // Carries an item briefly, then lets go.
       held = me.item ? held + TICK : 0;
-      stepRace(race, { me: { steer: weave * Math.sign(Math.sin(race.time * 0.8 + seed)), gas: 1, brake: 0, use: held > 0 && held < 1 ? 1 : 0 } }, TICK);
+      stepRace(race, { me: drive(style, race, seed, held) }, TICK);
       if (race.phase !== 'racing' || race.firstFinish !== null) continue;
       const first = race.karts.find((k) => k.place === 1);
       if (leader !== null && first.id !== leader) leads++;
@@ -72,8 +97,10 @@ for (const def of TRACKS) {
   const track = buildTrack(def);
   console.log(`${def.name}: ${N} races per driver, lap ${track.length.toFixed(0)} m`);
   console.log(' steady player (holds one lane):');
-  playerRaces(track, 0);
+  playerRaces(track, 'steady');
   console.log(' weaving player (swings from side to side all race):');
-  playerRaces(track, 1);
-  if (!process.argv[3]) balance(track);
+  playerRaces(track, 'weave');
+  console.log(' skilled player (rocket start, holds the slipstream):');
+  playerRaces(track, 'skilled');
+  if (!process.argv[3] && !process.env.NO_BALANCE) balance(track);
 }

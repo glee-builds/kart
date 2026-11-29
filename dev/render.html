@@ -45,7 +45,7 @@ if (q.has('preview')) {
       const h = Math.atan2(p2.x - p.x, p2.z - p.z);
       return { id: 'k' + i, x: p.x, z: p.z, h, v: 22 + i, steer: Math.max(-1, Math.min(1, -p.curv * 40)), racer: RACERS[i].id, kartId: KARTS[i % 3].id,
         name, isMe: i === 3, holding: i === 3 && !!q.get('hold'), item: q.get('hold') || null, slow: i === 0 || q.has('slow') && i === 3 ? 2 : 0, place: i + 1, offroad: false, boost: i === 0 ? (q.has('mega') ? 3 : 1) : 0, bubble: i === 1 ? 5 : 0, comet: i === 2 ? 3 : 0,
-        spin: i === 1 && Math.floor(t) % 4 === 2 ? 0.8 : 0, finished: false };
+        spin: i === 1 && Math.floor(t) % 4 === 2 ? 0.8 : 0, finished: false, draft: i === 3 ? Number(q.get('draft') || 0) : 0 };
     });
     // Fixed scene for screenshots: ?at=lap fraction &lat=metres &air=0..1 (share of the hop left) &cut=0..1 (along the path)
     if (q.has('at') || q.has('cut')) {

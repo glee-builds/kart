@@ -8,6 +8,37 @@ import { pointAt, lapDelta } from '../sim/track.js';
 import * as tex from './textures.js';
 import { look, mergeParts, xf, pathDistance } from './scenery.js';
 
+// Joins geometries that share a material into one, so they cost one draw call.
+function join(geos) {
+  const names = Object.keys(geos[0].attributes), out = new THREE.BufferGeometry();
+  let verts = 0;
+  for (const g of geos) verts += g.attributes.position.count;
+  for (const n of names) {
+    const size = geos[0].attributes[n].itemSize, a = new Float32Array(verts * size);
+    let at = 0;
+    for (const g of geos) (a.set(g.attributes[n].array, at), (at += g.attributes[n].array.length));
+    out.setAttribute(n, new THREE.BufferAttribute(a, size));
+  }
+  const idx = [];
+  let base = 0;
+  for (const g of geos) {
+    const c = g.attributes.position.count;
+    if (g.index) for (const k of g.index.array) idx.push(base + k);
+    else for (let i = 0; i < c; i++) idx.push(base + i);
+    base += c;
+    g.dispose();
+  }
+  out.setIndex(idx);
+  return out;
+}
+// Adds a vertex colour to a geometry that has none.
+function tint(g, c) {
+  const n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+
 const STEP = 2; // use every 2nd centre-line sample: plenty for a smooth ribbon
 const KERB_W = 1.1;
 const DECK_W = 5; // how far the rooftop deck reaches past the barrier
@@ -102,12 +133,15 @@ function woodFence(track, wallLat, wood, night, add, group) {
   const k = night ? 0.62 : 1, tone = (c) => (night ? c.multiplyScalar(k).lerp(new THREE.Color('#5a64a0'), 0.18) : c);
   const c = new THREE.Color(wood), dark = tone(c.clone().multiplyScalar(0.7)), lite = tone(c.clone().multiplyScalar(1.1)), cap = tone(c.clone().lerp(new THREE.Color('#fff'), 0.25));
   const railMat = basic({ vertexColors: true, side: THREE.DoubleSide });
-  const gap = gaps(track, wallLat);
+  const gap = gaps(track, wallLat), rails = [], caps = [];
   for (const lat of [wallLat, -wallLat]) for (const [y0, y1] of [[0.5, 0.82], [0.98, 1.3]]) {
     const skip = gap.skip(Math.sign(lat));
-    add(wall(track, lat, y0, y1, dark, lite, skip), railMat);
-    add(ribbon(track, lat - 0.17, lat + 0.17, y1, () => [0, 0], skip), basic({ color: cap }));
+    rails.push(wall(track, lat, y0, y1, dark, lite, skip));
+    caps.push(tint(ribbon(track, lat - 0.17, lat + 0.17, y1, () => [0, 0], skip), cap));
   }
+  add(join(rails), railMat); // four rails, one draw call
+  for (const g of caps) g.deleteAttribute('uv'); // the caps are plain colour
+  add(join(caps), basic({ vertexColors: true }));
   const spots = [];
   for (let s = 0; s < track.length - 1; s += 3) for (const side of [1, -1]) {
     const p = pointAt(track, s, side * wallLat);
@@ -336,40 +370,40 @@ export function buildTrackMesh(track) {
   // Kerbs on both edges.
   const kerbMat = basic({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const kA = new THREE.Color(T.kerbA), kB = new THREE.Color(T.kerbB);
-  add(kerb(track, half, half + KERB_W, 0.02, kA, kB), kerbMat);
-  add(kerb(track, -half - KERB_W, -half, 0.02, kA, kB), kerbMat);
+  add(join([kerb(track, half, half + KERB_W, 0.02, kA, kB), kerb(track, -half - KERB_W, -half, 0.02, kA, kB)]), kerbMat);
 
   const edge = wallLat + DECK_W; // how far the verge or deck reaches
   if (L.verge) {
     // Grass between the kerb and the fence, a hair above the far ground.
     const vm = basic({ map: tex.vergeTexture(L.verge), color: L.day ? '#ffffff' : '#dcdcf0', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const vUV = (lat, d) => [lat / 6, d / 6];
-    add(ribbon(track, half + KERB_W, edge, -0.03, vUV), vm);
-    add(ribbon(track, -edge, -half - KERB_W, -0.03, vUV), vm);
+    add(join([ribbon(track, half + KERB_W, edge, -0.03, vUV), ribbon(track, -edge, -half - KERB_W, -0.03, vUV)]), vm);
   } else {
     // Rooftop deck out to past the barrier, and a dark skirt dropping to the city.
     const deckMat = basic({ map: tex.deckTexture(T) });
     const deckUV = (lat, d) => [lat / 6, d / 6];
-    add(ribbon(track, half + KERB_W, edge, -0.1, deckUV), deckMat);
-    add(ribbon(track, -edge, -half - KERB_W, -0.1, deckUV), deckMat);
+    add(join([ribbon(track, half + KERB_W, edge, -0.1, deckUV), ribbon(track, -edge, -half - KERB_W, -0.1, deckUV)]), deckMat);
     const skirtTop = new THREE.Color(T.ground).multiplyScalar(0.8), skirtBot = new THREE.Color(T.skyTop).multiplyScalar(0.4);
     const skirtMat = basic({ vertexColors: true, side: THREE.DoubleSide });
-    add(wall(track, edge, -0.1, -14, skirtTop, skirtBot), skirtMat);
-    add(wall(track, -edge, -0.1, -14, skirtTop, skirtBot), skirtMat);
+    add(join([wall(track, edge, -0.1, -14, skirtTop, skirtBot), wall(track, -edge, -0.1, -14, skirtTop, skirtBot)]), skirtMat);
   }
 
   if (L.barrier === 'wood') woodFence(track, wallLat, L.wood, !L.day, add, group);
   else {
     // Glowing barrier: a gradient wall plus a bright top rail.
     const gap = gaps(track, wallLat);
+    const walls = [], tops = [];
     const bar = (lat, c) => {
       const base = c.clone().multiplyScalar(0.12), skip = gap.skip(Math.sign(lat));
-      add(wall(track, lat, 0, 1.1, base, c.clone().multiplyScalar(0.7), skip),
-        basic({ vertexColors: true, side: THREE.DoubleSide }));
-      add(ribbon(track, lat - 0.22, lat + 0.22, 1.12, () => [0, 0], skip), basic({ color: c.clone().lerp(new THREE.Color('#fff'), 0.35) }));
+      walls.push(wall(track, lat, 0, 1.1, base, c.clone().multiplyScalar(0.7), skip));
+      const g = tint(ribbon(track, lat - 0.22, lat + 0.22, 1.12, () => [0, 0], skip), c.clone().lerp(new THREE.Color('#fff'), 0.35));
+      g.deleteAttribute('uv');
+      tops.push(g);
     };
     bar(wallLat, glowL);
     bar(-wallLat, glowR);
+    add(join(walls), basic({ vertexColors: true, side: THREE.DoubleSide }));
+    add(join(tops), basic({ vertexColors: true }));
   }
 
   // Start/finish line and arch at s = 0.
@@ -395,16 +429,20 @@ export function buildTrackMesh(track) {
   chev.repeat.set(1, 1);
   const padMat = basic({ map: chev, color: L.day ? '#ffd21f' : '#ffe14d', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   const baseMat = basic({ color: L.day ? '#3a1c5c' : '#ff9d00', transparent: true, opacity: L.day ? 0.82 : 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+  const padGeos = [[], []]; // base discs, then chevrons: every pad of a track shares two meshes
   for (const b of track.def.boosts ?? []) {
     const p = pointAt(track, b.at * L0, b.lane * half * 0.8);
-    for (const [mat, w, l, y] of [[baseMat, 5.6, 8, 0.035], [padMat, 4.8, 7, 0.045]]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), mat);
-      m.position.set(p.x, y, p.z);
-      m.rotation.y = p.h;
-      m.renderOrder = 2;
-      group.add(m);
-    }
+    [[5.6, 8, 0.035], [4.8, 7, 0.045]].forEach(([w, l, y], i) => {
+      const g = new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).rotateY(p.h).translate(p.x, y, p.z);
+      padGeos[i].push(g);
+    });
   }
+  [baseMat, padMat].forEach((mat, i) => {
+    if (!padGeos[i].length) return;
+    const m = new THREE.Mesh(join(padGeos[i]), mat);
+    m.renderOrder = 2;
+    group.add(m);
+  });
 
   for (const m of [...rampMeshes(track, T, L), ...pathMeshes(track, T, L)]) group.add(m);
 

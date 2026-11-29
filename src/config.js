@@ -19,8 +19,8 @@ export const PHYS = {
   coast: 5, // slow-down with no gas
   turnRate: 2.1, // rad/s at full steer, at speed
   steerResponse: 9, // how fast the wheel follows the input
-  offroadMax: 11, // top speed on the grass
-  offroadDrag: 18,
+  offroadMax: 16, // top speed on the grass (road top speed is 22)
+  offroadDrag: 9, // how fast the grass pulls speed down to offroadMax
   wallMargin: 4, // barrier sits this far outside the road edge
   kartRadius: 1.5,
   boostSpeed: 31,
@@ -60,7 +60,7 @@ export const KARTS = [
   { id: 'sled', name: 'Ice Sled', shape: 'sled', speed: 0.992, accel: 1.2, turn: 1.05 },
   { id: 'banana', name: 'Banana Boat', shape: 'banana', speed: 0.99, accel: 1.0, turn: 0.98, boost: 1.04 },
   { id: 'coconut', name: 'Coconut Cruiser', shape: 'coconut', speed: 0.995, accel: 1.08, turn: 1.1 },
-  { id: 'jeep', name: 'Safari Jeep', shape: 'jeep', speed: 1.0, accel: 0.95, turn: 0.98, offroad: 1.6 },
+  { id: 'jeep', name: 'Safari Jeep', shape: 'jeep', speed: 1.0, accel: 0.95, turn: 0.98, offroad: 1.2 },
 ];
 
 // Items are gentle: nothing stops a kart for more than about a second, and a
@@ -95,6 +95,18 @@ export const RAMP = { air: 0.9, height: 2.2, boost: 0.7, halfLen: 3 };
 // `minSpeed` or faster than `speed`), so a path is a treat, not a must.
 export const SHORTCUT = { mouth: 9, lane: 0.5, gain: 1.5, minSpeed: 13, speed: 26 };
 
+// Skill has a place even with guided steering and auto gas.
+// Rocket start: hold Brake during the countdown and let go within `window`
+// seconds after GO (with auto gas off: press Gas in that window) for `time`
+// seconds of boost. Letting go early or late just starts normally.
+export const START_BOOST = { window: 0.5, time: 2 };
+// Slipstream: stay within `dist` metres behind another kart, no more than
+// `width` metres to either side, for `build` seconds and the kart gains
+// `speed` extra top speed until it pulls out or passes.
+export const DRAFT = { dist: 20, width: 3, build: 0.8, speed: 0.15 };
+// A cup is one race on every track; points by finishing place.
+export const CUP = { points: [10, 7, 5, 3] };
+
 // Help for whoever is behind: a kart gains top speed with its distance to
 // the leader, reaching `speed` extra at `gap` metres back. Small on purpose,
 // so the items do most of the catching up and a good drive still counts.
@@ -104,8 +116,9 @@ export const CATCH_UP = { gap: 160, speed: 0.08 };
 // random, so the field spreads out: one quick, one middling, one gentle.
 // Each pace also swells and fades by `surge` every `surgeEvery` seconds, so
 // the order keeps changing. A CPU racer ahead of every player eases to
-// `leadEase` so young players stay in the race. They line up for a boost
+// `leadEase` so young players stay in the race. Each gets a rocket start
+// (see START_BOOST) with probability `rocket`. They line up for a boost
 // pad from `padSight` metres away.
-export const BOT = { paces: [0.98, 0.91, 0.83], surge: 0.05, surgeEvery: 28, leadEase: 0.95, padSight: 45 };
+export const BOT = { paces: [0.98, 0.91, 0.83], surge: 0.05, surgeEvery: 28, leadEase: 0.95, padSight: 45, rocket: 0.35 };
 
 export const DEFAULT_PROFILE = { name: 'Player', racer: 'cheetah', kart: 'leaf', assist: true, autoGas: true };

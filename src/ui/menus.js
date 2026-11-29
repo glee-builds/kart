@@ -2,6 +2,7 @@
 // Callbacks get the profile plus `scheme` ('tilt' | 'buttons'): main.js applies it to the controls.
 import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS } from '../config.js';
 import { TRACKS } from '../tracks/index.js';
+import { records, standings, trophyFor } from './records.js';
 
 const KEY = 'safarisprint.profile.v1';
 const NAME_MAX = 10;
@@ -55,6 +56,9 @@ const FACES = {
   hippo: `<ellipse cx="9.5" cy="9" rx="3.6" ry="4" fill="#9a8fb8" stroke="${INK}" stroke-width="1.3"/><ellipse cx="30.5" cy="9" rx="3.6" ry="4" fill="#9a8fb8" stroke="${INK}" stroke-width="1.3"/><ellipse cx="20" cy="20" rx="15" ry="12.5" fill="#a89ec6" stroke="${INK}" stroke-width="1.5"/><circle cx="14" cy="11.5" r="2.4" fill="#a89ec6" stroke="${INK}" stroke-width="1.2"/><circle cx="26" cy="11.5" r="2.4" fill="#a89ec6" stroke="${INK}" stroke-width="1.2"/>${eyes(14, 26, 11.8, 1.4)}<ellipse cx="20" cy="27" rx="12" ry="8" fill="#c9bfe0" stroke="${INK}" stroke-width="1.4"/><ellipse cx="15.5" cy="24.5" rx="1.7" ry="1.3" fill="${INK}"/><ellipse cx="24.5" cy="24.5" rx="1.7" ry="1.3" fill="${INK}"/><path d="M13.5 30 Q20 34 26.5 30" fill="none" stroke="${INK}" stroke-width="1.3" stroke-linecap="round"/><circle cx="9.5" cy="22" r="1.7" fill="#ff9aa8" opacity=".7"/><circle cx="30.5" cy="22" r="1.7" fill="#ff9aa8" opacity=".7"/>`,
 };
 const faceSvg = (id, color) => `<svg class="face" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="${color}" stroke="${INK}" stroke-width="1.6"/><g transform="translate(20 20) scale(.8) translate(-20 -20)">${FACES[id] ?? ''}</g></svg>`;
+// A small cup: gold, silver or bronze, with the place number inside so it never relies on colour alone.
+const TROPHY_FILL = { gold: '#ffc61a', silver: '#c9d3da', bronze: '#d98b45' };
+const trophySvg = (kind, place, cls = 'trophy') => `<svg class="${cls}" viewBox="0 0 24 24" role="img" aria-label="${kind} trophy"><path d="M3.8 5H7v2.2C7 9.6 5.4 10.6 4 10.4 2.8 9 3 6.8 3.8 5ZM20.2 5H17v2.2c0 2.4 1.6 3.4 3 3.2 1.2-1.4 1-3.6.2-5.4Z" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.5 2.5h11v6.2a5.5 5.5 0 0 1-11 0Z" fill="${TROPHY_FILL[kind]}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 14.2v3.6M8 21.5h8l-.8-3.7H8.8Z" fill="${TROPHY_FILL[kind]}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>${place ? `<text x="12" y="9.6" text-anchor="middle" font-size="7.5" font-weight="900" fill="${INK}" font-family="sans-serif">${place}</text>` : '<path d="m12 3.6 1.1 2.3 2.5.3-1.8 1.7.5 2.5L12 9.2l-2.3 1.2.5-2.5-1.8-1.7 2.5-.3Z" fill="#fff4d6" stroke="#3a2410" stroke-width=".8" stroke-linejoin="round"/>'}</svg>`;
 const svgNode = (html) => { const e = h('span', { style: 'display:contents' }); e.innerHTML = html; return e; };
 
 const load = () => {
@@ -126,13 +130,19 @@ function trackSvg(def) {
 }
 
 // A row of track cards. The host and a solo player tap one; guests see the same row and it follows the host.
+// In a cup the cards are numbered in racing order and nobody picks. Each card shows this player's best.
 function trackPicker(session, onPick) {
-  const cur = TRACKS.some((t) => t.id === session.lobby.trackId) ? session.lobby.trackId : TRACKS[0].id;
-  return h('div', { class: 'tracks', role: 'group', 'aria-label': 'Track' }, TRACKS.map((t) => {
-    const card = h(session.isHost ? 'button' : 'div', {
-      class: 'tcard', 'data-id': t.id, type: session.isHost ? 'button' : false, 'aria-pressed': String(t.id === cur),
-      onclick: session.isHost ? () => onPick(t.id) : false,
-    }, svgNode(trackSvg(t)), h('span', { class: 'nm' }, t.name));
+  const cup = session.lobby.cup;
+  const cur = cup ? cup.order?.[cup.round ?? 0] : session.lobby.trackId; // cup.round counts from 0
+  const pick = session.isHost && !cup;
+  return h('div', { class: 'tracks', role: 'group', 'aria-label': cup ? 'Cup tracks in order' : 'Track' }, TRACKS.map((t) => {
+    const rec = records.get(t.id), n = cup?.order?.indexOf(t.id) ?? -1, kind = rec && trophyFor(rec.place);
+    const card = h(pick ? 'button' : 'div', {
+      class: 'tcard', 'data-id': t.id, type: pick ? 'button' : false, 'aria-pressed': String(t.id === cur),
+      onclick: pick ? () => onPick(t.id) : false,
+    }, svgNode(trackSvg(t)), h('span', { class: 'nm' }, t.name),
+    n >= 0 ? h('i', { class: 'ord' }, String(n + 1)) : null,
+    rec?.time != null ? h('span', { class: 'rec' }, kind ? svgNode(trophySvg(kind, rec.place)) : null, fmtTime(rec.time)) : null);
     return card;
   }));
 }
@@ -151,6 +161,8 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
   let preview = null;
   let token = 0; // bumped on every screen change so stale async work and listeners do nothing
 
+  let lastRoster = []; // who raced last: [{ id, name, racer, isMe }], so cup standings can name everyone
+  let finalSeen = false; // the cup's final standings were closed
   const saved = new WeakSet(); // sessions that have had the remembered track applied
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
   const profile = () => ({
@@ -243,6 +255,12 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     const render = () => {
       if (token !== my) return;
       const lobby = session.lobby;
+      if (!lobby.cup?.done) finalSeen = false;
+      if (lobby.cup?.done && !finalSeen) {
+        el.className = 'screen results';
+        return el.replaceChildren(finalCard(lobby.cup, lobby.players, session.myId, () => { finalSeen = true; render(); }));
+      }
+      el.className = 'screen lobby';
       const me = lobby.players.find((p) => p.id === session.myId);
       if (me) { state.racer = me.racer; state.kart = me.kart; }
       const { racerRow, kartRow } = pickers(state, () => { save(); session.setProfile({ racer: state.racer, kart: state.kart, name: profile().name }); });
@@ -277,10 +295,12 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
             h('button', { type: 'button', 'aria-label': 'Fewer laps', onclick: () => step(-1) }, '−'),
             h('b', {}, String(laps)),
             h('button', { type: 'button', 'aria-label': 'More laps', onclick: () => step(1) }, '+')),
-          toggle('CPU racers', !!lobby.bots, (v) => session.setOptions({ bots: v }))));
+          toggle('CPU racers', !!lobby.bots, (v) => session.setOptions({ bots: v })),
+          TRACKS.length > 1 ? toggle('Cup: all tracks', !!lobby.cup, (v) => session.setOptions({ cup: v })) : null));
       }
       if (TRACKS.length > 1) left.append(h('div', { class: 'trackbox panel' }, h('span', { class: 'label' }, session.isHost ? 'Pick a track' : 'Track'),
-        trackPicker(session, (id) => { state.track = id; save(); session.setOptions({ trackId: id }); })));
+        trackPicker(session, (id) => { state.track = id; save(); session.setOptions({ trackId: id }); }),
+        lobby.cup ? h('span', { class: 'hint cuptag' }, lobby.cup.done ? 'Cup finished. Start race begins a new cup.' : `Cup: race ${(lobby.cup.round ?? 0) + 1} of ${lobby.cup.of ?? TRACKS.length}`) : null));
       el.replaceChildren(left, h('div', { class: 'right panel' }, slots,
         h('div', { class: 'row' }, racerRow), h('div', { class: 'row' }, kartRow),
         h('div', { class: 'btns' }, leave, go)));
@@ -298,20 +318,68 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     'On the podium! Nicely done!',
     'You finished! Every race makes you faster!',
   ];
-  function showResults(view, session) {
+  // Cup standings as rows, best first. `gain` adds the points just won.
+  const rosterFor = (players = [], myId, cup) => {
+    const all = lastRoster.map((r) => ({ ...r }));
+    for (const p of players) if (!all.some((r) => r.id === p.id) && cup?.points?.[p.id] != null) all.push({ id: p.id, name: p.name, racer: p.racer });
+    return all.map((r) => ({ ...r, isMe: r.id === myId || r.isMe }));
+  };
+  const standRows = (cup, roster, gain) => standings(cup, roster).map((r) => {
+    const rc = racerOf(r.racer);
+    return h('div', { class: `rrow${r.isMe ? ' me' : ''}${r.rank === 1 && !gain ? ' win' : ''}`, style: `--c:${rc.color}` },
+      h('span', { class: 'pl' }, ordinal(r.rank)), svgNode(faceSvg(rc.id, rc.color)),
+      h('span', { class: 'nm' }, (r.name ?? '?') + (r.isMe ? ' (you)' : '')),
+      gain && cup.last ? h('span', { class: 'gain' }, `+${r.gained}`) : null,
+      h('span', { class: 'tm' }, `${r.points} pts`));
+  });
+
+  // The end of a cup: one clear winner, a big cup, the standings.
+  function finalCard(cup, players, myId, onDone) {
+    const roster = rosterFor(players, myId, cup), top = standings(cup, roster)[0];
+    const you = top?.id === myId;
+    return h('div', { class: 'card panel final' },
+      h('h2', {}, 'Cup complete!'),
+      h('div', { class: 'winner' }, svgNode(trophySvg('gold', 0, 'trophy big')),
+        h('div', {}, h('b', {}, you ? 'You win the cup!' : `${top?.name ?? '?'} wins the cup!`),
+          you && records.cups ? h('small', {}, `Cups won on this device: ${records.cups}`) : null)),
+      h('div', { class: 'rows' }, standRows(cup, roster, false)),
+      h('div', { class: 'foot' }, h('button', { class: 'btn go', type: 'button', onclick: onDone }, 'Continue')));
+  }
+
+  // info (from main.js): { trackId, time, lap, place, finished, beat: { time, lap, place } } for this player's own race.
+  function showResults(view, session, info = {}) {
+    const my = token + 1;
+    mount(h('div', { class: 'screen results' }));
+    token = my;
+    const el = screen;
+    lastRoster = view.karts.map((k) => ({ id: k.id, name: k.name, racer: k.racer, isMe: !!k.isMe }));
     const karts = [...view.karts].sort((a, b) => (a.place ?? 9) - (b.place ?? 9));
-    const rows = karts.map((k) => {
-      const r = racerOf(k.racer);
-      return h('div', { class: `rrow${k.isMe ? ' me' : ''}`, style: `--c:${r.color}` },
-        h('span', { class: 'pl' }, ordinal(k.place)), svgNode(faceSvg(r.id, r.color)), h('span', { class: 'nm' }, k.name + (k.isMe ? ' (you)' : '')),
-        h('span', { class: 'line' }, WARM[Math.min((k.place ?? 4) - 1, 3)]),
-        h('span', { class: 'tm' }, k.finished ? fmtTime(k.finishTime) : '--:--.-'));
-    });
-    const next = session.isHost
-      ? h('button', { class: 'btn go', type: 'button', onclick: () => session.toLobby() }, 'Race again')
-      : h('div', { class: 'waiting' }, 'Waiting for the host');
-    mount(h('div', { class: 'screen results' }, h('div', { class: 'card panel' },
-      h('h2', {}, 'Race complete'), h('div', { class: 'rows' }, rows), next)));
+    const render = () => {
+      if (token !== my) return;
+      const cup = session.lobby?.cup, inCup = !!cup && !cup.done;
+      const rows = inCup ? standRows(cup, rosterFor(session.lobby.players, session.myId, cup), true) : karts.map((k) => {
+        const r = racerOf(k.racer);
+        return h('div', { class: `rrow${k.isMe ? ' me' : ''}`, style: `--c:${r.color}` },
+          h('span', { class: 'pl' }, ordinal(k.place)), svgNode(faceSvg(r.id, r.color)), h('span', { class: 'nm' }, k.name + (k.isMe ? ' (you)' : '')),
+          h('span', { class: 'line' }, WARM[Math.min((k.place ?? 4) - 1, 3)]),
+          h('span', { class: 'tm' }, k.finished ? fmtTime(k.finishTime) : '--:--.-'));
+      });
+      // This player's own race: trophy, time, best lap, and one modest "new best" note.
+      const kind = info.finished ? trophyFor(info.place) : null, beat = info.beat ?? {};
+      const sum = info.finished ? h('div', { class: 'sum' },
+        kind ? h('div', { class: 'tro' }, svgNode(trophySvg(kind, info.place, 'trophy big')), h('small', {}, kind)) : null,
+        h('div', { class: 'stat' }, h('small', {}, 'Your time'), h('b', {}, fmtTime(info.time))),
+        h('div', { class: 'stat' }, h('small', {}, 'Best lap'), h('b', {}, fmtTime(info.lap))),
+        beat.time || beat.lap ? h('div', { class: 'newbest', role: 'status' }, beat.time ? 'New best time!' : 'New best lap!') : null) : null;
+      let next;
+      if (!session.isHost) next = h('div', { class: 'waiting' }, inCup ? 'Waiting for the host to start the next race' : 'Waiting for the host');
+      else if (inCup) next = h('button', { class: 'btn go', type: 'button', onclick: () => session.next?.() }, cup.round + 1 >= cup.of ? 'See the cup winner' : 'Next race');
+      else next = h('button', { class: 'btn go', type: 'button', onclick: () => session.toLobby() }, 'Race again');
+      el.replaceChildren(h('div', { class: 'card panel' },
+        h('h2', {}, inCup ? `Cup race ${cup.round + 1} of ${cup.of}` : 'Race complete'), sum, h('div', { class: 'rows' }, rows), h('div', { class: 'foot' }, next)));
+    };
+    render();
+    session.on?.('lobby', render); // cup points arrive with the lobby
   }
 
   const hide = () => { token++; killPreview(); screen?.remove(); screen = null; };

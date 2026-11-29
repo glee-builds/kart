@@ -8,6 +8,7 @@ import { createHud } from './ui/hud.js';
 import { createControls } from './input/controls.js';
 import { buildTrack } from './sim/track.js';
 import { trackById } from './tracks/index.js';
+import { records, standings } from './ui/records.js';
 import { RELAY_URL, ITEMS } from './config.js';
 
 const ui = document.getElementById('ui');
@@ -16,6 +17,7 @@ const hud = createHud(ui, {
   onExit: () => openSheet(),
   onLeave: () => leaveRace(),
   onLobby: () => session?.toLobby(),
+  onCoach: (text, which) => controls.setCoach(text, which),
 });
 const controls = createControls(ui);
 
@@ -48,6 +50,7 @@ function netOptions() {
 async function open({ mode, code, profile }) {
   // iOS only grants motion access from inside a tap, and this runs in one.
   controls.setAutoGas(profile.autoGas);
+  hud.setAutoGas(profile.autoGas);
   if (profile.scheme === 'tilt') controls.enableTilt().then((ok) => controls.setScheme(ok ? 'tilt' : 'buttons'));
   else controls.setScheme('buttons');
 
@@ -65,9 +68,37 @@ async function open({ mode, code, profile }) {
   s.on('phase', (p) => s === session && onPhase(p));
   s.on('closed', (why) => s === session && leave(why || 'The race was closed.')); // the host left
   s.on('error', (why) => s === session && hud.toast(why));
-  s.on('lobby', (note) => s === session && note && hud.toast(note));
+  s.on('lobby', (note) => { if (s !== session) return; if (note) hud.toast(note); checkCup(); });
+  s.on('link', (state) => s === session && hud.setLink(state));
   s.on('event', (e) => s === session && hud.onEvent(e, s.myId));
+  hud.setLink(s.link ?? 'ok');
+  cupCounted = false;
   onPhase(s.phase);
+}
+
+// The player's own race, for the results screen and the saved best times. Lap times come from watching the
+// lap counter, since the view only reports the current lap; the last lap ends at the finish time.
+let run = null, cupCounted = false;
+const newRun = () => (run = { lap: 1, lapStart: 0, best: Infinity, result: null });
+function watchRun(view) {
+  const me = view.me;
+  if (!run || !me || view.phase === 'countdown' || !(view.time >= 0)) return;
+  const lapDone = (t) => { if (t - run.lapStart > 1) run.best = Math.min(run.best, t - run.lapStart); run.lapStart = t; };
+  if (me.lap > run.lap) { lapDone(view.time); run.lap = me.lap; }
+  if (me.finished && !run.result && me.finishTime > 0) {
+    lapDone(me.finishTime);
+    const result = { trackId: view.track?.def?.id, finished: true, time: me.finishTime, lap: run.best < Infinity ? run.best : undefined, place: me.place };
+    run.result = { ...result, beat: records.record(result) };
+  }
+}
+
+// A finished cup: count it when this player won it, once.
+function checkCup() {
+  const cup = session?.lobby?.cup;
+  if (!cup?.done) { cupCounted = false; return; }
+  if (cupCounted) return;
+  cupCounted = true;
+  if (standings(cup)[0]?.id === session.myId) records.cupWon();
 }
 
 // Tilt steering means nobody touches the screen, so stop it from dimming
@@ -83,6 +114,7 @@ function onPhase(phase) {
   racing = phase === 'countdown' || phase === 'racing';
   keepAwake(racing);
   if (phase === 'lobby') {
+    checkCup();
     hud.hide();
     controls.hide();
     menus.showLobby(session);
@@ -91,9 +123,13 @@ function onPhase(phase) {
     hud.show();
     controls.show();
     controls.calibrate();
+    newRun();
+    cupCounted = false; // a cup that just finished was counted; a new race may start the next one
   } else if (phase === 'finished') {
     controls.hide();
-    menus.showResults(session.update(performance.now()), session);
+    const view = session.update(performance.now());
+    watchRun(view);
+    menus.showResults(view, session, run?.result ?? {});
   }
 }
 
@@ -143,6 +179,7 @@ function frame(now) {
     view = session.update(now);
     if (view.track !== shownTrack) renderer.setTrack((shownTrack = view.track));
     hud.update(view);
+    watchRun(view);
     const me = view.me;
     controls.setItem(me && !me.rolling ? ITEMS.find((i) => i.id === me.item)?.icon : null, !!me?.holding);
   }

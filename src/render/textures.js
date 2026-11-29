@@ -10,20 +10,32 @@ export function canvasTexture(w, h, draw, { repeat = false, nearest = false } = 
   t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (nearest) t.magFilter = THREE.NearestFilter;
-  t.anisotropy = 4;
+  t.anisotropy = aniso;
+  live.add(t);
+  t.addEventListener('dispose', () => live.delete(t));
   return t;
 }
 
+// Sharper at a slant on the road costs fill rate; the quality governor lowers it on slow devices.
+const live = new Set();
+let aniso = 4;
+export function setAnisotropy(n) {
+  if (n === aniso) return;
+  aniso = n;
+  for (const t of live) (t.anisotropy = n), (t.needsUpdate = true);
+}
+
 // Soft round glow, white; tint it with the material colour.
+let glow = null; // one shared soft dot for every glow, halo and trail
 export function glowTexture() {
-  return canvasTexture(64, 64, (g) => {
+  return (glow ??= canvasTexture(64, 64, (g) => {
     const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     r.addColorStop(0, 'rgba(255,255,255,1)');
     r.addColorStop(0.25, 'rgba(255,255,255,0.55)');
     r.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = r;
     g.fillRect(0, 0, 64, 64);
-  });
+  }));
 }
 
 // u across the road, v along it (one repeat = 8 m): asphalt, edge lines, dashed centre.

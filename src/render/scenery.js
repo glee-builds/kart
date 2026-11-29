@@ -143,17 +143,29 @@ function stars(rand) {
   return p;
 }
 
-// A ring of puffy clouds, built as sprites that share one material.
+// A ring of puffy clouds: one mesh of upright quads that all face the middle (the sky follows the
+// camera, so they read like sprites), sharing one material and one draw call.
 function clouds(rand) {
-  const g = new THREE.Group(), mat = new THREE.SpriteMaterial({ map: tex.cloudTexture(), fog: false, depthWrite: false, transparent: true });
+  const pos = [], uv = [], idx = [], o = new THREE.Object3D(), q = new THREE.PlaneGeometry(1, 1);
   for (let i = 0; i < 12; i++) {
     const az = (i / 12) * Math.PI * 2 + rand() * 0.4, el = 0.1 + rand() * 0.38, sc = 120 + rand() * 150;
-    const s = new THREE.Sprite(mat);
-    s.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(880);
-    s.scale.set(sc * 2, sc, 1);
-    g.add(s);
+    o.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(880);
+    o.scale.set(sc * 2, sc, 1);
+    o.up.set(0, 1, 0);
+    o.lookAt(0, 0, 0);
+    o.updateMatrix();
+    const g = q.clone().applyMatrix4(o.matrix), base = i * 4;
+    pos.push(...g.attributes.position.array);
+    uv.push(...g.attributes.uv.array);
+    for (const k of g.index.array) idx.push(base + k);
   }
-  return g;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex.cloudTexture(), fog: false, depthWrite: false, transparent: true, side: THREE.DoubleSide }));
+  m.frustumCulled = false;
+  return m;
 }
 
 // Low rolling hills and a few flat-topped mesas, merged into one mesh.
@@ -224,27 +236,48 @@ function makeScatter(track, rand, group) {
     }
     return out;
   };
-  const inst = (geo, list, mat) => {
-    const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), c = new THREE.Color();
-    m.count = list.length;
-    list.forEach((p, i) => {
-      _o.position.set(p.x, p.y ?? Y, p.z);
-      _o.rotation.set(p.lean, p.yaw, 0);
-      _o.scale.setScalar(p.sc);
-      _o.updateMatrix();
-      m.setMatrixAt(i, _o.matrix);
-      m.setColorAt(i, c.setScalar(p.tint));
-    });
-    m.instanceMatrix.needsUpdate = true;
-    group.add(m);
-    return m;
+  // Instances are grouped into square cells, one InstancedMesh per cell, so the camera can skip
+  // the cells it cannot see (one big InstancedMesh is always inside the view). `kind` says how far
+  // and how thickly the governor may thin it: 'small' (tufts, ferns, pebbles), 'mid' or 'big'.
+  const chunks = [], CELLS = { big: 200, mid: 300, small: 380 };
+  const inst = (geo, list, mat, kind = 'big') => {
+    const cells = new Map(), c = new THREE.Color(), cell = CELLS[kind];
+    for (const p of list) {
+      const key = Math.floor(p.x / cell) + ',' + Math.floor(p.z / cell);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(p);
+    }
+    const out = [];
+    for (const items of cells.values()) {
+      const m = new THREE.InstancedMesh(geo, mat, items.length);
+      items.forEach((p, i) => {
+        _o.position.set(p.x, p.y ?? Y, p.z);
+        _o.rotation.set(p.lean, p.yaw, 0);
+        _o.scale.setScalar(p.sc);
+        _o.updateMatrix();
+        m.setMatrixAt(i, _o.matrix);
+        m.setColorAt(i, c.setScalar(p.tint));
+      });
+      m.instanceMatrix.needsUpdate = true;
+      m.computeBoundingSphere(); // over every instance, before any thinning lowers the count
+      let cx0 = 0, cz0 = 0;
+      for (const p of items) (cx0 += p.x), (cz0 += p.z);
+      cx0 /= items.length;
+      cz0 /= items.length;
+      let rad = 0;
+      for (const p of items) rad = Math.max(rad, Math.hypot(p.x - cx0, p.z - cz0) + 8 * p.sc);
+      chunks.push({ mesh: m, full: items.length, kind, x: cx0, z: cz0, r: rad, shown: -1 });
+      group.add(m);
+      out.push(m);
+    }
+    return out;
   };
-  return Object.assign(S, { wallLat, away, place, inst, big, block, mx, mz, Y, track, rand, group });
+  return Object.assign(S, { chunks, lowHide: [], wallLat, away, place, inst, big, block, mx, mz, Y, track, rand, group });
 }
 
 const lambert = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 const flatLambert = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-const cylG = (a, b, h, n = 6) => new THREE.CylinderGeometry(a, b, h, n);
+const cylG = (a, b, h, n = 6, open = false) => new THREE.CylinderGeometry(a, b, h, n, 1, open); // open: thin blades and vines need no end caps
 const domeG = (w = 10, h = 6) => new THREE.SphereGeometry(1, w, h);
 
 // Savanna: acacias, baobabs, rocks, grass, bushes and termite mounds.
@@ -262,7 +295,7 @@ function savanna(S, hint) {
     [dome, '#86b940', xf(0.2, 6.5, 0.1, 3.3, 0.65, 3.3)],
     [dome, '#5f9634', xf(2.7, 5.2, 0.5, 1.8, 0.45, 1.8)],
   ]);
-  inst(acacia, place(80, { s0: 0.9, s1: 1.5, r: 4.4, min: 17, max: 120, big: true, near: 0.6 }), lit);
+  inst(acacia, place(80, { s0: 0.9, s1: 1.5, r: 4.4, min: 17, max: 120, big: true, near: 0.6 }), lit, 'big');
 
   // Baobab: a fat bottle trunk, stubby branches and tufty crowns.
   const bao = [[cyl(1.6, 2.7, 9, 10), '#a58763', xf(0, 4.5, 0)], [cyl(2.1, 1.6, 2.5, 10), '#a58763', xf(0, 9.6, 0)]];
@@ -271,30 +304,30 @@ function savanna(S, hint) {
     bao.push([cyl(0.2, 0.45, 3.4), '#97795a', xf(tx * 0.5, 11.2, tz * 0.5, 1, 1, 1, Math.cos(a) * 0.85, 0, -Math.sin(a) * 0.85)]);
     bao.push([dome, '#79ab42', xf(tx * 1.5, 12.7, tz * 1.5, 1.9, 0.9, 1.9)]);
   }
-  inst(mergeParts(bao), place(16, { s0: 0.9, s1: 1.5, r: 4.4, min: 28, max: 150, big: true, near: 0.6 }), lit);
+  inst(mergeParts(bao), place(16, { s0: 0.9, s1: 1.5, r: 4.4, min: 28, max: 150, big: true, near: 0.6 }), lit, 'big');
 
   // Rocks and bigger boulders, in warm greys.
   const rockGeo = mergeParts([[new THREE.IcosahedronGeometry(1, 0), '#a89c88', xf(0, 0.45, 0, 1, 0.7, 0.85)]]);
-  inst(rockGeo, place(110, { s0: 0.5, s1: 1.5, r: 1.1, min: 15, max: 90 }), litFlat);
+  inst(rockGeo, place(110, { s0: 0.5, s1: 1.5, r: 1.1, min: 15, max: 90 }), litFlat, 'small');
   inst(rockGeo, place(20, { s0: 2.4, s1: 4.4, r: 1.1, min: 20, max: 130, big: true, near: 0.7 }), litFlat);
 
   // Termite mounds: two stacked, lumpy cones.
   const mound = mergeParts([[dome, '#b86f45', xf(0, 0, 0, 1.4, 1.7, 1.4)], [dome, '#c47a4e', xf(0.15, 1.5, 0, 0.7, 0.9, 0.7)], [dome, '#b0653c', xf(-1.4, 0, 0.5, 0.6, 0.6, 0.6)]]);
-  inst(mound, place(12, { s0: 0.6, s1: 1.1, r: 1.5, min: 17, max: 70, big: true }), litFlat);
+  inst(mound, place(12, { s0: 0.6, s1: 1.1, r: 1.5, min: 17, max: 70, big: true }), litFlat, 'mid');
 
   // Bushes: squashed green blobs.
   const bush = mergeParts([[dome, '#6a9a38', xf(0, 0.45, 0, 1.1, 0.7, 1.1)], [dome, '#7cae42', xf(0.8, 0.35, 0.3, 0.7, 0.5, 0.7)]]);
-  inst(bush, place(90, { s0: 0.8, s1: 1.7, r: 1.1, min: 16, max: 80 }), lit);
+  inst(bush, place(90, { s0: 0.8, s1: 1.7, r: 1.1, min: 16, max: 80 }), lit, 'mid');
 
   // Tall grass tufts: a few thin blades fanned out. Many near the fence, bigger ones further out.
-  const blade = new THREE.ConeGeometry(0.06, 1, 3).translate(0, 0.5, 0), tuft = [];
+  const blade = new THREE.ConeGeometry(0.06, 1, 3, 1, true).translate(0, 0.5, 0), tuft = [];
   for (let i = 0; i < 6; i++) {
     const a = i * 1.05 + 0.3, lean = 0.12 + (i % 3) * 0.12, h = 0.6 + (i % 2) * 0.35;
     tuft.push([blade, i % 2 ? '#d4b252' : '#bd9a3e', xf(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12, 1, h, 1, Math.cos(a) * lean, 0, -Math.sin(a) * lean)]);
   }
   const tuftGeo = mergeParts(tuft), tuftMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  inst(tuftGeo, place(800, { s0: 0.8, s1: 1.5, r: 0.3, min: 14.5, max: 46, pow: 1.8 }), tuftMat);
-  inst(tuftGeo, place(420, { s0: 1.5, s1: 2.5, r: 0.3, min: 30, max: 150, pow: 1, near: 0.5 }), tuftMat);
+  inst(tuftGeo, place(800, { s0: 0.8, s1: 1.5, r: 0.3, min: 14.5, max: 46, pow: 1.8 }), tuftMat, 'small');
+  inst(tuftGeo, place(420, { s0: 1.5, s1: 2.5, r: 0.3, min: 30, max: 150, pow: 1, near: 0.5 }), tuftMat, 'small');
 }
 
 // Like mergeParts, but each part is [geometry, matrix, colourLow, colourHigh]: the
@@ -336,11 +369,12 @@ function jungle(S, hint) {
   for (let i = 0; i < 3; i++) tree.push([new THREE.BoxGeometry(0.22, 2.4, 1.5), '#684630', xf(Math.sin(i * 2.1) * 0.7, 1.1, Math.cos(i * 2.1) * 0.7, 1, 1, 1, 0, i * 2.1, 0)]);
   tree.push([dome, greens[0], xf(0, 10.6, 0, 5.4, 3.3, 5.4)], [dome, greens[1], xf(2.8, 9.3, 1, 3.8, 2.5, 3.8)],
     [dome, greens[2], xf(-2.6, 9.7, -1.3, 4, 2.5, 4)], [dome, greens[3], xf(0.3, 13.3, 0.2, 3.4, 2.1, 3.4)], [dome, greens[4], xf(-0.5, 8.6, 2.8, 3, 2, 3)]);
-  for (const [x, z, l] of [[2.6, 2.2, 3.6], [-2.2, 2.9, 2.8], [1.4, -3.3, 3.2]]) tree.push([cyl(0.05, 0.05, l, 4), '#4f8a3a', xf(x, 8.4 - l / 2 + 0.6, z)]);
-  inst(mergeParts(tree), place(150, { s0: 0.85, s1: 1.45, r: 3.6, min: 15.5, max: 95, big: true, near: 0.8, pad: 3 }), lit);
+  for (const [x, z, l] of [[2.6, 2.2, 3.6], [-2.2, 2.9, 2.8], [1.4, -3.3, 3.2]]) tree.push([cyl(0.05, 0.05, l, 4, true), '#4f8a3a', xf(x, 8.4 - l / 2 + 0.6, z)]);
+  inst(mergeParts(tree), place(150, { s0: 0.85, s1: 1.45, r: 3.6, min: 15.5, max: 95, big: true, near: 0.8, pad: 3 }), lit, 'big');
 
   // Palm: a curved trunk and a crown of drooping fronds, with a bunch of nuts.
-  const palm = [], leaf = (len) => cylG(0.5, 0.01, len, 4).translate(0, len / 2, 0).scale(1, 1, 0.22).rotateX(Math.PI / 2 + 0.55);
+  const leaf = (len) => cylG(0.5, 0.01, len, 4, true).translate(0, len / 2, 0).scale(1, 1, 0.22).rotateX(Math.PI / 2 + 0.55);
+  const palm = [];
   let px = 0, py = 0;
   for (let i = 0; i < 5; i++) {
     palm.push([cyl(0.3 - i * 0.025, 0.36 - i * 0.025, 1.7, 6), i % 2 ? '#8a6a44' : '#7c5d3b', xf(px, py + 0.85, 0, 1, 1, 1, 0, 0, -0.07 * i)]);
@@ -349,13 +383,13 @@ function jungle(S, hint) {
   }
   for (let i = 0; i < 9; i++) palm.push([leaf(4.6), i % 2 ? '#3f9a3f' : '#2f8638', xf(px, py + 0.2, 0, 1, 1, 1, 0, i * 0.698, 0)]);
   for (const [dx, dz] of [[0.25, 0.2], [-0.25, 0.1], [0, -0.3]]) palm.push([domeG(6, 4), '#6a4a24', xf(px + dx, py - 0.2, dz, 0.28)]);
-  inst(mergeParts(palm), place(80, { s0: 0.85, s1: 1.35, r: 2.4, min: 15.5, max: 60, big: true, near: 0.8, pad: 2 }), lit);
+  inst(mergeParts(palm), place(80, { s0: 0.85, s1: 1.35, r: 2.4, min: 15.5, max: 60, big: true, near: 0.8, pad: 2 }), lit, 'big');
 
   // Ferns: arching blades in a rosette.
   const fern = [];
-  for (let i = 0; i < 8; i++) fern.push([cylG(0.17, 0.01, 1.9, 4).translate(0, 0.95, 0).scale(1, 1, 0.3).rotateX(Math.PI / 2 + 0.75 + (i % 2) * 0.35), i % 2 ? '#47a248' : '#3a8c3c', xf(0, 0.1, 0, 1, 1, 1, 0, i * 0.785, 0)]);
-  inst(mergeParts(fern), place(520, { s0: 0.8, s1: 1.7, r: 1, min: 14.5, max: 40, pow: 1.5 }), lit);
-  inst(mergeParts(fern), place(260, { s0: 1.5, s1: 2.6, r: 1, min: 25, max: 130, pow: 1, near: 0.5 }), lit);
+  for (let i = 0; i < 8; i++) fern.push([cylG(0.17, 0.01, 1.9, 4, true).translate(0, 0.95, 0).scale(1, 1, 0.3).rotateX(Math.PI / 2 + 0.75 + (i % 2) * 0.35), i % 2 ? '#47a248' : '#3a8c3c', xf(0, 0.1, 0, 1, 1, 1, 0, i * 0.785, 0)]);
+  inst(mergeParts(fern), place(520, { s0: 0.8, s1: 1.7, r: 1, min: 14.5, max: 40, pow: 1.5 }), lit, 'small');
+  inst(mergeParts(fern), place(260, { s0: 1.5, s1: 2.6, r: 1, min: 25, max: 130, pow: 1, near: 0.5 }), lit, 'small');
 
   // Big-leaf bushes (elephant ears) with a few red flowers.
   const bush = [];
@@ -364,11 +398,11 @@ function jungle(S, hint) {
     bush.push([g, i % 2 ? '#2f8a3a' : '#43a448', xf(0, 0.3 + (i % 2) * 0.35, 0, 1, 1, 1, 0, i * 1.05, 0)]);
   }
   for (const [x, z] of [[0.2, 0.1], [-0.3, 0.2]]) bush.push([domeG(6, 4), '#ff5a6a', xf(x, 1.05, z, 0.2, 0.2, 0.2)]);
-  inst(mergeParts(bush), place(150, { s0: 0.9, s1: 1.9, r: 1.4, min: 15, max: 70 }), lit);
+  inst(mergeParts(bush), place(150, { s0: 0.9, s1: 1.9, r: 1.4, min: 15, max: 70 }), lit, 'mid');
 
   // Mossy boulders.
   const rock = mergeParts([[new THREE.IcosahedronGeometry(1, 0), '#7d786a', xf(0, 0.45, 0, 1, 0.7, 0.85)], [dome, '#4a8f3e', xf(0, 0.9, 0, 0.8, 0.2, 0.7)]]);
-  inst(rock, place(40, { s0: 0.7, s1: 2.2, r: 1.1, min: 16, max: 90 }), litFlat);
+  inst(rock, place(40, { s0: 0.7, s1: 2.2, r: 1.1, min: 16, max: 90 }), litFlat, 'mid');
 }
 
 // One tall mossy cliff with a falling sheet of water and a pool, well outside the fence.
@@ -408,7 +442,7 @@ function waterfall(S, hint, group) {
     const x = (rand() - 0.5) * 32;
     if (Math.abs(x) < 4.4) continue;
     const l = 5 + rand() * 12;
-    parts.push([cylG(0.07, 0.07, l, 4), '#4a8f3a', xf(x, H - l / 2 - 1, 5.3)]);
+    parts.push([cylG(0.07, 0.07, l, 4, true), '#4a8f3a', xf(x, H - l / 2 - 1, 5.3)]);
   }
   for (let i = 0; i < 16; i++) { // rocks around the pool
     const a = -0.1 + (i / 15) * (Math.PI + 0.2), r = 12.5 + rand() * 1.5, sc = 0.9 + rand() * 1.1;
@@ -437,6 +471,7 @@ function waterfall(S, hint, group) {
     mist.push([m, sc]);
   }
   group.add(g);
+  S.lowHide.push(mist[2][0], mist[3][0]); // big soft sprites: costly overdraw on the lowest level
   anims.push((time) => {
     wtex.offset.y = (time * 0.9) % 1;
     ptex.offset.set((time * 0.02) % 1, (time * 0.03) % 1);
@@ -483,18 +518,18 @@ function cactus(S, hint, rand, group, L) {
     ...arm(0, 2.4, 1, 1.2, 1.8, G[1]), ...arm(0, 3.4, -1, 1.1, 1.4, G[1])];
   inst(mergeParts(sag), place(70, { s0: 0.8, s1: 1.5, r: 1.6, min: 15, max: 90, big: true, near: 0.7 }), lit);
   const barrel = mergeParts([[dome, G[0], xf(0, 0, 0, 0.7, 0.8, 0.7)], [dome, G[1], xf(0, 0.55, 0, 0.45, 0.35, 0.45)], [dome, '#ff7ab0', xf(0, 0.95, 0, 0.17)]]);
-  inst(barrel, place(70, { s0: 0.8, s1: 1.6, r: 0.8, min: 15, max: 60 }), lit);
+  inst(barrel, place(70, { s0: 0.8, s1: 1.6, r: 0.8, min: 15, max: 60 }), lit, 'mid');
   const pear = [];
   for (const [x, y, z, a] of [[0, 0.7, 0, 0], [0.5, 1.5, 0, 0.5], [-0.5, 1.4, 0.2, -0.5], [0.9, 2.2, 0, 0.3]]) pear.push([dome, G[(x > 0) | 0], xf(x, y, z, 0.62, 0.8, 0.12, 0, 0, a)]);
   pear.push([dome, '#e0507a', xf(0.5, 2.1, 0.15, 0.14)], [dome, '#e0507a', xf(-0.5, 1.95, 0.3, 0.14)]);
-  inst(mergeParts(pear), place(60, { s0: 0.8, s1: 1.5, r: 1.2, min: 15, max: 70, big: true }), lit);
+  inst(mergeParts(pear), place(60, { s0: 0.8, s1: 1.5, r: 1.2, min: 15, max: 70, big: true }), lit, 'mid');
   // Desert rocks: sandstone boulders and flat-topped stacks.
   const rock = mergeParts([[new THREE.IcosahedronGeometry(1, 0), '#b08460', xf(0, 0.45, 0, 1, 0.7, 0.85)]]);
-  inst(rock, place(90, { s0: 0.5, s1: 1.6, r: 1.1, min: 15, max: 90 }), litFlat);
+  inst(rock, place(90, { s0: 0.5, s1: 1.6, r: 1.1, min: 15, max: 90 }), litFlat, 'small');
   const stack = mergeParts([[cyl(1.5, 2.0, 2.4, 9), '#a97c58', xf(0, 1.2, 0)], [cyl(1.1, 1.5, 2.2, 9), '#bd8e66', xf(0.2, 3.4, 0)], [cyl(1.3, 1.1, 0.6, 9), '#c99a70', xf(0.2, 4.7, 0)]]);
   inst(stack, place(16, { s0: 1, s1: 2.2, r: 2.2, min: 24, max: 130, big: true, near: 0.7 }), litFlat);
   const shrub = mergeParts([[dome, '#7b8a5a', xf(0, 0.3, 0, 0.9, 0.5, 0.9)], [dome, '#8d9a64', xf(0.5, 0.25, 0.2, 0.55, 0.35, 0.55)]]);
-  inst(shrub, place(100, { s0: 0.8, s1: 1.6, r: 1, min: 14.5, max: 60 }), lit);
+  inst(shrub, place(100, { s0: 0.8, s1: 1.6, r: 1, min: 14.5, max: 60 }), lit, 'mid');
 
   // Lantern posts beside the fence, every ~55 m, alternating sides; none at a gap in the fence.
   const spots = [];
@@ -523,6 +558,7 @@ function cactus(S, hint, rand, group, L) {
   let halo = null;
   if (spots.length) {
     S.group.add(meshPost, lamp, pool);
+    S.lowHide.push(pool);
     const hg = new THREE.BufferGeometry();
     hg.setAttribute('position', new THREE.Float32BufferAttribute(glowPos, 3));
     halo = new THREE.PointsMaterial({ map: tex.glowTexture(), color: '#ffb347', size: 46, sizeAttenuation: false, transparent: true, depthWrite: false, blending: L.day ? THREE.NormalBlending : THREE.AdditiveBlending, opacity: L.day ? 0.3 : 0.85 });
@@ -532,12 +568,19 @@ function cactus(S, hint, rand, group, L) {
 }
 
 
+const SCENERY_Q = {
+  high: { small: [1, 320], mid: [1, Infinity], big: [1, Infinity] },
+  medium: { small: [0.5, 260], mid: [1, 700], big: [1, Infinity] },
+  low: { small: [0, 0], mid: [0.5, 260], big: [0.75, 380] },
+};
+
 export function buildScenery(track) {
   const T = track.def.theme, hints = track.def.scenery ?? [], L = look(T);
   const rand = rng(7);
   const group = new THREE.Group(), sky = new THREE.Group(), far = new THREE.Group();
   const has = (t) => hints.some((h) => h.type === t);
   const fogColor = L.fog;
+  let q = SCENERY_Q.high;
 
   sky.add(skyDome(T, L, has('sun')));
   if (L.stars) sky.add(stars(rand));
@@ -571,8 +614,10 @@ export function buildScenery(track) {
   }
   group.add(floor);
   const anims = [];
+  let S = null;
   if (ground) {
-    const S = makeScatter(track, rand, group), hint = (t) => hints.find((h) => h.type === t);
+    S = makeScatter(track, rand, group);
+    const hint = (t) => hints.find((h) => h.type === t);
     if (hint('waterfall')) anims.push(...waterfall(S, hint('waterfall'), group)); // first, so it reserves its ground
     if (hint('savanna')) savanna(S, hint('savanna'));
     if (hint('jungle')) jungle(S, hint('jungle'));
@@ -621,8 +666,20 @@ export function buildScenery(track) {
 
   return {
     group, fogColor, fogNear: L.fogNear, fogFar: L.fogFar,
+    // What each quality level keeps: [share of instances, draw distance in metres] per kind.
+    setQuality(level) {
+      q = SCENERY_Q[level] ?? SCENERY_Q.high;
+      for (const m of S?.lowHide ?? []) m.visible = level !== 'low';
+      cloudRing?.geometry.setDrawRange(0, level === 'low' ? 6 * 6 : Infinity); // half the clouds: less sky overdraw
+      for (const c of S?.chunks ?? []) c.shown = -1;
+    },
     update(camPos, time) {
       sky.position.copy(camPos);
+      if (S) for (const c of S.chunks) {
+        const [frac, R] = q[c.kind], dx = c.x - camPos.x, dz = c.z - camPos.z, lim = R + c.r;
+        const n = frac > 0 && dx * dx + dz * dz < lim * lim ? Math.ceil(c.full * frac) : 0;
+        if (n !== c.shown) (c.shown = n), (c.mesh.count = n), (c.mesh.visible = n > 0);
+      }
       far.position.set(camPos.x, 0, camPos.z);
       floor.position.x = snap ? Math.round(camPos.x / snap) * snap : camPos.x;
       floor.position.z = snap ? Math.round(camPos.z / snap) * snap : camPos.z;

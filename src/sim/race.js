@@ -1,6 +1,7 @@
 // The whole race: karts, boxes, hazards, places, events. Pure data in, data out.
-import { COUNTDOWN, CATCH_UP, BOT } from '../config.js';
+import { COUNTDOWN, CATCH_UP, BOT, START_BOOST, DRAFT } from '../config.js';
 import { kartSpec, makeKart, stepKart } from './kart.js';
+import { lapDelta } from './track.js';
 import { createBoxes, stepItems, rand } from './items.js';
 import { botInput } from './bot.js';
 
@@ -18,15 +19,48 @@ export function createRace(track, players, { laps = track.def.laps || 3, seed = 
     // Bookkeeping, all plain data so the whole race serialises.
     rng: seed >>> 0, nextId: 1,
     specs: Object.fromEntries(players.map((p) => [p.id, kartSpec(p, laps)])),
-    botWait: {}, touch: {}, pace: {}, plan: {},
+    start: {}, rocketBots: [], botWait: {}, touch: {}, pace: {}, plan: {},
     lastCount: null, firstFinish: null, finishedCount: 0,
   };
   // Deal the CPU racers their paces in a random order.
   const paces = [...BOT.paces];
   for (const p of players) if (p.isBot) race.pace[p.id] = paces.splice(Math.floor(rand(race) * paces.length), 1)[0] ?? BOT.paces[BOT.paces.length - 1];
+  // Each CPU racer gets a rocket start now and then (decided here, paid at GO).
+  for (const p of players) if (p.isBot && rand(race) < BOT.rocket) race.rocketBots.push(p.id);
   // The track is shared and large: keep it out of JSON snapshots.
   Object.defineProperty(race, 'track', { value: track, enumerable: false });
   return race;
+}
+
+// Rocket start: Brake held through the countdown and let go within the window
+// after GO; with auto gas off, a fresh Gas press in the window does it too.
+// Anything else is a normal start, never a penalty.
+function rocketStart(race, k, input) {
+  const st = race.start[k.id] ??= { brake: false, gas: false };
+  const earned = k.isBot ? race.rocketBots.includes(k.id)
+    : (st.brake && !input.brake) || (!race.specs[k.id].autoGas && !st.gas && !!input.gas);
+  st.brake = st.brake && !!input.brake; // once let go it cannot be armed again
+  st.gas = !!input.gas;
+  if (!earned || st.done || k.finished) return;
+  st.done = true;
+  k.boost = Math.max(k.boost, START_BOOST.time * race.specs[k.id].boostTime);
+  race.events.push({ type: 'rocket', id: k.id });
+}
+
+// Slipstream: a kart on the ground close behind another kart, in its lane,
+// charges up; pulling out lets it fall back twice as fast.
+export function stepDraft(race, dt) {
+  const track = race.track;
+  for (const k of race.karts) {
+    const inTow = !k.finished && k.air <= 0 && k.cut < 0 && race.karts.some((o) => {
+      if (o === k || o.cut >= 0 || o.v < 0.5 * race.specs[o.id].maxSpeed) return false;
+      const ds = lapDelta(track, o.s, k.s);
+      return ds > 0 && ds <= DRAFT.dist && Math.abs(o.lat - k.lat) <= DRAFT.width;
+    });
+    const before = k.draft;
+    k.draft = inTow ? Math.min(1, before + dt / DRAFT.build) : Math.max(0, before - 2 * dt / DRAFT.build);
+    if (before < 1 && k.draft >= 1) race.events.push({ type: 'draft', id: k.id });
+  }
 }
 
 export function stepRace(race, inputs, dt) {
@@ -41,7 +75,13 @@ export function stepRace(race, inputs, dt) {
       race.lastCount = n;
       race.events.push({ type: 'count', n });
     }
-    if (early) return; // karts hold still
+    if (early) { // karts hold still; note who is holding Brake / Gas for a rocket start
+      for (const k of race.karts) {
+        const i = (inputs && inputs[k.id]) || NEUTRAL;
+        race.start[k.id] = { brake: !!i.brake, gas: !!i.gas };
+      }
+      return;
+    }
     race.phase = 'racing';
     race.events.push({ type: 'go' });
   }
@@ -51,6 +91,7 @@ export function stepRace(race, inputs, dt) {
     // Bots, and karts past the line, drive themselves.
     const input = k.isBot || k.finished ? botInput(k, race, track) : (inputs && inputs[k.id]) || NEUTRAL;
     used[k.id] = input;
+    if (race.time <= START_BOOST.window + dt / 2) rocketStart(race, k, input);
     const lapBefore = k.lap;
     const did = stepKart(k, input, track, race.specs[k.id], dt);
     if (did.pad >= 0) race.events.push({ type: 'pad', id: k.id, pad: did.pad });
@@ -69,6 +110,7 @@ export function stepRace(race, inputs, dt) {
   }
 
   stepItems(race, used, dt);
+  stepDraft(race, dt);
 
   // Places: finishers by time, everyone else by distance raced.
   const order = [...race.karts].sort((a, b) =>
