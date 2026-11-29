@@ -2,7 +2,7 @@
 // The host runs the sim and sends snapshots; guests send input, draw other karts a
 // moment in the past, and predict their own kart so the wheel feels instant.
 // Message kinds are listed in protocol.js.
-import { TICK, SNAP_HZ, MAX_PLAYERS, COUNTDOWN, BOT, RACERS, KARTS } from '../config.js';
+import { TICK, SNAP_HZ, MAX_PLAYERS, COUNTDOWN, RACERS, KARTS } from '../config.js';
 import { buildTrack } from '../sim/track.js';
 import { createRace, stepRace } from '../sim/race.js';
 import { createBoxes } from '../sim/items.js';
@@ -99,7 +99,7 @@ async function hostSession({ solo, code, profile, net }) {
       const racer = (RACERS.find((r) => !usedR.has(r.id)) || RACERS[i % RACERS.length]).id;
       const kart = (KARTS.find((k) => !usedK.has(k.id)) || KARTS[i % KARTS.length]).id;
       usedR.add(racer); usedK.add(kart);
-      players.push({ id: 'bot' + (i + 1), name: BOT.names[i % BOT.names.length], racer, kart, assist: true, autoGas: true, isBot: true });
+      players.push({ id: 'bot' + (i + 1), name: RACERS.find((r) => r.id === racer).name, racer, kart, assist: true, autoGas: true, isBot: true });
     }
   }
 

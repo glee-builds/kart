@@ -1,4 +1,4 @@
-# How Comet Kart is put together
+# How Safari Sprint is put together
 
 Plain HTML, CSS and JavaScript modules. No framework, no build step. Three.js is copied into `vendor/`.
 
@@ -102,6 +102,10 @@ createControls(root) -> { read() -> input, setScheme('buttons' | 'tilt'), show()
 
 ## Adding things
 
-- **A track:** copy `src/tracks/skyline-loop.js`, edit, add to `src/tracks/index.js`.
-- **A racer or kart:** add an entry in `config.js`; add its look in `render/models.js`.
+- **A track:** copy `src/tracks/savanna-loop.js`, edit, add to `src/tracks/index.js`.
+- **A racer or kart:** add an entry in `config.js`; add its look in `render/models.js`, its menu face (racer) or icon (kart) in `ui/menus.js`. Computer racers are named after the racer they drive.
 - **An item:** add an entry in `config.ITEMS` and its behaviour in the table in `sim/items.js`.
+
+## Look
+
+Sunny safari: cream and deep-green panels, a sunny yellow main button, leafy green second button, chunky rounded shapes. Panels are opaque and big text has a dark outline so it reads over the bright sky and golden grass. All colours are in the `:root` block of `styles.css`. `dev/ui.html?bg=light` previews the menus over a bright scene.

@@ -36,19 +36,20 @@ export const ASSIST = {
   cornerSlow: 0.86, // speed factor in the tightest corners
 };
 
+// `color` is the racer's team colour: scarf, kart paint, minimap dot.
 export const RACERS = [
-  { id: 'kite', name: 'Kite', color: '#ffd426', accent: '#fff3a8' },
-  { id: 'ember', name: 'Ember', color: '#ff6a2b', accent: '#ffd0a8' },
-  { id: 'tide', name: 'Tide', color: '#3f9bff', accent: '#bfe3ff' },
-  { id: 'gloom', name: 'Baron Gloom', color: '#8b5cf6', accent: '#d9c8ff' },
+  { id: 'cheetah', name: 'Dash', animal: 'Cheetah cub', color: '#ffb020', accent: '#fff0c2' },
+  { id: 'elephant', name: 'Peanut', animal: 'Baby elephant', color: '#4aa8ff', accent: '#d4ebff' },
+  { id: 'penguin', name: 'Waddles', animal: 'Penguin', color: '#ff5d8f', accent: '#ffd6e3' },
+  { id: 'raccoon', name: 'Bandit', animal: 'Raccoon', color: '#9b6bff', accent: '#e2d6ff' },
 ];
 
 // Karts differ a little in feel, never enough to decide a race.
 // speed / accel / turn are multipliers on PHYS.
 export const KARTS = [
-  { id: 'zip', name: 'Zip', shape: 'classic', speed: 1.0, accel: 1.0, turn: 1.0 },
-  { id: 'dart', name: 'Dart', shape: 'wedge', speed: 0.98, accel: 1.1, turn: 1.04 },
-  { id: 'bumble', name: 'Bumble', shape: 'buggy', speed: 1.02, accel: 0.93, turn: 0.97 },
+  { id: 'leaf', name: 'Leaf Buggy', shape: 'leaf', speed: 1.0, accel: 1.0, turn: 1.0 },
+  { id: 'log', name: 'Log Racer', shape: 'log', speed: 1.02, accel: 0.93, turn: 0.97 },
+  { id: 'sled', name: 'Ice Sled', shape: 'sled', speed: 0.98, accel: 1.1, turn: 1.04 },
 ];
 
 // Items are gentle: nothing stops a kart for more than about a second.
@@ -64,6 +65,6 @@ export const ITEM_BOX = { respawn: 4, radius: 2.4, rollTime: 1.2, lanes: [-0.75,
 
 // CPU racers. They ease off when ahead of every human so young players
 // stay in the race.
-export const BOT = { speed: 0.84, leadEase: 0.72, names: ['Pip', 'Dot', 'Moss', 'Juno'] };
+export const BOT = { speed: 0.84, leadEase: 0.72 };
 
-export const DEFAULT_PROFILE = { name: 'Player', racer: 'kite', kart: 'zip', assist: true, autoGas: true };
+export const DEFAULT_PROFILE = { name: 'Player', racer: 'cheetah', kart: 'leaf', assist: true, autoGas: true };

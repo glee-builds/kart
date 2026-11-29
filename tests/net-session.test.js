@@ -7,7 +7,7 @@ import { MAX_PLAYERS } from '../src/config.js';
 
 const wait = () => new Promise((r) => setTimeout(r, 0));
 const net = { kind: 'local', timeout: 300 };
-const prof = (name, extra = {}) => ({ name, racer: 'kite', kart: 'zip', assist: true, autoGas: true, ...extra });
+const prof = (name, extra = {}) => ({ name, racer: 'cheetah', kart: 'leaf', assist: true, autoGas: true, ...extra });
 
 // A fake clock shared by every session in a test; one `frame` is one animation frame for all.
 function world() {
@@ -33,7 +33,7 @@ function world() {
   };
 }
 
-async function room(t, guestNames = ['Tide', 'Ember'], opts = {}) {
+async function room(t, guestNames = ['Waddles', 'Peanut'], opts = {}) {
   const w = world();
   t.after(() => w.closeAll()); // even when an assertion throws, so the process can exit
   const code = makeRoomCode();
@@ -81,16 +81,16 @@ test('lobby sync, profile change, options, start, countdown then racing', async 
   const { w, host, guests } = await room(t);
   const [a, b] = guests;
   assert.equal(host.lobby.players.length, 3);
-  assert.deepEqual(a.lobby.players.map((p) => p.name), ['Host', 'Tide', 'Ember']);
+  assert.deepEqual(a.lobby.players.map((p) => p.name), ['Host', 'Waddles', 'Peanut']);
   assert.notEqual(a.myId, b.myId);
 
   const notes = [];
   host.on('lobby', (n) => n && notes.push(n));
-  a.setProfile({ name: 'Wave', racer: 'tide', kart: 'dart', bogus: 1 });
+  a.setProfile({ name: 'Wave', racer: 'penguin', kart: 'log', bogus: 1 });
   await wait(); await wait();
   assert.equal(host.lobby.players[1].name, 'Wave');
-  assert.equal(b.lobby.players[1].racer, 'tide');
-  assert.equal(b.lobby.players[1].kart, 'dart');
+  assert.equal(b.lobby.players[1].racer, 'penguin');
+  assert.equal(b.lobby.players[1].kart, 'log');
 
   host.setOptions({ laps: 1, bots: false });
   await wait(); await wait();
@@ -112,7 +112,7 @@ test('lobby sync, profile change, options, start, countdown then racing', async 
 });
 
 test('a guest input moves its kart on the host', async (t) => {
-  const { w, host, guests } = await room(t, ['Tide'], {});
+  const { w, host, guests } = await room(t, ['Waddles'], {});
   const [g] = guests;
   host.setOptions({ bots: false });
   host.start();
@@ -129,7 +129,7 @@ test('a guest input moves its kart on the host', async (t) => {
 });
 
 test('guests predict their own kart within a few metres of the host, and all finish in the same order', async (t) => {
-  const { w, host, guests } = await room(t, ['Tide', 'Ember']);
+  const { w, host, guests } = await room(t, ['Waddles', 'Peanut']);
   host.setOptions({ laps: 1 });
   await wait(); await wait();
   host.start();
@@ -154,7 +154,7 @@ test('guests predict their own kart within a few metres of the host, and all fin
 });
 
 test('other karts are drawn smoothly between snapshots', async (t) => {
-  const { w, host, guests } = await room(t, ['Tide']);
+  const { w, host, guests } = await room(t, ['Waddles']);
   host.start();
   const [g] = guests;
   await w.until(() => g.phase === 'racing' && g.update(w.now).time > 3);
@@ -198,7 +198,7 @@ test('a host code that is taken gets replaced', async () => {
 });
 
 test('a guest leaving mid-race is replaced by a bot; the race still ends', async (t) => {
-  const { w, host, guests } = await room(t, ['Tide', 'Ember']);
+  const { w, host, guests } = await room(t, ['Waddles', 'Peanut']);
   host.setOptions({ laps: 1 });
   await wait(); await wait();
   host.start();
@@ -209,7 +209,7 @@ test('a guest leaving mid-race is replaced by a bot; the race still ends', async
   const gone = a.myId;
   a.close();
   await w.until(() => host.lobby.players.length === 2);
-  assert.deepEqual(notes, ['Tide left']);
+  assert.deepEqual(notes, ['Waddles left']);
   assert.ok(host.update(w.now).karts.find((k) => k.id === gone).isBot);
   await w.until(() => host.phase === 'finished' && b.phase === 'finished');
   w.closeAll();
@@ -227,7 +227,7 @@ test('the host leaving closes the room for guests', async (t) => {
 });
 
 test('back to the lobby, then a second race works', async (t) => {
-  const { w, host, guests } = await room(t, ['Tide']);
+  const { w, host, guests } = await room(t, ['Waddles']);
   const [g] = guests;
   host.setOptions({ laps: 1 });
   await wait(); await wait();

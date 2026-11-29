@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTrack } from '../src/sim/track.js';
-import skyline from '../src/tracks/skyline-loop.js';
+import skyline from '../src/tracks/savanna-loop.js';
 import { createRace, stepRace } from '../src/sim/race.js';
 import { ITEMS, ITEM_BOX, TICK, COUNTDOWN } from '../src/config.js';
 
 const track = buildTrack(skyline);
 const DT = TICK;
-const bot = (i) => ({ id: 'bot' + i, name: 'B' + i, racer: 'tide', kart: 'zip', assist: true, autoGas: true, isBot: true });
-const kid = { id: 'kid', name: 'Kid', racer: 'kite', kart: 'zip', assist: true, autoGas: true, isBot: false };
+const bot = (i) => ({ id: 'bot' + i, name: 'B' + i, racer: 'penguin', kart: 'leaf', assist: true, autoGas: true, isBot: true });
+const kid = { id: 'kid', name: 'Kid', racer: 'cheetah', kart: 'leaf', assist: true, autoGas: true, isBot: false };
 
 // Run until phase 'finished' (or a time limit), collecting events.
 function run(race, inputFn = () => ({}), maxSeconds = 400) {

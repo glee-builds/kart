@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTrack } from '../src/sim/track.js';
-import skyline from '../src/tracks/skyline-loop.js';
+import skyline from '../src/tracks/savanna-loop.js';
 import { stepKart, makeKart, kartSpec } from '../src/sim/kart.js';
 import { guide } from '../src/sim/assist.js';
 import { TICK } from '../src/config.js';
 
 const track = buildTrack(skyline);
 const DT = TICK;
-const spec = (o = {}) => ({ ...kartSpec({ kart: 'zip' }, 3), ...o });
+const spec = (o = {}) => ({ ...kartSpec({ kart: 'leaf' }, 3), ...o });
 
 test('guided kart with zero input finishes 3 laps and never leaves the road', () => {
   const k = makeKart('a', 0, track), sp = spec({ assist: true, autoGas: true });

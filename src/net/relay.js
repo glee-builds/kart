@@ -1,4 +1,4 @@
-// Browser (and Node 22) client for the Comet Kart relay. Protocol: see cloudflare/worker.js.
+// Browser (and Node 22) client for the Safari Sprint relay. Protocol: see cloudflare/worker.js.
 // Same shapes as the 'local' transport in transport.js.
 
 const TIMEOUT = 8000;

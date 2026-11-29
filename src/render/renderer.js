@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RACERS } from '../config.js';
 import { buildTrackMesh } from './trackMesh.js';
-import { buildScenery } from './scenery.js';
+import { buildScenery, look } from './scenery.js';
 import { buildKart } from './models.js';
 import { createCamera } from './camera.js';
 import * as fx from './effects.js';
@@ -15,13 +15,9 @@ export function createRenderer(canvas) {
   const scene = new THREE.Scene();
   const cam = createCamera();
 
-  // Cool moon light from one side, a pink neon fill from the other.
-  scene.add(new THREE.HemisphereLight('#a7b4ff', '#4a2f78', 1.5));
-  const moon = new THREE.DirectionalLight('#cfd9ff', 2.1);
-  moon.position.set(-40, 80, 50);
-  const neon = new THREE.DirectionalLight('#ff7ad9', 0.9);
-  neon.position.set(50, 20, -60);
-  scene.add(moon, neon);
+  // Sky/ground light, a key light (sun or moon) and a coloured fill; set per track in setTrack.
+  const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), fill = new THREE.DirectionalLight();
+  scene.add(hemi, key, fill);
 
   let track = null, trackMesh = null, scenery = null;
   const karts = new Map(), boxes = new Map(), puddles = new Map();
@@ -43,7 +39,19 @@ export function createRenderer(canvas) {
     trackMesh = buildTrackMesh(t);
     scenery = buildScenery(t);
     scene.add(trackMesh.group, scenery.group);
-    scene.fog = new THREE.Fog(scenery.fogColor, 90, 700);
+    const L = look(t.def.theme);
+    scene.fog = new THREE.Fog(L.fog, L.fogNear, L.fogFar);
+    gl.setClearColor(L.fog);
+    hemi.color.set(L.skyLight);
+    hemi.groundColor.set(L.groundLight);
+    hemi.intensity = L.skyI;
+    key.color.set(L.sunColor);
+    key.intensity = L.sunI;
+    key.position.copy(L.sunDir).multiplyScalar(100);
+    fill.color.set(L.fillColor);
+    fill.intensity = L.fillI;
+    fill.position.set(...L.fillPos);
+    fx.setTheme(L);
     resize();
   }
 
@@ -123,7 +131,7 @@ export function createRenderer(canvas) {
       g.position.set(b.x, 1.5 + Math.sin(clock * 2.2 + b.x) * 0.18, b.z);
       d.inner.rotation.y = clock * 1.8 + b.z;
       d.ring.rotation.z = clock * 2.4;
-      d.halo.material.opacity = 0.65 + 0.2 * Math.sin(clock * 4 + b.z);
+      d.halo.material.opacity = fx.haloBase() * (0.65 + 0.2 * Math.sin(clock * 4 + b.z));
       // The ground glow is a child of the floating gem, so cancel the height and scale.
       d.pad.position.set(0, (0.07 - g.position.y) / Math.max(d.sc, 0.05), 0);
     }

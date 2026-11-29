@@ -107,7 +107,7 @@ test('static files: index.html gets the relay hint, traversal is refused', async
   const html = await res.text();
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /text\/html/);
-  assert.match(html, /<script>window\.COMET_RELAY = 'same-origin'<\/script>\s*<script/);
+  assert.match(html, /<script>window\.KART_RELAY = 'same-origin'<\/script>\s*<script/);
   assert.equal((await fetch(base + '/package.json')).headers.get('content-type').split(';')[0], 'application/json');
   // fetch() would tidy up "..", so send raw paths.
   const { request } = await import('node:http');

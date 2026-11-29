@@ -35,8 +35,17 @@ export function roadTexture(theme) {
       g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.08)';
       g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
     }
+    if (theme.mood === 'day') { // packed earth: soft worn lanes and pebbles
+      g.fillStyle = 'rgba(0,0,0,0.05)';
+      g.fillRect(w * 0.2, 0, w * 0.14, h);
+      g.fillRect(w * 0.66, 0, w * 0.14, h);
+      for (let i = 0; i < 160; i++) {
+        g.fillStyle = Math.random() < 0.5 ? 'rgba(255,240,210,0.22)' : 'rgba(60,40,20,0.2)';
+        g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 2 + Math.random() * 2);
+      }
+    }
     g.fillStyle = theme.line;
-    g.globalAlpha = 0.85;
+    g.globalAlpha = theme.mood === 'day' ? 0.95 : 0.85;
     g.fillRect(w * 0.035, 0, 6, h); // edge lines
     g.fillRect(w * 0.965 - 6, 0, 6, h);
     g.fillRect(w / 2 - 4, 0, 8, h * 0.5); // dashes: half on, half off
@@ -82,7 +91,7 @@ export function windowTexture() {
 }
 
 // Boost chevrons pointing toward the bottom of the image (= +z on the pad).
-export function chevronTexture(glow) {
+export function chevronTexture(glow, day = false) {
   return canvasTexture(128, 128, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.lineJoin = 'miter';
@@ -98,8 +107,9 @@ export function chevronTexture(glow) {
       g.closePath();
       g.fillStyle = '#ffffff';
       g.shadowColor = glow;
-      g.shadowBlur = 10;
+      g.shadowBlur = day ? 0 : 10;
       g.fill();
+      if (day) (g.strokeStyle = '#2a1238'), (g.lineWidth = 5), g.stroke();
     }
   }, { repeat: true });
 }
@@ -172,4 +182,93 @@ export function nameTexture(name, color) {
     g.fillText(name, w / 2, h / 2 + 2, w - 40);
   });
   return t;
+}
+
+// Savanna ground: golden grass with soft patches and short blades. Tiles seamlessly.
+export function groundTexture(base) {
+  return canvasTexture(512, 512, (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) { // big soft patches, drawn wrapped
+      const x = Math.random() * w, y = Math.random() * h, r = 50 + Math.random() * 90;
+      const tint = Math.random() < 0.5 ? '255,235,160' : '150,120,50';
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
+        const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        gr.addColorStop(0, `rgba(${tint},0.16)`);
+        gr.addColorStop(1, `rgba(${tint},0)`);
+        g.fillStyle = gr;
+        g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+    g.lineWidth = 1.5;
+    for (let i = 0; i < 3200; i++) {
+      const x = Math.random() * w, y = Math.random() * h, l = 6 + Math.random() * 9;
+      g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,240,170,0.22)' : 'rgba(150,115,50,0.2)';
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + (Math.random() - 0.5) * 4, y - l);
+      g.stroke();
+    }
+  }, { repeat: true });
+}
+
+// Fresher green grass for the verge beside the road.
+export function vergeTexture(base) {
+  return canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    g.lineWidth = 1.5;
+    for (let i = 0; i < 700; i++) {
+      const x = Math.random() * w, y = Math.random() * h;
+      g.strokeStyle = Math.random() < 0.5 ? 'rgba(220,255,140,0.3)' : 'rgba(40,90,20,0.25)';
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + (Math.random() - 0.5) * 3, y - 4 - Math.random() * 6);
+      g.stroke();
+    }
+  }, { repeat: true });
+}
+
+// A puffy cloud with a soft, slightly warm underside.
+export function cloudTexture() {
+  return canvasTexture(256, 128, (g, w, h) => {
+    const blobs = [[70, 84, 34], [108, 66, 42], [150, 62, 40], [188, 80, 32], [128, 88, 40], [92, 92, 28], [170, 92, 28]];
+    for (const [x, y, r] of blobs) {
+      const gr = g.createRadialGradient(x, y, r * 0.35, x, y, r);
+      gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(0.82, 'rgba(255,255,255,1)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    g.globalCompositeOperation = 'source-atop';
+    const sh = g.createLinearGradient(0, 40, 0, 120);
+    sh.addColorStop(0, 'rgba(255,230,200,0)');
+    sh.addColorStop(1, 'rgba(255,205,170,0.55)');
+    g.fillStyle = sh;
+    g.fillRect(0, 0, w, h);
+  });
+}
+
+// Painted wooden sign for the safari gate.
+export function signTexture(text, wood, cream) {
+  return canvasTexture(1024, 220, (g, w, h) => {
+    g.fillStyle = wood;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,0.1)'; // plank seams and grain
+    for (let y = 55; y < h; y += 55) g.fillRect(0, y, w, 3);
+    for (let i = 0; i < 60; i++) g.fillRect(Math.random() * w, Math.random() * h, 30 + Math.random() * 80, 2);
+    g.strokeStyle = cream;
+    g.lineWidth = 10;
+    g.strokeRect(14, 14, w - 28, h - 28);
+    g.font = '900 120px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.lineWidth = 16;
+    g.strokeStyle = '#5a2c10';
+    g.strokeText(text, w / 2, h / 2 + 6, w - 90);
+    g.fillStyle = cream;
+    g.fillText(text, w / 2, h / 2 + 6, w - 90);
+  });
 }

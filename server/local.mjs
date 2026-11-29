@@ -17,7 +17,7 @@ const TYPES = {
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Tells the game to use this machine as its relay.
-const INJECT = "<script>window.COMET_RELAY = 'same-origin'</script>\n";
+const INJECT = "<script>window.KART_RELAY = 'same-origin'</script>\n";
 const withRelayHint = (html) => html.replace('<script', INJECT + '<script');
 
 function fileServer(root) {
@@ -76,7 +76,7 @@ function addresses() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const wanted = Number(process.argv[2]) || 8080;
   const { port } = await start({ port: wanted });
-  console.log('Comet Kart laptop mode is running.');
+  console.log('Safari Sprint laptop mode is running.');
   const ips = addresses();
   if (ips.length) {
     console.log('On each phone or tablet open:');

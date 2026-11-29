@@ -36,7 +36,7 @@ function netOptions() {
   const q = new URLSearchParams(location.search);
   if (q.get('net') === 'local') return { kind: 'local' };
   const here = location.origin.replace(/^http/, 'ws');
-  return { kind: 'relay', url: q.get('relay') || (window.COMET_RELAY === 'same-origin' ? here : RELAY_URL) };
+  return { kind: 'relay', url: q.get('relay') || (window.KART_RELAY === 'same-origin' ? here : RELAY_URL) };
 }
 
 async function open({ mode, code, profile }) {

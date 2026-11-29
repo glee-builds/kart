@@ -1,5 +1,5 @@
 {
-  "name": "comet-kart-relay",
+  "name": "safari-sprint-relay",
   "main": "worker.js",
   "compatibility_date": "2026-04-07",
   "durable_objects": {

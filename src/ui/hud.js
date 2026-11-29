@@ -42,8 +42,8 @@ export function createHud(root) {
     const g = bg.getContext('2d');
     g.lineJoin = g.lineCap = 'round';
     const path = () => { g.beginPath(); for (let i = 0; i <= px.length; i++) { const j = i % px.length; const X = px[j] * k + fit.ox, Y = fit.oz - pz[j] * k; i ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.closePath(); };
-    path(); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = S * 0.075; g.stroke();
-    path(); g.strokeStyle = 'rgba(190,215,255,.85)'; g.lineWidth = S * 0.04; g.stroke();
+    path(); g.strokeStyle = '#173f22'; g.lineWidth = S * 0.085; g.stroke();
+    path(); g.strokeStyle = '#f6dfa0'; g.lineWidth = S * 0.05; g.stroke();
     mapTrack = track;
   }
   function drawMap(view) {
@@ -54,11 +54,11 @@ export function createHud(root) {
     g.clearRect(0, 0, S, S); g.drawImage(bg, 0, 0);
     const dot = (k, r) => {
       g.beginPath(); g.arc(k.x * fit.k + fit.ox, fit.oz - k.z * fit.k, r, 0, 6.2832);
-      g.fillStyle = colorOf(k.racer); g.fill(); g.lineWidth = Math.max(1.5, r * 0.3); g.strokeStyle = '#0a0b1f'; g.stroke();
+      g.fillStyle = colorOf(k.racer); g.fill(); g.lineWidth = Math.max(1.5, r * 0.3); g.strokeStyle = '#fff'; g.stroke();
     };
     for (const k of view.karts) if (!k.isMe) dot(k, S * 0.034);
     const me = view.karts.find((k) => k.isMe);
-    if (me) { dot(me, S * 0.055); g.beginPath(); g.arc(me.x * fit.k + fit.ox, fit.oz - me.z * fit.k, S * 0.075, 0, 6.2832); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }
+    if (me) { dot(me, S * 0.055); g.beginPath(); g.arc(me.x * fit.k + fit.ox, fit.oz - me.z * fit.k, S * 0.08, 0, 6.2832); g.strokeStyle = '#3a2410'; g.lineWidth = 2.5; g.stroke(); }
   }
 
   let lastPhase = null, prevLap = 0;

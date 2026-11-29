@@ -1,4 +1,4 @@
-// Comet Kart relay on Cloudflare: one Durable Object per 4-letter room code.
+// Safari Sprint relay on Cloudflare: one Durable Object per 4-letter room code.
 // A relay passes messages along and never looks inside them.
 //
 // Protocol (same as server/relay-core.mjs)
@@ -20,7 +20,7 @@ export default {
     const url = new URL(request.url);
     const match = /^\/room\/([A-Z]{4})$/.exec(url.pathname);
     if (!match) {
-      if (url.pathname === '/') return new Response('Comet Kart relay');
+      if (url.pathname === '/') return new Response('Safari Sprint relay');
       return new Response('Not found', { status: 404 });
     }
     if (request.headers.get('Upgrade') !== 'websocket') {

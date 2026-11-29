@@ -9,10 +9,10 @@ Use this for the version on GitHub Pages, so friends on any network can join.
 1. Open a terminal in the project folder and run: `cd cloudflare && npx wrangler deploy`
 2. A browser window opens. Sign in to Cloudflare and allow it.
 3. When it finishes it prints an address ending in `workers.dev`.
-4. Copy that address into `RELAY_URL` in `src/config.js`, but start it with `wss://` instead of `https://`. Example: `wss://comet-kart-relay.something.workers.dev`
+4. Copy that address into `RELAY_URL` in `src/config.js`, but start it with `wss://` instead of `https://`. Example: `wss://safari-sprint-relay.something.workers.dev`
 5. Publish the game as usual.
 
-To check it worked, open the printed address in a browser. It should say "Comet Kart relay".
+To check it worked, open the printed address in a browser. It should say "Safari Sprint relay".
 
 ## Mode 2: Laptop mode (same wifi, no internet needed)
 

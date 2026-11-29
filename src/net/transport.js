@@ -28,7 +28,7 @@ export async function openGuest(code, net = {}) {
 // Envelope: { k: 'knock' | 'here' | 'join' | 'leave' | 'msg' | 'bye', from, to, body }
 // The host's own address is 'host'; guests get a random one.
 
-const channel = (code) => new BroadcastChannel('cometkart-' + code);
+const channel = (code) => new BroadcastChannel('safarisprint-' + code);
 let guestCount = 0;
 
 async function localHost(code) {

@@ -2,7 +2,7 @@
 // Callbacks get the profile plus `scheme` ('tilt' | 'buttons'): main.js applies it to the controls.
 import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS } from '../config.js';
 
-const KEY = 'cometkart.profile.v1';
+const KEY = 'safarisprint.profile.v1';
 const NAME_MAX = 10;
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -28,16 +28,25 @@ export const fmtTime = (t) => {
 };
 export const ordinal = (n) => ['1st', '2nd', '3rd', '4th'][n - 1] ?? `${n}th`;
 
-// Tiny kart silhouettes, one per shape, tinted with the racer colour.
-const SHAPES = {
-  classic: '<rect x="6" y="6" width="28" height="9" rx="4" fill="C"/><rect x="14" y="2" width="12" height="6" rx="3" fill="W"/>',
-  wedge: '<path d="M3 15 L12 5 L37 7 L35 15 Z" fill="C"/><rect x="18" y="3" width="9" height="5" rx="2" fill="W"/>',
-  buggy: '<rect x="4" y="8" width="32" height="7" rx="3" fill="C"/><rect x="10" y="2" width="3" height="8" fill="W"/><rect x="26" y="2" width="3" height="8" fill="W"/>',
+// Small inline drawings. Kart icons are tinted with the racer colour; animal faces sit on a team-colour disc.
+const INK = '#3a2410', WHEEL = '#3a2410', RIM = '#fff4d6';
+const KART_ART = {
+  leaf: (c) => `<path d="M4 14 C6 5 18 2 36 7 C34 14 22 17 4 14 Z" fill="#4cb85c" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 12 C15 9 25 8 33 8" fill="none" stroke="#2c8a3c" stroke-width="1.4" stroke-linecap="round"/><rect x="15" y="3" width="10" height="5" rx="2.5" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
+  log: (c) => `<rect x="4" y="6" width="32" height="10" rx="5" fill="#a8672d" stroke="${INK}" stroke-width="1.6"/><ellipse cx="34" cy="11" rx="2.6" ry="4.4" fill="#e3b06a" stroke="${INK}" stroke-width="1.2"/><path d="M9 9 H26 M9 13 H22" stroke="#7b4519" stroke-width="1.3" stroke-linecap="round"/><rect x="14" y="3" width="9" height="4" rx="2" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
+  sled: (c) => `<path d="M4 7 H35 C37 7 37 14 34 14 H6 C3 14 3 7 4 7 Z" fill="#bfe6fa" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 18 H33 C38 18 38 12 35 12" fill="none" stroke="#5b6b7a" stroke-width="2" stroke-linecap="round"/><rect x="13" y="3" width="10" height="5" rx="2.5" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
 };
 const kartSvg = (shape, color) => {
-  const s = (SHAPES[shape] ?? SHAPES.classic).replaceAll('C', color).replaceAll('W', '#e8ecff');
-  return `<svg viewBox="0 0 40 22" aria-hidden="true">${s}<circle cx="10" cy="17" r="4" fill="#12142e" stroke="#e8ecff" stroke-width="1.5"/><circle cx="30" cy="17" r="4" fill="#12142e" stroke="#e8ecff" stroke-width="1.5"/></svg>`;
+  const wheels = shape === 'sled' ? '' : `<circle cx="11" cy="17.5" r="3.6" fill="${WHEEL}" stroke="${RIM}" stroke-width="1.2"/><circle cx="29" cy="17.5" r="3.6" fill="${WHEEL}" stroke="${RIM}" stroke-width="1.2"/>`;
+  return `<svg class="ico" viewBox="0 0 40 22" aria-hidden="true">${(KART_ART[shape] ?? KART_ART.leaf)(color)}${wheels}</svg>`;
 };
+const eyes = (x1, x2, y, r = 1.7) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="${INK}"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${INK}"/><circle cx="${x1 + 0.6}" cy="${y - 0.6}" r="0.55" fill="#fff"/><circle cx="${x2 + 0.6}" cy="${y - 0.6}" r="0.55" fill="#fff"/>`;
+const FACES = {
+  cheetah: `<circle cx="9" cy="10" r="4.2" fill="#f2b137" stroke="${INK}" stroke-width="1.3"/><circle cx="31" cy="10" r="4.2" fill="#f2b137" stroke="${INK}" stroke-width="1.3"/><ellipse cx="20" cy="22" rx="12.5" ry="11.5" fill="#f7c24a" stroke="${INK}" stroke-width="1.5"/><ellipse cx="20" cy="26" rx="6.5" ry="5" fill="#fff0c2"/>${eyes(14.5, 25.5, 20)}<path d="M14.5 22 Q13 27 15.5 29 M25.5 22 Q27 27 24.5 29" fill="none" stroke="${INK}" stroke-width="1.3" stroke-linecap="round"/><path d="M17.5 24.5 h5 l-2.5 3 z" fill="${INK}"/><circle cx="12" cy="14.5" r="1" fill="#a8671b"/><circle cx="28" cy="14.5" r="1" fill="#a8671b"/><circle cx="20" cy="13" r="1" fill="#a8671b"/>`,
+  elephant: `<ellipse cx="8" cy="19" rx="6.5" ry="8.5" fill="#8fb7d6" stroke="${INK}" stroke-width="1.4"/><ellipse cx="32" cy="19" rx="6.5" ry="8.5" fill="#8fb7d6" stroke="${INK}" stroke-width="1.4"/><ellipse cx="20" cy="18" rx="11" ry="11.5" fill="#a9cbe6" stroke="${INK}" stroke-width="1.5"/>${eyes(15.5, 24.5, 16)}<path d="M16.5 22 C16.5 31 18 35 21.5 35 C23.5 35 23.5 32.5 22 32 C21 31.5 22.5 27 23.5 22 Z" fill="#a9cbe6" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>`,
+  penguin: `<ellipse cx="20" cy="21" rx="13" ry="14" fill="#34405a" stroke="${INK}" stroke-width="1.5"/><path d="M20 12 C10 12 9 24 14 29 C17 32 23 32 26 29 C31 24 30 12 20 12 Z" fill="#fff9ec"/>${eyes(15.5, 24.5, 19)}<path d="M16.5 22.5 h7 l-3.5 5 z" fill="#ff9a1f" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/><circle cx="12.5" cy="23" r="1.6" fill="#ff9aa8" opacity=".7"/><circle cx="27.5" cy="23" r="1.6" fill="#ff9aa8" opacity=".7"/>`,
+  raccoon: `<path d="M6 13 L8 3 L16 9 Z M34 13 L32 3 L24 9 Z" fill="#9aa0a8" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/><ellipse cx="20" cy="22" rx="14" ry="11.5" fill="#b3b8bf" stroke="${INK}" stroke-width="1.5"/><path d="M6.5 19 Q20 12 33.5 19 Q31 26 25 24.5 Q20 22 15 24.5 Q9 26 6.5 19 Z" fill="#3b3d48"/><ellipse cx="20" cy="27" rx="6.5" ry="5" fill="#fbfaf5"/><circle cx="14.5" cy="20.5" r="1.9" fill="#fff"/><circle cx="25.5" cy="20.5" r="1.9" fill="#fff"/><circle cx="14.8" cy="20.7" r="1" fill="${INK}"/><circle cx="25.2" cy="20.7" r="1" fill="${INK}"/><ellipse cx="20" cy="25.4" rx="2.2" ry="1.6" fill="${INK}"/>`,
+};
+const faceSvg = (id, color) => `<svg class="face" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="${color}" stroke="${INK}" stroke-width="1.6"/><g transform="translate(20 20) scale(.8) translate(-20 -20)">${FACES[id] ?? ''}</g></svg>`;
 const svgNode = (html) => { const e = h('span', { style: 'display:contents' }); e.innerHTML = html; return e; };
 
 const load = () => {
@@ -63,10 +72,13 @@ function pickers(state, onChange) {
       return b;
     }));
   };
-  racerRow.replaceChildren(...RACERS.map((r) => h('button', {
-    class: 'chip', type: 'button', 'data-id': r.id, style: `--c:${r.color}`,
-    onclick: () => { state.racer = r.id; onChange('racer'); refresh(); },
-  }, h('i', { class: 'dot' }), h('span', { class: 'nm' }, r.name))));
+  racerRow.replaceChildren(...RACERS.map((r) => {
+    const b = h('button', {
+      class: 'chip', type: 'button', 'data-id': r.id, style: `--c:${r.color}`, 'aria-label': `${r.name}, ${r.animal}`,
+      onclick: () => { state.racer = r.id; onChange('racer'); refresh(); },
+    }, svgNode(faceSvg(r.id, r.color)), h('span', { class: 'who' }, h('b', {}, r.name), h('small', {}, r.animal)));
+    return b;
+  }));
   refresh();
   return { racerRow, kartRow, refresh };
 }
@@ -138,7 +150,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
 
     const el = h('div', { class: 'screen title' },
       h('div', { class: 'left' },
-        h('div', { class: 'logo', role: 'img', 'aria-label': 'Comet Kart' }, h('span', { class: 'a' }, 'Comet'), h('span', { class: 'b' }, 'Kart')),
+        h('div', { class: 'logo', role: 'img', 'aria-label': 'Safari Sprint' }, h('span', { class: 'a' }, 'Safari'), h('span', { class: 'b' }, 'Sprint')),
         message ? h('div', { class: 'notice', role: 'status' }, message) : null,
         previewBox),
       h('div', { class: 'right panel' },
@@ -180,8 +192,8 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         if (!p) { slots.append(h('div', { class: 'slot empty' }, 'Waiting for player...')); continue; }
         const r = racerOf(p.racer), mine = p.id === session.myId;
         const s = h('div', { class: `slot${mine ? ' mine' : ''}`, style: `--c:${r.color}` });
-        s.append(svgNode(kartSvg(kartOf(p.kart).shape, r.color)),
-          h('div', { class: 'who' }, h('b', {}, p.name), h('small', {}, `${r.name} · ${kartOf(p.kart).name}`)));
+        s.append(svgNode(faceSvg(r.id, r.color)),
+          h('div', { class: 'who' }, h('b', {}, p.name), h('small', {}, r.animal)));
         if (p.isBot) s.append(h('span', { class: 'badge' }, 'CPU'));
         else if (mine) s.append(h('span', { class: 'badge you' }, 'YOU'));
         slots.append(s);
@@ -219,7 +231,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
   }
 
   const WARM = [
-    'Champion of the night! Amazing driving!',
+    'Champion of the savanna! Amazing driving!',
     'So close! What a great race!',
     'On the podium! Nicely done!',
     'You finished! Every race makes you faster!',
@@ -229,7 +241,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     const rows = karts.map((k) => {
       const r = racerOf(k.racer);
       return h('div', { class: `rrow${k.isMe ? ' me' : ''}`, style: `--c:${r.color}` },
-        h('span', { class: 'pl' }, ordinal(k.place)), h('i', { class: 'dot' }), h('span', { class: 'nm' }, k.name + (k.isMe ? ' (you)' : '')),
+        h('span', { class: 'pl' }, ordinal(k.place)), svgNode(faceSvg(r.id, r.color)), h('span', { class: 'nm' }, k.name + (k.isMe ? ' (you)' : '')),
         h('span', { class: 'line' }, WARM[Math.min((k.place ?? 4) - 1, 3)]),
         h('span', { class: 'tm' }, k.finished ? fmtTime(k.finishTime) : '--:--.-'));
     });

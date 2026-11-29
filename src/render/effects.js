@@ -7,14 +7,15 @@ let shared = null;
 function assets() {
   if (shared) return shared;
   const glow = tex.glowTexture();
-  const blobShadow = tex.canvasTexture(64, 64, (g) => {
+  const blob = (rgb, a0, a1) => tex.canvasTexture(64, 64, (g) => {
     const r = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-    r.addColorStop(0, 'rgba(0,0,0,0.65)');
-    r.addColorStop(0.6, 'rgba(0,0,0,0.35)');
-    r.addColorStop(1, 'rgba(0,0,0,0)');
+    r.addColorStop(0, `rgba(${rgb},${a0})`);
+    r.addColorStop(0.65, `rgba(${rgb},${a1})`);
+    r.addColorStop(1, `rgba(${rgb},0)`);
     g.fillStyle = r;
     g.fillRect(0, 0, 64, 64);
   });
+  const blobShadow = blob('0,0,0', 0.65, 0.35), dayShadow = blob('40,20,5', 0.85, 0.55);
   const puddle = tex.canvasTexture(128, 128, (g) => {
     const r = g.createRadialGradient(64, 64, 6, 64, 64, 62);
     r.addColorStop(0, '#9be0ff');
@@ -33,7 +34,7 @@ function assets() {
     g.fill();
   });
   shared = {
-    glow,
+    glow, blobShadow, dayShadow,
     shadowGeo: new THREE.PlaneGeometry(2.8, 3.6).rotateX(-Math.PI / 2),
     shadowMat: new THREE.MeshBasicMaterial({ map: blobShadow, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }),
     bubbleGeo: new THREE.SphereGeometry(1.95, 20, 14),
@@ -60,9 +61,35 @@ function assets() {
     padMat: new THREE.MeshBasicMaterial({ map: glow, color: '#ff7be0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }),
   };
   shared.gemEdges = new THREE.EdgesGeometry(shared.gemGeo);
+  shared.trailRgb = [0.4, 0.85, 1];
   shared.padGeo = new THREE.PlaneGeometry(4.5, 4.5).rotateX(-Math.PI / 2);
   return shared;
 }
+
+// Night glows add light; on a bright day they would wash out, so switch them to
+// normal blending with deeper colours and a stronger shadow.
+export function setTheme(L) {
+  const a = assets(), blend = L.day ? THREE.NormalBlending : THREE.AdditiveBlending;
+  const set = (m, o) => (Object.assign(m, o), (m.needsUpdate = true));
+  a.shadowMat.map = L.day ? a.dayShadow : a.blobShadow;
+  a.shadowMat.needsUpdate = true;
+  set(a.cometGlowMat, { blending: blend, opacity: L.day ? 0.55 : 1 });
+  a.cometGlowMat.color.set(L.day ? '#3aa8ff' : '#9fe8ff');
+  set(a.trailMat, { blending: blend });
+  a.trailRgb = L.day ? [0.15, 0.5, 1] : [0.4, 0.85, 1];
+  set(a.gemMat, { opacity: L.day ? 1 : 0.78, transparent: !L.day });
+  a.gemMat.color.set(L.day ? '#ff3fa6' : '#ff5ad2');
+  a.gemMat.emissive.set(L.day ? '#d01a80' : '#c0208f');
+  a.ringMat.color.set(L.day ? '#1fa8f0' : '#7cf3ff');
+  set(a.boxGlowMat, { blending: blend });
+  set(a.padMat, { blending: blend });
+  a.boxGlowMat.color.set(L.day ? '#ff5cc0' : '#ff7be0');
+  a.padMat.color.set(L.day ? '#ff5cc0' : '#ff7be0');
+  a.padMat.opacity = L.day ? 0.5 : 0.55;
+  a.boxGlowMat.userData.base = L.day ? 0.45 : 1;
+}
+// Scale for the gem halo's pulsing opacity (set by setTheme).
+export const haloBase = () => assets().boxGlowMat.userData.base ?? 1;
 
 export const makeShadow = () => {
   const a = assets(), m = new THREE.Mesh(a.shadowGeo, a.shadowMat);
@@ -88,10 +115,10 @@ export function makeComet(scene, root) {
   glow.position.y = 0.9;
   glow.visible = false;
   root.add(glow);
-  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), age = new Float32Array(N).fill(9);
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 4), age = new Float32Array(N).fill(9);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4)); // rgb + fade
   const pts = new THREE.Points(g, a.trailMat);
   pts.frustumCulled = false;
   scene.add(pts);
@@ -110,7 +137,7 @@ export function makeComet(scene, root) {
       }
       for (let i = 0; i < N; i++) {
         const f = Math.max(0, 1 - age[i] / 0.5);
-        col.set([0.4 * f, 0.85 * f, f], i * 3); // fades to black = invisible when additive
+        col.set([a.trailRgb[0], a.trailRgb[1], a.trailRgb[2], f], i * 4);
       }
       g.attributes.color.needsUpdate = g.attributes.position.needsUpdate = true;
     },

@@ -25,7 +25,7 @@ try {
   check(/^[A-Z]{4}$/.test(code), `host got room code ${code}`);
 
   const guests = [];
-  for (const racer of ['Ember', 'Tide']) {
+  for (const racer of ['Peanut', 'Waddles']) {
     const g = await open(racer);
     await g.getByRole('button', { name: racer }).first().click();
     await g.getByText('Join a race').click();
@@ -34,7 +34,7 @@ try {
     await g.getByText('Waiting for the host').waitFor({ timeout: 5000 });
     guests.push(g);
   }
-  await host.getByText('Ember').first().waitFor();
+  await host.getByText('Peanut').first().waitFor();
   check(true, 'two guests joined the lobby');
 
   await host.getByText('Start race').click();

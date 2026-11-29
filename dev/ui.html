@@ -2,11 +2,13 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Comet Kart UI test</title>
+<title>Safari Sprint UI test</title>
 <link rel="stylesheet" href="../styles.css">
 <style>
   /* stand-in for the 3D scene */
   #game { background: linear-gradient(#150a3a 0%, #5a1d6e 52%, #1b1030 52%, #0a0b1f 100%); }
+  /* ?bg=light paints a bright daytime sky and golden grass instead */
+  body.light #game { background: linear-gradient(#5fb8f2 0%, #bfe6fb 50%, #f3d77a 50%, #e2b640 100%); }
   #dev { position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%); z-index: 50; display: flex; gap: 4px; opacity: .7; }
   #dev button { font-size: 11px; padding: 2px 6px; }
   #log { position: fixed; left: 4px; bottom: 2px; z-index: 50; font: 10px monospace; color: #9f9; pointer-events: none; }
@@ -24,6 +26,7 @@ import { RACERS, KARTS, ITEMS } from '../src/config.js';
 import { buildTrack } from '../src/sim/track.js';
 import { TRACKS } from '../src/tracks/index.js';
 
+if (new URLSearchParams(location.search).get('bg') === 'light') document.body.classList.add('light');
 const ui = document.getElementById('ui'), log = (m) => (document.getElementById('log').textContent = m);
 const menus = createMenus(ui, {
   onSolo: (p) => { window.last = ['solo', p]; log('solo ' + JSON.stringify(p)); },
@@ -38,9 +41,9 @@ function fake(isHost, code) {
   const s = {
     myId: 'me', code, isHost, phase: 'lobby',
     lobby: { laps: 3, bots: true, players: [
-      { id: 'me', name: 'Kite', racer: 'kite', kart: 'zip', isHost, isBot: false },
-      { id: 'p2', name: 'Ember', racer: 'ember', kart: 'dart', isHost: !isHost, isBot: false },
-      { id: 'b1', name: 'Pip', racer: 'tide', kart: 'bumble', isBot: true },
+      { id: 'me', name: 'Dash', racer: 'cheetah', kart: 'leaf', isHost, isBot: false },
+      { id: 'p2', name: 'Peanut', racer: 'elephant', kart: 'log', isHost: !isHost, isBot: false },
+      { id: 'b1', name: 'Waddles', racer: 'penguin', kart: 'sled', isBot: true },
     ] },
     on: (n, f) => (listeners[n] ??= []).push(f),
     emit: (n) => listeners[n]?.forEach((f) => f()),
@@ -58,12 +61,12 @@ const mkKart = (i, racer, place) => {
   return { id: 'k' + i, x: track.px[j], z: track.pz[j], racer, name: RACERS.find((r) => r.id === racer).name, isMe: i === 0, isBot: i > 0, place, lap: 2, finished: false, finishTime: 0 };
 };
 function hudView(extra = {}) {
-  const karts = ['kite', 'ember', 'tide', 'gloom'].map((r, i) => mkKart(i, r, i + 1));
+  const karts = ['cheetah', 'elephant', 'penguin', 'raccoon'].map((r, i) => mkKart(i, r, i + 1));
   const me = { ...karts[0], item: 'boost', rolling: 0, lap: 2, place: 2, ...extra.me };
   return { phase: 'racing', time: 47.3, laps: 3, track, karts, ...extra, me };
 }
 function resultsView() {
-  const karts = ['ember', 'kite', 'tide', 'gloom'].map((r, i) => ({ ...mkKart(i, r, i + 1), isMe: r === 'kite', finished: true, finishTime: 71.4 + i * 4.3, name: r === 'gloom' ? 'Baron Gloom' : r[0].toUpperCase() + r.slice(1) }));
+  const karts = ['elephant', 'cheetah', 'penguin', 'raccoon'].map((r, i) => ({ ...mkKart(i, r, i + 1), isMe: r === 'cheetah', finished: true, finishTime: 71.4 + i * 4.3, name: RACERS.find((x) => x.id === r).name }));
   return { karts };
 }
 
@@ -76,7 +79,7 @@ const screens = {
   hud: () => {
     window.__over = {};
     menus.hide(); hud.show(); controls.show(); controls.setAutoGas(false); controls.setScheme('buttons');
-    hud.toast('Kite joined');
+    hud.toast('Peanut joined');
   },
   hudtilt: () => { screens.hud(); controls.setAutoGas(true); controls.setScheme('tilt'); },
   count: () => { screens.hud(); window.__over = { phase: 'countdown', time: -2.4 }; },
