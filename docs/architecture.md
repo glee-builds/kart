@@ -1,6 +1,6 @@
 # How Comet Kart is put together
 
-Plain HTML, CSS and JavaScript modules. No framework, no build step. Three.js and PeerJS are copied into `vendor/`.
+Plain HTML, CSS and JavaScript modules. No framework, no build step. Three.js is copied into `vendor/`.
 
 ## Layers
 
@@ -87,7 +87,7 @@ view = { phase, time, laps, track, karts: [kart + { name, racer, kartId, isMe, i
 ```
 Solo play is a host session nobody joined. The host runs the sim and sends snapshots `SNAP_HZ` times a second; guests send input, draw other karts a moment in the past (interpolated), and predict their own kart with `stepKart`, easing toward the host's answer.
 
-`net` option: `{ kind: 'peer' | 'local', signal }`. `local` uses BroadcastChannel between tabs of one browser (tests, no network). `peer` uses PeerJS; `signal` overrides the signalling server (tests run their own).
+`net` option: `{ kind: 'relay', url }` or `{ kind: 'local' }`. `relay` is a WebSocket to a relay that passes messages between the host and the guests (a Cloudflare Worker, or a laptop running `npm run local`; see `docs/multiplayer.md`). `local` uses BroadcastChannel between tabs of one browser, for tests.
 
 ### render/renderer.js
 `createRenderer(canvas) -> { setTrack(track), render(view, dt), resize(), dispose() }`

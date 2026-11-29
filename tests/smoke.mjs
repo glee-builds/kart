@@ -4,7 +4,8 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const URL = (process.env.KART_URL || 'http://localhost:8000') + '/?net=local';
+// KART_QUERY='' against `npm run local` exercises the real relay instead.
+const URL = (process.env.KART_URL || 'http://localhost:8000') + '/' + (process.env.KART_QUERY ?? '?net=local');
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 844, height: 390 } });
 const errors = [];

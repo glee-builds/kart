@@ -45,8 +45,12 @@ async function open({ mode, code, profile }) {
   if (profile.scheme === 'tilt') controls.enableTilt().then((ok) => controls.setScheme(ok ? 'tilt' : 'buttons'));
   else controls.setScheme('buttons');
 
+  const net = netOptions();
+  if (mode !== 'solo' && net.kind === 'relay' && !net.url) {
+    return menus.showTitle('Racing together is not set up yet. "Race now" works.');
+  }
   try {
-    session = await createSession({ mode, code, profile, net: netOptions() });
+    session = await createSession({ mode, code, profile, net });
   } catch (err) {
     return menus.showTitle(err.message || 'Could not connect. Try again.');
   }
@@ -57,9 +61,18 @@ async function open({ mode, code, profile }) {
   onPhase(session.phase);
 }
 
+// Tilt steering means nobody touches the screen, so stop it from dimming
+// mid-race. Not every browser has this; the race goes on without it.
+let wake = null;
+function keepAwake(on) {
+  if (on && !wake) navigator.wakeLock?.request('screen').then((w) => (wake = w), () => {});
+  if (!on && wake) wake.release().then(() => (wake = null), () => (wake = null));
+}
+
 function onPhase(phase) {
   const wasRacing = racing;
   racing = phase === 'countdown' || phase === 'racing';
+  keepAwake(racing);
   if (phase === 'lobby') {
     hud.hide();
     controls.hide();
@@ -78,6 +91,7 @@ function onPhase(phase) {
 function leave(message) {
   session = null;
   racing = false;
+  keepAwake(false);
   hud.hide();
   controls.hide();
   renderer.setTrack(backdrop);
