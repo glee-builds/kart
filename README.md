@@ -9,6 +9,13 @@ A small, original kart racer that runs in the browser. Up to four players on the
 - **Ramps and secret paths:** drive over a ramp to fly for a moment and land with a boost. Drive in the outer part of the road at a hidden path's entrance and the kart is carried along a shortcut. To add a track, copy a file in `src/tracks/` and read the header comment at the top of `savanna-loop.js`.
 - Race as one of four animal racers (Dash the cheetah cub, Peanut the baby elephant, Waddles the penguin, Bandit the raccoon) in a Leaf Buggy, Log Racer or Ice Sled. Computer racers take the name of the animal they drive.
 
+## Rocket starts, slipstream, cups and records
+
+- **Rocket start:** while the numbers count down, hold Brake (the on-screen Brake button, or Down on a keyboard) and let go just after GO for a burst of speed. With Auto accelerate off, press Gas just after GO instead. Let go too early or too late and the kart simply starts normally. A short hint shows during the countdown until you have done three rocket starts.
+- **Slipstream:** drive close behind another kart, in its path, and a small meter near your place fills. When it is full the kart gets a little extra speed until you pull out or pass.
+- **Cup:** the host switches on "Cup: all tracks" in the lobby. The group races every track in the order shown on the track cards. Points go by finishing place (10, 7, 5, 3), CPU racers included. The host taps "Next race" after each one; after the last race the final standings show a winner and a cup.
+- **Best times and trophies:** your best race time and best lap on each track, and a gold, silver or bronze trophy for your best finish (1st, 2nd or 3rd), show on the track cards. They are saved on this device only and are never sent anywhere.
+
 ## Play
 
 - **Alone:** open the page, press "Race now", pick a track (it remembers your last choice) and press "Start race".

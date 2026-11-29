@@ -8,8 +8,8 @@ const noop = () => {};
 
 const REFUSALS = {
   4009: () => Object.assign(new Error('That room code is already in use'), { code: 'taken' }),
-  4004: () => new Error('Room not found'),
-  4003: () => new Error('Room is full'),
+  4004: () => Object.assign(new Error('Room not found'), { code: 'notfound' }),
+  4003: () => Object.assign(new Error('Room is full'), { code: 'full' }),
 };
 
 // Opens the socket and settles once the relay either keeps it open (first
@@ -74,7 +74,9 @@ export async function openGuest(code, net) {
   };
   ws.onclose = (e) => {
     if (closedByUs) return;
-    onClose(e.code === 4001 ? 'The host left the race' : 'Connection lost');
+    // 4001 host left, 4003 full, 4004 not found: the relay meant it. Anything else is a dropped
+    // connection, and the second argument (final) tells the session whether to try again.
+    onClose(e.code === 4001 ? 'The host left the race' : 'Connection lost', e.code === 4001 || e.code === 4003 || e.code === 4004);
   };
   return {
     onMessage: (fn) => { onMessage = fn; },

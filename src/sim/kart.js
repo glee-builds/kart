@@ -1,7 +1,7 @@
 // One kart, one step. Depends only on its arguments, so a guest can use it to
 // predict its own kart. Conventions: heading h, forward = (sin h, cos h);
 // steer +1 is RIGHT, which makes h smaller.
-import { PHYS, ITEMS, KARTS, RACERS, CATCH_UP, RAMP, SHORTCUT, ASSIST } from '../config.js';
+import { PHYS, ITEMS, KARTS, RACERS, CATCH_UP, RAMP, SHORTCUT, ASSIST, DRAFT } from '../config.js';
 import { locate, gridSlot, lapDelta, pointAt } from './track.js';
 import { guide } from './assist.js';
 
@@ -43,8 +43,8 @@ export function kartSpec(player, laps = Infinity) {
   };
 }
 
-// Top speed on a clear road, with the help a trailing kart gets.
-export const cruise = (kart, spec) => spec.maxSpeed * (1 + CATCH_UP.speed * spec.catchUp * (kart.help || 0) + (kart.surge || 0));
+// Top speed on a clear road, with the help a trailing kart gets and its slipstream.
+export const cruise = (kart, spec) => spec.maxSpeed * (1 + CATCH_UP.speed * spec.catchUp * (kart.help || 0) + (kart.surge || 0) + DRAFT.speed * (kart.draft || 0));
 
 // A kart on the starting grid. Needs the track to find its slot.
 export function makeKart(id, slot, track) {
@@ -62,6 +62,7 @@ export function makeKart(id, slot, track) {
     slow: 0, // seconds of capped top speed (bees, rain)
     safe: 0, // seconds after a hit when nothing else can hit this kart
     help: 0, // 0..1, how far behind the leader (the race sets it): adds top speed
+    draft: 0, // 0..1, how charged the slipstream is (the race sets it): adds top speed
     lane: clamp(loc.lat / track.half, -1, 1),
     pad: -1, // boost pad being touched, so one pass counts once
     air: 0, // seconds left in the air after a ramp
@@ -133,8 +134,10 @@ export function stepKart(kart, input, track, spec, dt) {
   if (flying) {
     // coasting through the air
   } else if (inp.brake) {
-    // Brake while moving forward, then back up from a standstill.
+    // Brake while moving forward, then back up from a standstill (not on the
+    // grid: a kart still behind the line holds its place, so a rocket start can wait).
     if (v > 0.5) v = Math.max(0, v - spec.brake * dt);
+    else if (kart.prog < 0) v = Math.max(0, v - spec.brake * dt);
     else v = Math.max(-spec.reverseMax, v - spec.accel * dt);
   } else if (inp.gas) {
     if (v < 0) v = Math.min(top, v + spec.brake * dt); // turn around quickly

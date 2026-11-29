@@ -1,9 +1,12 @@
 // What the host and the guests say to each other, and small helpers both sides share.
 //
-// guest -> host   hello {profile}   profile {patch}   input {s,g,b,u,ts}   bye
+// guest -> host   hello {profile, id?, token}   profile {patch}   input {s,g,b,u,ts}   bye
+//                 (`token` is a random secret the guest keeps; with `id` it claims its old seat back
+//                 after a dropped connection. `bye` means the guest really left.)
 // host -> guest   welcome {id,code,lobby}   full / busy {}   lobby {lobby,note}
 //                 start {trackId,laps,players}   snap {...see encodeSnap}
 //                 toLobby   closed {reason}
+// The lobby may carry `cup` (null, or { round, of, order, points, last, done }); see session.js.
 // Every message is a plain JSON object with its kind in `t`.
 import { RACERS, KARTS, DEFAULT_PROFILE } from '../config.js';
 
@@ -15,6 +18,14 @@ export function makeRoomCode(rand = Math.random) {
   for (let i = 0; i < 4; i++) code += CODE_ALPHABET[Math.floor(rand() * CODE_ALPHABET.length)];
   return code;
 }
+
+// A guest's secret for reclaiming its seat. Not a password, just hard to guess by accident.
+export function makeToken() {
+  const c = globalThis.crypto;
+  if (c && c.randomUUID) return c.randomUUID();
+  return Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join('');
+}
+export const cleanToken = (t) => (typeof t === 'string' && t.length >= 8 && t.length <= 64 ? t : null);
 
 export const normalizeCode = (code) => String(code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 
@@ -40,7 +51,7 @@ export function cleanInput(i = {}, into = {}) {
 
 // Kart state travels as a flat array in this order (smaller than keyed objects).
 export const KART_FIELDS = ['x', 'z', 'h', 'v', 'steer', 's', 'lat', 'hint', 'prog', 'lap', 'place',
-  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'lane', 'pad', 'air', 'cut', 'cutT'];
+  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'draft', 'lane', 'pad', 'air', 'cut', 'cutT'];
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const pack = (v) => (typeof v === 'number' ? r3(v) : v);

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import * as tex from './textures.js';
 
-let shared = null;
+let shared = null, dayLook = false, streakRgb = [1, 1, 1];
 function assets() {
   if (shared) return shared;
   const glow = tex.glowTexture();
@@ -55,9 +55,11 @@ function assets() {
     gemMat: new THREE.MeshLambertMaterial({ color: '#ff5ad2', emissive: '#c0208f', emissiveIntensity: 0.8, flatShading: true, transparent: true, opacity: 0.78 }),
     edgeMat: new THREE.LineBasicMaterial({ color: '#ffe6fb' }),
     sparkMat: new THREE.MeshBasicMaterial({ color: '#fff7c2' }),
+    sparkGeo: new THREE.OctahedronGeometry(0.3, 0),
     ringGeo: new THREE.TorusGeometry(1.15, 0.045, 6, 28),
     ringMat: new THREE.MeshBasicMaterial({ color: '#7cf3ff' }),
     boxGlowMat: new THREE.SpriteMaterial({ map: glow, color: '#ff7be0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }),
+    streakMat: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     padMat: new THREE.MeshBasicMaterial({ map: glow, color: '#ff7be0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }),
   };
   shared.gemEdges = new THREE.EdgesGeometry(shared.gemGeo);
@@ -69,6 +71,7 @@ function assets() {
 // Night glows add light; on a bright day they would wash out, so switch them to
 // normal blending with deeper colours and a stronger shadow.
 export function setTheme(L) {
+  dayLook = L.day;
   const a = assets(), blend = L.day ? THREE.NormalBlending : THREE.AdditiveBlending;
   const set = (m, o) => (Object.assign(m, o), (m.needsUpdate = true));
   a.shadowMat.map = L.day ? a.dayShadow : a.blobShadow;
@@ -81,6 +84,8 @@ export function setTheme(L) {
   a.gemMat.color.set(L.day ? '#ff3fa6' : '#ff5ad2');
   a.gemMat.emissive.set(L.day ? '#d01a80' : '#c0208f');
   a.ringMat.color.set(L.day ? '#1fa8f0' : '#7cf3ff');
+  set(a.streakMat, { blending: blend });
+  streakRgb = L.day ? [1, 0.97, 0.88] : [0.7, 0.85, 1];
   set(a.boxGlowMat, { blending: blend });
   set(a.padMat, { blending: blend });
   a.boxGlowMat.color.set(L.day ? '#ff5cc0' : '#ff7be0');
@@ -101,7 +106,7 @@ export const makeShadow = () => {
 // Dust and leaves: one pool of soft round points for the whole scene. Each has a
 // colour, a size-fixed sprite and a fading alpha; `emit` reuses the oldest slot.
 export function makeDust(scene) {
-  const N = 120, pos = new Float32Array(N * 3), col = new Float32Array(N * 4), vel = new Float32Array(N * 3), life = new Float32Array(N), span = new Float32Array(N), grow = new Float32Array(N);
+  const N = 120, pos = new Float32Array(N * 3), col = new Float32Array(N * 4), vel = new Float32Array(N * 3), life = new Float32Array(N), span = new Float32Array(N);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 4));
@@ -110,20 +115,31 @@ export function makeDust(scene) {
   pts.frustumCulled = false;
   scene.add(pts);
   const c = new THREE.Color();
-  let next = 0;
+  let next = 0, limit = N, live = 0;
   for (let i = 0; i < N; i++) pos[i * 3 + 1] = -50;
   return {
+    // Share of the pool in use (the quality governor lowers it). Slots beyond it are cleared.
+    setShare(f) {
+      limit = Math.max(8, Math.round(N * f));
+      for (let i = limit; i < N; i++) (life[i] = 0), (pos[i * 3 + 1] = -50);
+      next %= limit;
+      g.setDrawRange(0, limit);
+      g.attributes.position.needsUpdate = true;
+    },
     emit(x, y, z, vx, vy, vz, color, secs = 0.8) {
-      const i = next;
-      next = (next + 1) % N;
-      pos.set([x, y, z], i * 3);
-      vel.set([vx, vy, vz], i * 3);
+      const i = next, p = i * 3;
+      next = (next + 1) % limit;
+      pos[p] = x; pos[p + 1] = y; pos[p + 2] = z;
+      vel[p] = vx; vel[p + 1] = vy; vel[p + 2] = vz;
       c.set(color);
-      col.set([c.r, c.g, c.b, 0.8], i * 4);
+      col[i * 4] = c.r; col[i * 4 + 1] = c.g; col[i * 4 + 2] = c.b; col[i * 4 + 3] = 0.8;
       life[i] = span[i] = secs;
+      live++;
     },
     update(dt) {
-      for (let i = 0; i < N; i++) {
+      if (!live) return; // nothing flying: no work and no upload
+      let any = 0;
+      for (let i = 0; i < limit; i++) {
         if (life[i] <= 0) continue;
         life[i] -= dt;
         const k = Math.max(0, life[i] / span[i]);
@@ -132,7 +148,9 @@ export function makeDust(scene) {
         if (pos[i * 3 + 1] < 0.1) (pos[i * 3 + 1] = 0.1), (vel[i * 3 + 1] = 0);
         col[i * 4 + 3] = k * 0.8;
         if (life[i] <= 0) pos[i * 3 + 1] = -50;
+        else any++;
       }
+      live = any;
       g.attributes.position.needsUpdate = true;
       g.attributes.color.needsUpdate = true;
     },
@@ -167,24 +185,28 @@ export function makeComet(scene, root) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 4)); // rgb + fade
   const pts = new THREE.Points(g, a.trailMat);
   pts.frustumCulled = false;
+  pts.visible = false;
   scene.add(pts);
-  let head = 0, acc = 0;
+  let head = 0, acc = 0, quiet = 9;
   return {
-    update(dt, x, z, on) {
+    update(dt, x, z, on, rate = 1) {
       glow.visible = on;
-      if (on) glow.scale.setScalar(5 + Math.sin(performance.now() * 0.02) * 0.5);
+      if (on) (glow.scale.setScalar(5 + Math.sin(performance.now() * 0.02) * 0.5), (quiet = 0));
+      else if ((quiet += dt) > 0.55) return (pts.visible = false); // trail has faded: no draw, no work
       acc += dt;
       for (let i = 0; i < N; i++) age[i] += dt;
-      if (on && acc > 0.025) {
+      if (on && acc > 0.025 / rate) {
         acc = 0;
         head = (head + 1) % N;
-        pos.set([x, 0.9, z], head * 3);
+        pos[head * 3] = x; pos[head * 3 + 1] = 0.9; pos[head * 3 + 2] = z;
         age[head] = 0;
       }
+      const [r, gr, b] = a.trailRgb;
       for (let i = 0; i < N; i++) {
-        const f = Math.max(0, 1 - age[i] / 0.5);
-        col.set([a.trailRgb[0], a.trailRgb[1], a.trailRgb[2], f], i * 4);
+        col[i * 4] = r; col[i * 4 + 1] = gr; col[i * 4 + 2] = b;
+        col[i * 4 + 3] = Math.max(0, 1 - age[i] / 0.5);
       }
+      pts.visible = true;
       g.attributes.color.needsUpdate = g.attributes.position.needsUpdate = true;
     },
     dispose() { scene.remove(pts); g.dispose(); },
@@ -204,17 +226,41 @@ export function makeTag(name, color) {
 
 // Floating crystal with a spark inside and a ring that orbits it.
 export function makeBox() {
-  const a = assets(), g = new THREE.Group(), inner = new THREE.Group();
-  inner.add(new THREE.Mesh(a.gemGeo, a.gemMat), new THREE.LineSegments(a.gemEdges, a.edgeMat), new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), a.sparkMat));
+  const a = assets(), g = new THREE.Group(), inner = new THREE.Group(), spark = new THREE.Mesh(a.sparkGeo, a.sparkMat);
+  spark.visible = !dayLook; // by day the gem is opaque and hides it
+  inner.add(new THREE.Mesh(a.gemGeo, a.gemMat), new THREE.LineSegments(a.gemEdges, a.edgeMat), spark);
   const ring = new THREE.Mesh(a.ringGeo, a.ringMat);
   ring.rotation.x = Math.PI / 2.4;
   const halo = new THREE.Sprite(a.boxGlowMat);
   halo.scale.setScalar(3.4);
-  const pad = new THREE.Mesh(a.padGeo, a.padMat);
-  pad.position.y = 0.06;
-  g.add(inner, ring, halo, pad);
-  g.userData = { inner, ring, halo, pad, sc: 0, vel: 0 };
+  g.add(inner, ring, halo);
+  g.userData = { inner, ring, halo, sc: 0, vel: 0 };
   return g;
+}
+
+// The glow on the ground under every box: one instanced mesh for all of them (one draw call).
+export function makePadPool(scene) {
+  const a = assets(), cap = 32, mesh = new THREE.InstancedMesh(a.padGeo, a.padMat, cap), o = new THREE.Object3D();
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  scene.add(mesh);
+  let n = 0;
+  return {
+    begin() { n = 0; },
+    add(x, z, sc) {
+      if (n >= cap) return;
+      o.position.set(x, 0.07, z);
+      o.scale.setScalar(sc);
+      o.updateMatrix();
+      mesh.setMatrixAt(n++, o.matrix);
+    },
+    end() {
+      mesh.count = n;
+      mesh.visible = n > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose() { scene.remove(mesh); mesh.dispose(); },
+  };
 }
 
 // A glossy blob; its outline is jittered a little differently per id.
@@ -514,3 +560,54 @@ export const HAZARD_VISUALS = {
     },
   },
 };
+
+// Slipstream: a few faint speed streaks drifting back past the player's kart while it sits in
+// another kart's draft. One mesh, one draw call, a fixed pool of thin tapered triangles whose
+// positions are rewritten each frame (no allocation). `share` is how much of the pool the
+// quality level allows.
+export function makeStreaks(scene) {
+  const N = 14, pos = new Float32Array(N * 9), col = new Float32Array(N * 12);
+  const lat = new Float32Array(N), hgt = new Float32Array(N), phase = new Float32Array(N), len = new Float32Array(N), rate = new Float32Array(N);
+  for (let i = 0; i < N; i++) { // a fixed, even-looking scatter around the kart
+    const u = (i * 0.6180339) % 1, side = i % 2 ? 1 : -1;
+    lat[i] = side * (1.3 + ((i * 0.37) % 1) * 2.2);
+    hgt[i] = 0.35 + u * 1.6;
+    phase[i] = (i * 0.2713) % 1;
+    len[i] = 2.2 + ((i * 0.53) % 1) * 2.4;
+    rate[i] = 1.1 + ((i * 0.29) % 1) * 0.7;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  const mesh = new THREE.Mesh(g, assets().streakMat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 5;
+  mesh.visible = false;
+  scene.add(mesh);
+  let cur = 0;
+  return {
+    update(me, camPos, t, dt, share = 1) {
+      const d = me && me.draft > 0.3 ? Math.min(1, me.draft) : 0;
+      cur += ((d ? 0.25 + 0.75 * ((d - 0.3) / 0.7) : 0) - cur) * Math.min(1, dt * 6);
+      if (cur < 0.03) return (mesh.visible = false);
+      const n = Math.max(1, Math.round(N * share * (0.45 + 0.55 * cur))), fx = Math.sin(me.h), fz = Math.cos(me.h), lx = fz, lz = -fx, [r, gr, b] = streakRgb;
+      for (let i = 0; i < n; i++) {
+        const ph = (phase[i] + t * rate[i]) % 1, f = 5 - ph * 15, y = hgt[i], l = len[i] * (0.7 + 0.5 * cur);
+        const ax = me.x + fx * f + lx * lat[i], az = me.z + fz * f + lz * lat[i];
+        const tx = camPos.x - ax, ty = camPos.y - y, tz = camPos.z - az;
+        let wx = -fz * ty, wy = fz * tx - fx * tz, wz = fx * ty; // forward x toward-camera: the streak's width axis
+        const wl = Math.hypot(wx, wy, wz) || 1, k = 0.055 / wl;
+        wx *= k; wy *= k; wz *= k;
+        const o = i * 9, c = i * 12, a = Math.sin(Math.PI * ph) * 0.5 * cur;
+        pos[o] = ax - wx; pos[o + 1] = y - wy; pos[o + 2] = az - wz;
+        pos[o + 3] = ax + wx; pos[o + 4] = y + wy; pos[o + 5] = az + wz;
+        pos[o + 6] = ax + fx * l; pos[o + 7] = y; pos[o + 8] = az + fz * l;
+        for (let v = 0; v < 3; v++) (col[c + v * 4] = r), (col[c + v * 4 + 1] = gr), (col[c + v * 4 + 2] = b), (col[c + v * 4 + 3] = v < 2 ? a : 0);
+      }
+      g.setDrawRange(0, n * 3);
+      g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
+      mesh.visible = true;
+    },
+    dispose() { scene.remove(mesh); g.dispose(); },
+  };
+}

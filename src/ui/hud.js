@@ -9,21 +9,33 @@ const HINT_KEY = 'safarisprint.itemhint.v1';
 const hintCount = () => { try { return +localStorage.getItem(HINT_KEY) || 0; } catch { return 0; } };
 const hintSeen = () => { try { localStorage.setItem(HINT_KEY, String(hintCount() + 1)); } catch { /* ignore */ } };
 
+// Rocket starts earned and Slipstream notes shown: the coaching stops after a few, so it never nags.
+const ROCKET_KEY = 'safarisprint.rockets.v1', DRAFT_KEY = 'safarisprint.drafthint.v1';
+const count = (k) => { try { return +localStorage.getItem(k) || 0; } catch { return 0; } };
+const bump = (k) => { try { localStorage.setItem(k, String(count(k) + 1)); } catch { /* ignore */ } };
+const COACH_UNTIL = 3, DRAFT_NOTES = 3;
+const LINK_TEXT = { stalled: 'Waiting for the host\u2019s device\u2026', reconnecting: 'Reconnecting\u2026' };
+
 // onExit() runs when the exit button is tapped (main.js answers with openSheet(...));
 // onLeave() and onLobby() run from the sheet's buttons.
-export function createHud(root, { onExit, onLeave, onLobby } = {}) {
+// onCoach(text, 'brake' | 'gas') shows the start prompt beside that touch button (null clears it) and returns true when it did;
+// otherwise the HUD shows the prompt itself.
+export function createHud(root, { onExit, onLeave, onLobby, onCoach } = {}) {
   const el = h('div', 'hud');
   el.hidden = true;
   const placeNum = h('b', null, '1st'), placeOf = h('span', null, 'of 4');
   const place = h('div', 'place'); place.append(placeNum, placeOf);
   const lapEl = h('span', null, 'Lap 1/3'), timeEl = h('span', null, '0:00.0');
   const pill = h('div', 'pill'); pill.append(lapEl, timeEl);
-  const tl = h('div', 'tl'); tl.append(place, pill);
+  const draftFill = h('b'), draftEl = h('div', 'draft'); draftEl.append(h('span', null, 'Slipstream'), h('i')); draftEl.lastChild.append(draftFill);
+  const tl = h('div', 'tl'); tl.append(place, pill, draftEl);
   const slot = h('div', 'itemslot'); slot.setAttribute('aria-label', 'Item');
   const mini = h('div', 'mini'); const cv = h('canvas'); mini.append(cv);
   const tr = h('div', 'tr'); tr.append(slot, mini);
   const banner = h('div', 'banner');
   const toasts = h('div', 'toasts');
+  const coach = h('div', 'coach'); coach.hidden = true; // start prompt when there are no touch buttons to hang it on
+  const link = h('div', 'link'); link.hidden = true; link.setAttribute('role', 'status');
   const exit = h('button', 'exitbtn'); exit.type = 'button'; exit.setAttribute('aria-label', 'Leave the race');
   exit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" fill="none"/></svg><span>Exit</span>';
   exit.addEventListener('click', () => onExit?.());
@@ -49,7 +61,7 @@ export function createHud(root, { onExit, onLeave, onLobby } = {}) {
   }
   function closeSheet() { sheet.hidden = true; }
 
-  el.append(tl, tr, exit, banner, toasts, sheet);
+  el.append(tl, tr, exit, banner, toasts, coach, link, sheet);
   root.append(el);
 
   const last = {};
@@ -120,13 +132,30 @@ export function createHud(root, { onExit, onLeave, onLobby } = {}) {
     else if (view.phase === 'racing' && view.laps > 1 && me.lap === view.laps && prevLap === view.laps - 1) flash('Final lap!', 'show');
     prevLap = me.lap; lastPhase = view.phase;
 
+    // Slipstream meter: fills as the draft charges, in steps of 5% so it is not rewritten every frame.
+    const d = Math.round(Math.max(0, Math.min(1, +me.draft || 0)) * 20);
+    set('draft', d, (v) => { draftFill.style.width = `${v * 5}%`; draftEl.classList.toggle('on', v > 0); draftEl.classList.toggle('full', v >= 20); });
+
+    // Start coaching: until three rocket starts are earned, say what to do while the numbers count down.
+    set('coach', view.phase === 'countdown' && rockets < COACH_UNTIL ? (autoGas ? 'brake' : 'gas') : '', (v) => {
+      const text = v === 'brake' ? 'Hold BRAKE, let go on GO!' : v === 'gas' ? 'Press GAS on GO!' : null;
+      const onButton = onCoach?.(text, v) === true;
+      coach.hidden = !text || onButton;
+      if (text && !onButton) coach.textContent = v === 'brake' ? 'Hold DOWN, let go on GO!' : 'Press UP on GO!';
+    });
+
     drawMap(view);
   }
+
+  let autoGas = true, rockets = count(ROCKET_KEY);
 
   // Race events for the player's own kart: a cheerful note the first few times a secret path is found.
   const SECRET_KEY = 'safarisprint.secrethint.v1';
   function onEvent(e, myId) {
-    if (e?.type !== 'secret' || e.id !== myId) return;
+    if (e?.id !== myId) return;
+    if (e.type === 'rocket') { rockets++; bump(ROCKET_KEY); onCoach?.(null); coach.hidden = true; return hud.toast('Rocket start!', 1800); }
+    if (e.type === 'draft') { if (count(DRAFT_KEY) < DRAFT_NOTES) { bump(DRAFT_KEY); hud.toast('Slipstream!', 1800); } return; }
+    if (e.type !== 'secret') return;
     let n = 0; try { n = +localStorage.getItem(SECRET_KEY) || 0; } catch { /* ignore */ }
     if (n >= 3) return;
     try { localStorage.setItem(SECRET_KEY, String(n + 1)); } catch { /* ignore */ }
@@ -135,10 +164,13 @@ export function createHud(root, { onExit, onLeave, onLobby } = {}) {
 
   const hud = {
     update, onEvent,
+    setAutoGas(v) { autoGas = !!v; },
+    // 'ok' | 'stalled' | 'reconnecting': a calm note while the host's device is out of reach
+    setLink(state) { const t = LINK_TEXT[state]; link.hidden = !t; link.textContent = t ?? ''; },
     openSheet, closeSheet,
     get sheetOpen() { return !sheet.hidden; },
-    show() { el.hidden = false; closeSheet(); for (const k of Object.keys(last)) delete last[k]; lastPhase = null; prevLap = 0; banner.className = 'banner'; },
-    hide() { el.hidden = true; closeSheet(); for (const t of [...toasts.children]) t.remove(); },
+    show() { el.hidden = false; closeSheet(); for (const k of Object.keys(last)) delete last[k]; lastPhase = null; prevLap = 0; banner.className = 'banner'; rockets = count(ROCKET_KEY); },
+    hide() { el.hidden = true; closeSheet(); onCoach?.(null); link.hidden = true; for (const t of [...toasts.children]) t.remove(); },
     toast(text, ms = 2600) {
       const t = h('div', 'toast', text); toasts.append(t);
       setTimeout(() => t.remove(), ms);

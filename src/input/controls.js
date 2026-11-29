@@ -46,8 +46,9 @@ export function createControls(root) {
   };
   const itemBtn = mk('cb-item', 'use', '<span class="ic">Item</span><span class="cap"></span>');
   const itemIc = itemBtn.querySelector('.ic'), itemCap = itemBtn.querySelector('.cap');
-  mk('cb-brake', 'brake', 'Brake');
-  mk('cb-gas', 'gas', 'Gas');
+  const brakeBtn = mk('cb-brake', 'brake', 'Brake');
+  const gasBtn = mk('cb-gas', 'gas', 'Gas');
+  const coachEl = document.createElement('span'); coachEl.className = 'coach';
   mk('cb-left', 'left', ICON.left);
   mk('cb-right', 'right', ICON.right);
   root.append(el);
@@ -106,6 +107,15 @@ export function createControls(root) {
       itemIc.textContent = icon || 'Item';
       itemCap.textContent = icon ? (holding ? 'Holding' : 'Hold') : '';
       itemBtn.classList.toggle('has', !!icon); itemBtn.classList.toggle('holding', !!icon && !!holding);
+    },
+    // A short prompt above the Brake button (or the Gas button when gas is not automatic); null clears it.
+    // Returns true when it is showing, false when there are no touch buttons to hang it on.
+    setCoach(text, which = 'brake') {
+      coachEl.remove();
+      if (!text || el.hidden) return false;
+      coachEl.textContent = text;
+      (which === 'gas' ? gasBtn : brakeBtn).append(coachEl);
+      return true;
     },
     calibrate() { if (raw != null) { zero = level(raw); tilt = 0; } },
     setAutoGas(v) { autoGas = !!v; paint(); },

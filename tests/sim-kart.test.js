@@ -55,6 +55,7 @@ test('steer +1 turns right (heading decreases), steering wheel is smoothed', () 
 
 test('braking from a standstill reverses, coasting slows down', () => {
   const k = makeKart('a', 0, track), sp = spec();
+  k.prog = 5; // past the line (a kart still on the grid holds its place instead)
   for (let i = 0; i < 60; i++) stepKart(k, { brake: 1 }, track, sp, DT);
   assert.ok(k.v < -1 && k.v >= -sp.reverseMax - 1e-9);
   const c = makeKart('c', 0, track);

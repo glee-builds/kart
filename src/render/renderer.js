@@ -6,12 +6,31 @@ import { buildScenery, look } from './scenery.js';
 import { buildKart } from './models.js';
 import { createCamera } from './camera.js';
 import * as fx from './effects.js';
+import * as tex from './textures.js';
 
 const TAU = Math.PI * 2;
 
+// Quality levels. `pr` caps the device pixel ratio, `parts` scales dust and trail counts,
+// `streak` scales the slipstream streaks, `aniso` is the texture filtering. Scenery thinning
+// for each level lives in scenery.js (SCENERY_Q).
+const LEVELS = ['low', 'medium', 'high'];
+const PRESET = {
+  high: { pr: 2, parts: 1, streak: 1, aniso: 4 },
+  medium: { pr: 1.5, parts: 0.5, streak: 0.6, aniso: 2 },
+  low: { pr: 1, parts: 0.25, streak: 0.3, aniso: 1 },
+};
+const KEY = 'safariSprint.quality';
+const STEP_DOWN_MS = 26, CALM_MS = 15, WINDOW_MS = 2000, CALM_NEEDED_MS = 20000, SETTLE_MS = 2000;
+const readSaved = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+const writeSaved = (v) => { try { localStorage.setItem(KEY, v); } catch { /* private mode: just forget it */ } };
+
 export function createRenderer(canvas) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const params = new URLSearchParams(location.search), debug = params.has('stats');
+  const pinned = LEVELS.includes(params.get('quality')) ? params.get('quality') : null;
+  let level = pinned ?? (LEVELS.includes(readSaved()) ? readSaved() : 'high');
+  let preset = PRESET[level];
+  gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pr));
   const scene = new THREE.Scene();
   const cam = createCamera();
   const dust = fx.makeDust(scene);
@@ -28,11 +47,57 @@ export function createRenderer(canvas) {
   function resize() {
     const cw = canvas.clientWidth || canvas.width, ch = canvas.clientHeight || canvas.height;
     if (!cw || !ch) return;
-    gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pr));
     gl.setSize(cw, ch, false);
     cam.setAspect(cw / ch);
     w = cw;
     h = ch;
+  }
+
+  const streaks = fx.makeStreaks(scene), pads = fx.makePadPool(scene);
+  dust.setShare(preset.parts);
+  tex.setAnisotropy(preset.aniso);
+
+  function setLevel(next) {
+    if (next === level) return;
+    level = next;
+    preset = PRESET[level];
+    dust.setShare(preset.parts);
+    tex.setAnisotropy(preset.aniso);
+    scenery?.setQuality(level);
+    resize(); // the one place the pixel ratio is applied, so the canvas stays sharp and sized right
+    if (!pinned) writeSaved(level);
+  }
+
+  // The governor: while racing, average the real frame time over about 2 s. Worse than 26 ms
+  // steps down one level; 20 s of under 15 ms steps back up, once per race. Frames over 250 ms
+  // (a tab switch) and the first 2 s after a track is set are ignored.
+  let lastNow = 0, trackAt = 0, holdUntil = 0, winStart = 0, winMs = 0, winN = 0, calmMs = 0, upUsed = false, lastPhase = null, longRun = 0;
+  const resetWindow = (now) => ((winStart = now), (winMs = winN = 0));
+  function govern(now, phase) {
+    let ms = !lastNow ? 0 : debug && window.__kartFrameMs != null ? window.__kartFrameMs : now - lastNow; // ?stats: a test hook may lie about the frame time
+    lastNow = now;
+    if (phase !== lastPhase) {
+      lastPhase = phase;
+      calmMs = 0;
+      resetWindow(now);
+      if (phase === 'racing') upUsed = false;
+    }
+    if (pinned || phase !== 'racing' || ms <= 0) return;
+    // One frame over 250 ms is a tab switch: skip it. Four in a row is a device that really is that slow.
+    if (ms > 250) { if (++longRun < 4) return; ms = 250; } else longRun = 0;
+    if (now - trackAt < SETTLE_MS || now < holdUntil) return resetWindow(now);
+    winMs += ms;
+    winN++;
+    const span = now - winStart;
+    if (span < WINDOW_MS) return;
+    const avg = winMs / winN, at = LEVELS.indexOf(level);
+    resetWindow(now);
+    if (avg > STEP_DOWN_MS && at > 0) (setLevel(LEVELS[at - 1]), (calmMs = 0), (holdUntil = now + SETTLE_MS));
+    else if (avg < CALM_MS) {
+      calmMs += span;
+      if (calmMs >= CALM_NEEDED_MS && !upUsed && at < LEVELS.length - 1) (upUsed = true, setLevel(LEVELS[at + 1]), (calmMs = 0), (holdUntil = now + SETTLE_MS));
+    } else calmMs = 0;
   }
 
   function setTrack(t) {
@@ -41,6 +106,10 @@ export function createRenderer(canvas) {
     trackMesh = buildTrackMesh(t);
     scenery = buildScenery(t);
     scene.add(trackMesh.group, scenery.group);
+    scenery.setQuality(level);
+    trackAt = performance.now();
+    resetWindow(trackAt);
+    calmMs = 0;
     const L = look(t.def.theme);
     scene.fog = new THREE.Fog(L.fog, L.fogNear, L.fogFar);
     gl.setClearColor(L.fog);
@@ -79,19 +148,21 @@ export function createRenderer(canvas) {
   }
 
   // Dust: a puff at take-off and landing, and a steady spray along a secret path.
+  const pick = () => dustCols[(Math.random() * dustCols.length) | 0];
+  function burst(k, fx0, fz0, n, spd) {
+    n = Math.max(1, Math.round(n * preset.parts));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU, sp = spd * (0.4 + Math.random());
+      dust.emit(k.x - fx0 * 0.8, 0.3, k.z - fz0 * 0.8, Math.cos(a) * sp, 1 + Math.random() * 2, Math.sin(a) * sp, pick(), 0.5 + Math.random() * 0.5);
+    }
+  }
   function kicks(k, r, dt, air) {
-    const pick = () => dustCols[(Math.random() * dustCols.length) | 0], fx0 = Math.sin(k.h), fz0 = Math.cos(k.h);
-    const burst = (n, spd) => {
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * TAU, sp = spd * (0.4 + Math.random());
-        dust.emit(k.x - fx0 * 0.8, 0.3, k.z - fz0 * 0.8, Math.cos(a) * sp, 1 + Math.random() * 2, Math.sin(a) * sp, pick(), 0.5 + Math.random() * 0.5);
-      }
-    };
-    if (air > 0 && !r.wasAir) burst(6, 2.5);
-    if (!(air > 0) && r.wasAir) burst(14, 4);
+    const fx0 = Math.sin(k.h), fz0 = Math.cos(k.h);
+    if (air > 0 && !r.wasAir) burst(k, fx0, fz0, 6, 2.5);
+    if (!(air > 0) && r.wasAir) burst(k, fx0, fz0, 14, 4);
     r.wasAir = air > 0 ? 1 : 0;
     if (k.cut >= 0 && Math.abs(k.v) > 2) {
-      r.puff += dt * 36;
+      r.puff += dt * 36 * preset.parts;
       for (; r.puff >= 1; r.puff -= 1) {
         const side = Math.random() < 0.5 ? -1 : 1, lx = Math.cos(k.h) * side, lz = -Math.sin(k.h) * side;
         dust.emit(k.x - fx0 * 1.3 + lx * 0.7, 0.25, k.z - fz0 * 1.3 + lz * 0.7, lx * (0.8 + Math.random() * 1.6) - fx0 * 1.5, 0.8 + Math.random() * 1.8, lz * (0.8 + Math.random() * 1.6) - fz0 * 1.5, pick(), 0.6 + Math.random() * 0.6);
@@ -142,7 +213,7 @@ export function createRenderer(canvas) {
     r.bubble.visible = r.bubbleSc > 0.02;
     r.bubble.scale.setScalar(Math.max(0.01, r.bubbleSc) * (1 + 0.025 * Math.sin(clock * 5 + r.phase)));
 
-    r.comet.update(dt, k.x, k.z, k.comet > 0);
+    r.comet.update(dt, k.x, k.z, k.comet > 0, preset.parts);
 
     if (k.isMe) (r.tag && (r.tag.visible = false));
     else {
@@ -159,6 +230,7 @@ export function createRenderer(canvas) {
 
   function updateBoxes(list, dt) {
     for (const r of boxes.values()) r.seen = 0;
+    pads.begin();
     for (const b of list) {
       let g = boxes.get(b.id);
       if (!g) (g = fx.makeBox()), boxes.set(b.id, g), scene.add(g);
@@ -173,17 +245,19 @@ export function createRenderer(canvas) {
       d.inner.rotation.y = clock * 1.8 + b.z;
       d.ring.rotation.z = clock * 2.4;
       d.halo.material.opacity = fx.haloBase() * (0.65 + 0.2 * Math.sin(clock * 4 + b.z));
-      // The ground glow is a child of the floating gem, so cancel the height and scale.
-      d.pad.position.set(0, (0.07 - g.position.y) / Math.max(d.sc, 0.05), 0);
+      if (g.visible) pads.add(b.x, b.z, d.sc);
     }
     for (const [id, g] of boxes) if (!g.userData.seen) (scene.remove(g), boxes.delete(id));
+    pads.end();
   }
 
   // Moving hazards are eased per id: positions arrive every frame on the host
   // but only 20 times a second on guests, so each mesh coasts at the speed it
   // was last seen moving and is pulled gently toward the newest position.
+  const liveHazards = new Set();
   function updateHazards(list, dt) {
-    const live = new Set();
+    const live = liveHazards;
+    live.clear();
     for (const p of list) {
       const vis = fx.HAZARD_VISUALS[p.type];
       if (!vis) continue;
@@ -221,7 +295,9 @@ export function createRenderer(canvas) {
 
   // ------------------------------------------------------------- frame
   function render(view, dt = 1 / 60) {
+    const nowMs = performance.now();
     if (!track) return;
+    govern(nowMs, view.phase);
     if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize();
     dt = Math.min(Math.max(dt, 0), 0.1);
     clock += dt;
@@ -243,6 +319,7 @@ export function createRenderer(canvas) {
 
     const me = view.me ? (typeof view.me === 'object' ? view.me : list.find((k) => k.id === view.me)) ?? null : null;
     cam.update(view, me, track, dt, clock);
+    streaks.update(me, cam.camera.position, clock, dt, preset.streak);
     trackMesh.update(clock);
     scenery.update(cam.camera.position, clock);
     gl.render(scene, cam.camera);
@@ -253,10 +330,29 @@ export function createRenderer(canvas) {
     karts.clear();
     for (const o of [trackMesh, scenery]) o?.dispose();
     dust.dispose();
+    streaks.dispose();
+    pads.dispose();
     gl.dispose();
     gl.forceContextLoss();
   }
 
+  if (debug) {
+    window.__kartScene = scene;
+    window.__kartCam = cam.camera;
+    window.__kartBreakdown = () => {
+      const out = [];
+      scene.traverse((o) => {
+        if (!o.geometry) return;
+        const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+        out.push({ type: o.type, n: o.isInstancedMesh ? o.count : 1, tris: Math.round(t), verts: g.attributes.position.count, tr: o.material?.transparent ? 1 : 0, mat: o.material?.type, vis: o.visible });
+      });
+      return out.sort((a, b) => b.tris - a.tris);
+    };
+    window.__kartStats = () => {
+      const i = gl.info, sz = gl.getDrawingBufferSize(new THREE.Vector2());
+      return { calls: i.render.calls, triangles: i.render.triangles, points: i.render.points, lines: i.render.lines, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0, px: sz.x * sz.y, w: sz.x, h: sz.y, pr: gl.getPixelRatio(), level, pinned: !!pinned };
+    };
+  }
   resize();
   return { setTrack, render, resize, dispose };
 }
