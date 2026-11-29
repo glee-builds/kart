@@ -31,7 +31,8 @@ export const PHYS = {
 export const ASSIST = {
   lookahead: 0.55, // seconds of travel to aim ahead
   minLook: 7, // metres
-  laneRate: 0.9, // lanes per second the stick moves the target lane
+  laneRate: 0.9, // lanes per second a CPU racer moves its target lane
+  playerLaneRate: 0.55, // the same for a player: slower, so wild steering wobbles less
   laneLimit: 0.62, // fraction of the half-width the target lane may reach
   cornerSlow: 0.86, // speed factor in the tightest corners
 };
