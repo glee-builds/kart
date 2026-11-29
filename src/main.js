@@ -8,11 +8,15 @@ import { createHud } from './ui/hud.js';
 import { createControls } from './input/controls.js';
 import { buildTrack } from './sim/track.js';
 import { trackById } from './tracks/index.js';
-import { RELAY_URL } from './config.js';
+import { RELAY_URL, ITEMS } from './config.js';
 
 const ui = document.getElementById('ui');
 const renderer = createRenderer(document.getElementById('game'));
-const hud = createHud(ui);
+const hud = createHud(ui, {
+  onExit: () => openSheet(),
+  onLeave: () => leaveRace(),
+  onLobby: () => session?.toLobby(),
+});
 const controls = createControls(ui);
 
 let session = null;
@@ -54,11 +58,13 @@ async function open({ mode, code, profile }) {
   } catch (err) {
     return menus.showTitle(err.message || 'Could not connect. Try again.');
   }
-  session.on('phase', onPhase);
-  session.on('closed', (why) => leave(why || 'The race was closed.'));
-  session.on('error', (why) => hud.toast(why));
-  session.on('lobby', (note) => note && hud.toast(note));
-  onPhase(session.phase);
+  // A closed session may still call back; only the current one counts.
+  const s = session;
+  s.on('phase', (p) => s === session && onPhase(p));
+  s.on('closed', (why) => s === session && leave(why || 'The race was closed.')); // the host left
+  s.on('error', (why) => s === session && hud.toast(why));
+  s.on('lobby', (note) => s === session && note && hud.toast(note));
+  onPhase(s.phase);
 }
 
 // Tilt steering means nobody touches the screen, so stop it from dimming
@@ -88,13 +94,34 @@ function onPhase(phase) {
   }
 }
 
+// The exit button and Escape. The race does not pause; the sheet says so.
+function openSheet() {
+  if (!session || !racing) return;
+  const others = session.lobby.players.some((p) => !p.isBot && p.id !== session.myId);
+  hud.openSheet({ others, host: session.isHost });
+}
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || e.repeat || !racing) return;
+  if (hud.sheetOpen) hud.closeSheet(); else openSheet();
+});
+
+// "Leave race": close our side cleanly, then show the title. A host leaving tells the guests; a guest leaving hands their kart to a computer racer.
+function leaveRace() {
+  const s = session;
+  session = null; // so nothing the closing session says reaches us
+  try { s?.close(); } catch { /* already gone */ }
+  leave();
+}
+
 function leave(message) {
   session = null;
   racing = false;
   keepAwake(false);
   hud.hide();
   controls.hide();
+  controls.setItem(null, false);
   renderer.setTrack(backdrop);
+  shownTrack = backdrop;
   menus.showTitle(message);
 }
 
@@ -109,6 +136,8 @@ function frame(now) {
     view = session.update(now);
     if (view.track !== shownTrack) renderer.setTrack((shownTrack = view.track));
     hud.update(view);
+    const me = view.me;
+    controls.setItem(me && !me.rolling ? ITEMS.find((i) => i.id === me.item)?.icon : null, !!me?.holding);
   }
   renderer.render(view, dt);
   requestAnimationFrame(frame);

@@ -1,7 +1,7 @@
 // Item boxes, the roulette, using items, hazards and kart-to-kart contact.
 // To add an item: one line in config.ITEMS plus one entry in ITEM_TABLE below.
 // A new kind of hazard (something left on the road) is one entry in HAZARD_TABLE.
-import { ITEMS, ITEM_BOX, PHYS } from '../config.js';
+import { ITEMS, ITEM_BOX, ITEM_RULES, PHYS } from '../config.js';
 import { pointAt } from './track.js';
 
 export const itemCfg = (id) => ITEMS.find((i) => i.id === id);
@@ -16,19 +16,49 @@ export function rand(race) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
+const rocket = (kart, race, cfg) => { kart.boost = Math.max(kart.boost, cfg.time * race.specs[kart.id].boostTime); };
+
 // What happens when a kart uses each item. `cfg` is its entry in config.ITEMS.
 export const ITEM_TABLE = {
-  boost: { use: (kart, race, cfg) => { kart.boost = Math.max(kart.boost, cfg.time); } },
+  boost: { use: rocket },
+  mega: { use: rocket },
   bubble: { use: (kart, race, cfg) => { kart.bubble = cfg.time; } },
   puddle: { use: (kart, race) => dropHazard(race, 'puddle', kart) },
-  comet: { use: (kart, race, cfg) => { kart.comet = cfg.time; } },
+  melon: { use: (kart, race) => launch(race, 'melon', kart, { s: kart.s + PHYS.kartRadius + 3, lat: kart.lat }) },
+  bees: { use: (kart, race) => launch(race, 'bees', kart, { target: karterAhead(race, kart) }) },
+  cloud: {
+    use: (kart, race, cfg) => {
+      for (const k of race.karts) if (k.prog > kart.prog && !k.finished) strike(race, k, 'cloud', () => { k.slow = Math.max(k.slow, cfg.time); });
+    },
+  },
+  comet: { use: (kart, race, cfg) => { kart.comet = cfg.time; kart.spin = kart.slow = 0; } },
 };
 
-// What a hazard does to the kart that touches it (after bubble and comet
-// have had their say). Hazard types share the id of the item that drops them.
+// What a hazard does to the kart it reaches, and (for moving ones) how it moves
+// each step. Hazard types share the id of the item that makes them.
+const spin = (kart, cfg) => { kart.spin = Math.max(kart.spin, cfg.time); };
 export const HAZARD_TABLE = {
-  puddle: { hit: (kart, cfg) => { kart.spin = Math.max(kart.spin, cfg.time); } },
+  puddle: { hit: spin },
+  // Rolls down the road in the thrower's lane.
+  melon: {
+    hit: spin,
+    move(h, race, dt, cfg) {
+      h.s += cfg.speed * dt;
+      onRoad(h, race.track);
+    },
+  },
+  // Homes in on the kart that was one place ahead; with nobody ahead it fizzles.
+  bees: {
+    hit: (kart, cfg) => { kart.slow = Math.max(kart.slow, cfg.time); },
+    move(h, race, dt, cfg) {
+      const t = race.karts.find((k) => k.id === h.target);
+      if (!t) { h.age = Math.max(h.age, cfg.life - FIZZLE); return; }
+      const dx = t.x - h.x, dz = t.z - h.z, d = Math.hypot(dx, dz) || 1, step = Math.min(d, cfg.speed * dt);
+      h.x += (dx / d) * step; h.z += (dz / d) * step;
+    },
+  },
 };
+const FIZZLE = 1; // seconds bees with nobody to chase hang around
 
 export function createBoxes(track) {
   const boxes = [];
@@ -50,19 +80,54 @@ function dropHazard(race, type, kart) {
   });
 }
 
-// Weights run from the leader to the last place, so help goes to those behind.
+// Put a road-following hazard at its s / lat.
+function onRoad(h, track) {
+  const p = pointAt(track, h.s, h.lat);
+  h.x = p.x; h.z = p.z;
+}
+
+// A hazard that travels: starts at the thrower, `extra` says where it is bound.
+function launch(race, type, kart, extra) {
+  const h = { id: race.nextId++, type, owner: kart.id, x: kart.x, z: kart.z, age: 0, ...extra };
+  if (h.s !== undefined) onRoad(h, race.track);
+  race.hazards.push(h);
+}
+
+// The kart one place ahead of `kart` (null for the leader). Fixed at launch.
+function karterAhead(race, kart) {
+  const k = race.karts.find((o) => o.place === kart.place - 1);
+  return k ? k.id : null;
+}
+
+// Weights run from the leader to the last place, so help goes to those behind:
+// by place, or by distance when the gap to the leader is big whatever the place.
 function rollItem(race, kart) {
-  const t = race.karts.length > 1 ? (kart.place - 1) / (race.karts.length - 1) : 0;
+  const byPlace = race.karts.length > 1 ? (kart.place - 1) / (race.karts.length - 1) : 0;
+  const behind = Math.max(...race.karts.map((k) => k.prog)) - kart.prog; // prog is metres raced
+  const t = Math.min(1, Math.max(byPlace, behind / ITEM_RULES.gapFull) + race.specs[kart.id].luck);
   const w = ITEMS.map((i) => i.weight[0] + (i.weight[1] - i.weight[0]) * t);
   let r = rand(race) * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < ITEMS.length; i++) if ((r -= w[i]) < 0) return ITEMS[i].id;
   return ITEMS[0].id;
 }
 
-// A bubble soaks up one hit. Returns true when the hit was absorbed.
-function popBubble(kart) {
-  if (kart.bubble <= 0) return false;
-  kart.bubble = 0;
+// Something hits a kart. A comet kart or a recently hit one is passed over
+// (returns false and the hit is not used up); a bubble soaks the hit up. Either
+// way a landed hit gives ITEM_RULES.safe seconds of peace. The racer's perk
+// may make it immune to this item, or shorten what the hit does.
+function strike(race, kart, by, apply) {
+  const spec = race.specs[kart.id];
+  if (kart.comet > 0 || kart.safe > 0 || spec.immune.includes(by)) return false;
+  const blocked = kart.bubble > 0;
+  if (blocked) kart.bubble = 0;
+  else {
+    const spin = kart.spin, slow = kart.slow;
+    apply(kart);
+    if (kart.spin > spin) kart.spin = Math.max(spin, kart.spin * spec.tough);
+    if (kart.slow > slow) kart.slow = Math.max(slow, kart.slow * spec.tough);
+  }
+  kart.safe = ITEM_RULES.safe;
+  race.events.push({ type: 'hit', id: kart.id, by, blocked });
   return true;
 }
 
@@ -94,29 +159,28 @@ export function stepItems(race, inputs, dt) {
       k.item = rollItem(race, k);
       events.push({ type: 'item', id: k.id, item: k.item });
     }
-    // Use on press only, not while held.
-    const want = !!(inputs[k.id] && inputs[k.id].use);
-    if (want && !race.useHeld[k.id] && k.item && k.rolling <= 0) {
+    // Hold the button to keep an item; letting go uses it (so a tap uses it at once).
+    const down = !!(inputs[k.id] && inputs[k.id].use), ready = !!k.item && k.rolling <= 0;
+    if (ready && k.holding && !down) {
       const item = k.item;
       k.item = null;
       ITEM_TABLE[item].use(k, race, itemCfg(item));
       events.push({ type: 'use', id: k.id, item });
     }
-    race.useHeld[k.id] = want;
+    k.holding = ready && down && !!k.item;
   }
 
-  // Hazards: age, expire, trip karts.
+  // Hazards: move, age, expire, trip karts.
   for (let i = hazards.length - 1; i >= 0; i--) {
-    const h = hazards[i], cfg = itemCfg(h.type);
+    const h = hazards[i], cfg = itemCfg(h.type), type = HAZARD_TABLE[h.type];
     h.age += dt;
+    if (type.move) type.move(h, race, dt, cfg);
     if (h.age >= cfg.life) { hazards.splice(i, 1); continue; }
     for (const k of karts) {
-      if (k.comet > 0) continue; // a comet rides over anything
+      if (h.target !== undefined && k.id !== h.target) continue; // homing: only its target
       if (k.id === h.owner && h.age < cfg.grace) continue;
       if (Math.hypot(h.x - k.x, h.z - k.z) > cfg.radius + PHYS.kartRadius * 0.5) continue;
-      const blocked = popBubble(k);
-      if (!blocked) HAZARD_TABLE[h.type].hit(k, cfg);
-      events.push({ type: 'hit', id: k.id, by: h.type, blocked });
+      if (!strike(race, k, h.type, (kk) => type.hit(kk, cfg))) continue; // passes over a safe kart
       hazards.splice(i, 1);
       break;
     }
@@ -149,8 +213,6 @@ export function stepItems(race, inputs, dt) {
 
 // A comet kart sends a plain kart it touches into a short spin.
 function cometHit(race, from, to) {
-  if (from.comet <= 0 || to.comet > 0 || to.spin > 0.3) return;
-  const blocked = popBubble(to);
-  if (!blocked) to.spin = Math.max(to.spin, itemCfg('comet').hitSpin);
-  race.events.push({ type: 'hit', id: to.id, by: 'comet', blocked });
+  if (from.comet <= 0) return;
+  strike(race, to, 'comet', () => { to.spin = Math.max(to.spin, itemCfg('comet').hitSpin); });
 }

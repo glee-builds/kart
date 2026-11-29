@@ -5,7 +5,13 @@ import { fmtTime, ordinal } from './menus.js';
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const colorOf = (id) => (RACERS.find((r) => r.id === id) ?? RACERS[0]).color;
 
-export function createHud(root) {
+const HINT_KEY = 'safarisprint.itemhint.v1';
+const hintCount = () => { try { return +localStorage.getItem(HINT_KEY) || 0; } catch { return 0; } };
+const hintSeen = () => { try { localStorage.setItem(HINT_KEY, String(hintCount() + 1)); } catch { /* ignore */ } };
+
+// onExit() runs when the exit button is tapped (main.js answers with openSheet(...));
+// onLeave() and onLobby() run from the sheet's buttons.
+export function createHud(root, { onExit, onLeave, onLobby } = {}) {
   const el = h('div', 'hud');
   el.hidden = true;
   const placeNum = h('b', null, '1st'), placeOf = h('span', null, 'of 4');
@@ -18,7 +24,32 @@ export function createHud(root) {
   const tr = h('div', 'tr'); tr.append(slot, mini);
   const banner = h('div', 'banner');
   const toasts = h('div', 'toasts');
-  el.append(tl, tr, banner, toasts);
+  const exit = h('button', 'exitbtn'); exit.type = 'button'; exit.setAttribute('aria-label', 'Leave the race');
+  exit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" fill="none"/></svg><span>Exit</span>';
+  exit.addEventListener('click', () => onExit?.());
+
+  // The "Leave the race?" sheet. The race does not stop while it is open.
+  const sheet = h('div', 'sheet'); sheet.hidden = true;
+  const card = h('div', 'card panel'); card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Leave the race?');
+  const note = h('p', 'note');
+  const btn = (cls, text, fn) => { const b = h('button', `btn ${cls}`, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  const keepBtn = btn('go', 'Keep racing', () => closeSheet());
+  const lobbyBtn = btn('alt', 'Back to the lobby', () => { closeSheet(); onLobby?.(); });
+  const leaveBtn = btn('quiet', 'Leave race', () => { closeSheet(); onLeave?.(); });
+  card.append(h('h2', null, 'Leave the race?'), note, keepBtn, lobbyBtn, leaveBtn);
+  sheet.append(card);
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
+  // opts: { others: another person is racing, host: this device runs the room }
+  function openSheet({ others = false, host = false } = {}) {
+    lobbyBtn.hidden = !(host && others);
+    note.textContent = !others ? 'The race keeps going until you choose.'
+      : host ? 'The race keeps going for everyone. If you leave, it ends for them too.'
+        : 'The race keeps going. A computer racer takes over your kart.';
+    sheet.hidden = false; keepBtn.focus({ preventScroll: true });
+  }
+  function closeSheet() { sheet.hidden = true; }
+
+  el.append(tl, tr, exit, banner, toasts, sheet);
   root.append(el);
 
   const last = {};
@@ -61,7 +92,7 @@ export function createHud(root) {
     if (me) { dot(me, S * 0.055); g.beginPath(); g.arc(me.x * fit.k + fit.ox, fit.oz - me.z * fit.k, S * 0.08, 0, 6.2832); g.strokeStyle = '#3a2410'; g.lineWidth = 2.5; g.stroke(); }
   }
 
-  let lastPhase = null, prevLap = 0;
+  let lastPhase = null, prevLap = 0, found = false;
   function update(view) {
     if (el.hidden || !view?.me) return;
     const me = view.me, n = view.karts.length;
@@ -74,7 +105,11 @@ export function createHud(root) {
     const rolling = me.rolling > 0;
     const icon = rolling ? ITEMS[Math.floor(performance.now() / 90) % ITEMS.length].icon : ITEMS.find((i) => i.id === me.item)?.icon ?? '';
     set('icon', icon, (v) => { slot.textContent = v; });
-    set('slotState', rolling ? 'roll' : me.item ? 'has' : '', (v) => { slot.className = `itemslot ${v}`; });
+    // me.holding: the Item button is down and the item is being kept (absent in older sims)
+    const holding = !!me.item && !!me.holding;
+    set('slotState', rolling ? 'roll' : me.item ? (holding ? 'has hold' : 'has') : '', (v) => { slot.className = `itemslot ${v}`; });
+    set('item', rolling ? '' : me.item ?? '', (v) => { if (v && hintCount() < 3) { hintSeen(); hud.toast('Hold to keep, let go to use', 4200); } });
+    if (holding && !found) { found = true; try { localStorage.setItem(HINT_KEY, '99'); } catch { /* ignore */ } } // they have found it
 
     // Banners: countdown number, GO, final lap, finished.
     if (view.phase === 'countdown') {
@@ -88,13 +123,16 @@ export function createHud(root) {
     drawMap(view);
   }
 
-  return {
+  const hud = {
     update,
-    show() { el.hidden = false; for (const k of Object.keys(last)) delete last[k]; lastPhase = null; prevLap = 0; banner.className = 'banner'; },
-    hide() { el.hidden = true; },
-    toast(text) {
+    openSheet, closeSheet,
+    get sheetOpen() { return !sheet.hidden; },
+    show() { el.hidden = false; closeSheet(); for (const k of Object.keys(last)) delete last[k]; lastPhase = null; prevLap = 0; banner.className = 'banner'; },
+    hide() { el.hidden = true; closeSheet(); for (const t of [...toasts.children]) t.remove(); },
+    toast(text, ms = 2600) {
       const t = h('div', 'toast', text); toasts.append(t);
-      setTimeout(() => t.remove(), 2600);
+      setTimeout(() => t.remove(), ms);
     },
   };
+  return hud;
 }

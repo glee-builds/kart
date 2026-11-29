@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Model test</title>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<style>html,body{margin:0;background:#9bd4f0}canvas{display:block}</style></head>
+<body><script type="module">
+import * as THREE from 'three';
+import { buildKart } from '../src/render/models.js';
+const q = new URLSearchParams(location.search);
+const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+gl.setSize(640, 480); document.body.appendChild(gl.domElement);
+gl.setClearColor('#9bd4f0');
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight('#ffffff', '#8a7a5a', 2.2));
+const sun = new THREE.DirectionalLight('#fff', 2); sun.position.set(-3, 6, 4); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#7a9a5a' })); scene.add(ground);
+const k = buildKart(q.get('r') || 'giraffe', q.get('k') || 'jeep'); scene.add(k);
+let n = 0; k.traverse((m) => { if (m.isMesh) n++; }); window.meshCount = n;
+const az = Number(q.get('az') || 200) * Math.PI / 180, el = Number(q.get('el') || 18) * Math.PI / 180, d = Number(q.get('d') || 7.5);
+const cam = new THREE.PerspectiveCamera(32, 640 / 480, 0.1, 50);
+cam.position.set(Math.sin(az) * d * Math.cos(el), 1.2 + Math.sin(el) * d, Math.cos(az) * d * Math.cos(el));
+cam.lookAt(0, 1.1, 0);
+gl.render(scene, cam);
+window.ready = true;
+</script></body></html>

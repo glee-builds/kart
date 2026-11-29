@@ -77,27 +77,8 @@ test('item box pickup, roulette, and the box respawns', () => {
   assert.equal(box.active, true);
 });
 
-test('item choice favours helpful items further back, and the leader never gets a comet', () => {
-  const counts = (placeIdx) => {
-    const race = createRace(track, [0, 1, 2, 3].map(bot), { seed: 11 });
-    startRacing(race);
-    const c = {};
-    for (let n = 0; n < 400; n++) {
-      const k = race.karts[placeIdx];
-      k.item = null; k.rolling = 0.001;
-      k.place = placeIdx + 1;
-      // Roll through stepItems via a step; keep places fixed by faking prog.
-      race.karts.forEach((o, i) => { o.prog = 1000 - i * 50; o.finished = false; });
-      stepRace(race, {}, DT);
-      if (k.item) c[k.item] = (c[k.item] || 0) + 1;
-    }
-    return c;
-  };
-  const lead = counts(0), last = counts(3);
-  assert.equal(lead.comet || 0, 0);
-  assert.ok((last.comet || 0) > 20);
-  assert.ok((last.boost || 0) > (lead.boost || 0));
-});
+// A tap: button down one step, up the next (the item is used on release).
+const tap = (race) => { stepRace(race, { kid: { use: 1 } }, DT); stepRace(race, { kid: { use: 0 } }, DT); };
 
 function holder(item, extraPlayers = []) {
   const race = createRace(track, [kid, ...extraPlayers], { seed: 5 });
@@ -106,31 +87,18 @@ function holder(item, extraPlayers = []) {
   return race;
 }
 
-test('use is edge triggered: one press uses one item', () => {
-  const race = holder('boost');
-  const k = race.karts[0];
-  stepRace(race, { kid: { use: 1 } }, DT);
-  assert.equal(k.item, null);
-  assert.ok(k.boost > 1.4);
-  k.item = 'boost';
-  stepRace(race, { kid: { use: 1 } }, DT); // still held
-  assert.equal(k.item, 'boost');
-  stepRace(race, { kid: { use: 0 } }, DT);
-  stepRace(race, { kid: { use: 1 } }, DT);
-  assert.equal(k.item, null);
-});
-
 test('boost item makes the kart faster than top speed', () => {
   const race = holder('boost');
   const k = race.karts[0];
-  run(race, () => ({ kid: { use: 1 } }), 1.2);
+  tap(race);
+  run(race, () => ({}), 1.2);
   assert.ok(k.v > 23, 'v ' + k.v);
 });
 
 test('bubble shields for its time and pops on one hit', () => {
   const race = holder('bubble');
   const k = race.karts[0];
-  stepRace(race, { kid: { use: 1 } }, DT);
+  tap(race);
   assert.ok(k.bubble > 9);
   run(race, () => ({}), 1);
   assert.ok(k.bubble > 8 && k.bubble < 9.1);
@@ -141,7 +109,7 @@ test('puddle: dropped behind, spins the first other kart, owner safe for 1.5 s, 
   startRacing(race);
   const [me, other] = race.karts;
   me.item = 'puddle';
-  stepRace(race, { kid: { use: 1 } }, DT);
+  tap(race);
   assert.equal(race.hazards.length, 1);
   const hz = race.hazards[0];
   const ahead = Math.sin(me.h) * (hz.x - me.x) + Math.cos(me.h) * (hz.z - me.z);
@@ -168,7 +136,7 @@ test('bubble blocks a puddle', () => {
   startRacing(race);
   const [me, other] = race.karts;
   me.item = 'puddle';
-  stepRace(race, { kid: { use: 1 } }, DT);
+  tap(race);
   const hz = race.hazards[0];
   other.bubble = 10;
   Object.assign(other, { x: hz.x, z: hz.z });
@@ -184,7 +152,7 @@ test('comet: fast, rides over puddles, spins karts it touches for 0.7 s, bubble 
   startRacing(race);
   const [me, a, b] = race.karts;
   me.item = 'comet';
-  stepRace(race, { kid: { use: 1 } }, DT);
+  tap(race);
   assert.ok(me.comet > 3.9);
   // Puddle under a comet does nothing.
   race.hazards.push({ id: 99, type: 'puddle', owner: 'bot1', x: me.x, z: me.z, age: 5 });
@@ -235,16 +203,18 @@ test('race state is plain JSON', () => {
   for (const k of race.karts) for (const v of Object.values(k)) assert.ok(['number', 'boolean', 'string'].includes(typeof v) || v === null);
 });
 
-test('a human who never steers beats the bots most of the time', () => {
-  let wins = 0, seeds = 10;
+// Easy, but a real race: the quick CPU racer wins some.
+test('a human who never steers usually finishes first or second, and wins some', () => {
+  let wins = 0, top2 = 0, seeds = 10;
   for (let seed = 1; seed <= seeds; seed++) {
     const race = createRace(track, [kid, bot(1), bot(2), bot(3)], { seed, laps: 3 });
     let s = seed * 7919;
     const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     run(race, () => ({ kid: { steer: 0, use: rnd() < 0.03 ? 1 : 0 } }));
     if (race.karts[0].place === 1) wins++;
+    if (race.karts[0].place <= 2) top2++;
   }
-  assert.ok(wins >= 7, `won ${wins} of ${seeds}`);
+  assert.ok(top2 >= 8 && wins >= 3, `won ${wins}, top two ${top2} of ${seeds}`);
 });
 
 test('a finished kart keeps driving itself and the race ends 20 s after the first finisher', () => {

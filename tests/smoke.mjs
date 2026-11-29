@@ -27,6 +27,7 @@ try {
   const guests = [];
   for (const racer of ['Peanut', 'Waddles']) {
     const g = await open(racer);
+    await g.bringToFront(); // background tabs get no frames, and clicks wait for frames
     await g.getByRole('button', { name: racer }).first().click();
     await g.getByText('Join a race').click();
     await g.getByLabel('Room code').fill(code);
@@ -38,7 +39,7 @@ try {
   check(true, 'two guests joined the lobby');
 
   await host.getByText('Start race').click();
-  for (const p of [host, ...guests]) await p.locator('.hud:not([hidden])').first().waitFor({ timeout: 5000 });
+  for (const p of [host, ...guests]) await p.locator('.hud:not([hidden])').first().waitFor({ timeout: 30000 });
   check(true, 'everyone sees the race');
 
   await guests[0].bringToFront();

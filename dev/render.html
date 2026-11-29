@@ -31,6 +31,7 @@ if (q.has('preview')) {
   const start = Number(q.get('t') || 0);
   let t = start, last = performance.now();
   const solo = q.has('attract');
+  const mov = (t) => { const a = pointAt(track, 30 + t * 25 - 33 + Number(q.get('s') || 0) + 13 + 8 * (t % 1), 1.5), b = pointAt(track, 30 + t * 25 - 33 + Number(q.get('s') || 0) + 24, -2); return [{ id: 2, type: 'melon', x: a.x, z: a.z }, { id: 3, type: 'bees', x: b.x, z: b.z }]; };
   function view(dt) {
     t += dt;
     const karts = names.map((name, i) => {
@@ -38,12 +39,12 @@ if (q.has('preview')) {
       const p = pointAt(track, s, lat), p2 = pointAt(track, s + 1, lat + Math.cos(t * 0.7 + i) * 0.7);
       const h = Math.atan2(p2.x - p.x, p2.z - p.z);
       return { id: 'k' + i, x: p.x, z: p.z, h, v: 22 + i, steer: Math.max(-1, Math.min(1, -p.curv * 40)), racer: RACERS[i].id, kartId: KARTS[i % 3].id,
-        name, isMe: i === 3, place: i + 1, offroad: false, boost: i === 0 ? 1 : 0, bubble: i === 1 ? 5 : 0, comet: i === 2 ? 3 : 0,
+        name, isMe: i === 3, holding: i === 3 && !!q.get('hold'), item: q.get('hold') || null, slow: i === 0 || q.has('slow') && i === 3 ? 2 : 0, place: i + 1, offroad: false, boost: i === 0 ? (q.has('mega') ? 3 : 1) : 0, bubble: i === 1 ? 5 : 0, comet: i === 2 ? 3 : 0,
         spin: i === 1 && Math.floor(t) % 4 === 2 ? 0.8 : 0, finished: false };
     });
     const boxes = [0.16, 0.4].flatMap((f, j) => [-1, 0, 1].map((l, i) => { const p = pointAt(track, f * track.length, l * 4.5); return { id: j * 3 + i, x: p.x, z: p.z, active: !(i === 1 && Math.floor(t / 2) % 2) }; }));
     const pp = pointAt(track, 120, 2);
-    return { phase: 'racing', time: t, laps: 3, track, karts, me: solo ? null : karts[Number(q.get('me') ?? 3)], boxes, hazards: [{ id: 1, type: 'puddle', x: pp.x, z: pp.z }] };
+    return { phase: 'racing', time: t, laps: 3, track, karts, me: solo ? null : karts[Number(q.get('me') ?? 3)], boxes, hazards: [{ id: 1, type: 'puddle', x: pp.x, z: pp.z }, ...mov(t)] };
   }
   // Fixed step when ?t is given so screenshots are repeatable.
   function loop(now) { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; r.render(view(dt), dt); }

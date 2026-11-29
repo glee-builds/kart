@@ -21,7 +21,7 @@ Rule: `sim` imports only `config` and other `sim` files. `render`, `ui` and `inp
 
 - Metres, seconds, radians. Ground plane is x and z, y is up.
 - Heading `h`: forward = (sin h, cos h). Turning left increases `h`.
-- Input: `{ steer, gas, brake, use }`. `steer` is -1 (full left) .. 1 (full right). `gas`, `brake`, `use` are 0 or 1. `use` fires the held item.
+- Input: `{ steer, gas, brake, use }`. `steer` is -1 (full left) .. 1 (full right). `gas`, `brake`, `use` are 0 or 1. `use` is 1 while the Item button is held: the item is kept while held and fired on release (the kart reports `holding`).
 - Track coordinates: `s` metres along the lap, `lat` metres left of the centre line.
 - Fixed sim step `TICK` (1/60 s).
 
@@ -51,6 +51,7 @@ kart = {
   finished, finishTime,
   offroad,                         // boolean
   item,                            // id of held item or null
+  holding,                         // true while the Item button keeps the item (the UI may see it absent)
   rolling,                         // seconds left on the item roulette, 0 when settled
   boost, bubble, comet, spin,      // seconds remaining of each effect
   lane,                            // guided steering's current target lane (-1..1)
@@ -96,9 +97,15 @@ Solo play is a host session nobody joined. The host runs the sim and sends snaps
 ```js
 createMenus(root, { onSolo(profile), onHost(profile), onJoin(code, profile) })
   -> { showTitle(msg), showLobby(session), showResults(view, session), hide() }
-createHud(root) -> { update(view), show(), hide(), toast(text) }
-createControls(root) -> { read() -> input, setScheme('buttons' | 'tilt'), show(), hide() }
+createHud(root, { onExit, onLeave, onLobby }) -> { update(view), show(), hide(), toast(text, ms), openSheet({ others, host }), closeSheet(), sheetOpen }
+createControls(root) -> { read() -> input, setScheme('buttons' | 'tilt'), setItem(icon, holding), calibrate(), show(), hide() }
 ```
+
+## Orientation and leaving a race
+
+Every screen works upright (portrait) and sideways. `styles.css` has the landscape layout first and one `@media (orientation: portrait)` block at the end; the race buttons sit in the bottom band in portrait (Item and Gas on the right, Brake above Item, arrows on the left). Tilt steering reads gravity, so it needs no orientation switch; `controls.js` zeroes the wheel again 0.4 s after the device is turned mid-race.
+
+The exit button (and Escape) opens the "Leave the race?" sheet; the race does not pause. "Leave race" calls `session.close()` and shows the title. A guest who leaves is replaced by a computer racer on the host; a host who leaves sends `closed`, so guests land on the title with "The host left, so the race is over." A host racing with others also gets "Back to the lobby" (`session.toLobby()`), which takes everyone back.
 
 ## Adding things
 
@@ -109,3 +116,10 @@ createControls(root) -> { read() -> input, setScheme('buttons' | 'tilt'), show()
 ## Look
 
 Sunny safari: cream and deep-green panels, a sunny yellow main button, leafy green second button, chunky rounded shapes. Panels are opaque and big text has a dark outline so it reads over the bright sky and golden grass. All colours are in the `:root` block of `styles.css`. `dev/ui.html?bg=light` previews the menus over a bright scene.
+
+## Balance and catch-up
+
+- **Racer strengths and kart trade-offs** are numbers in `config.RACERS[].perk` and `config.KARTS`. `kartSpec` (sim/kart.js) folds them into each kart; the picker reads the same numbers for its one-line description.
+- **Catch-up** has two parts, both in config: item odds that improve with place and distance (`ITEMS[].weight`, `ITEM_RULES.gapFull`) and a little extra top speed for whoever is behind (`CATCH_UP`).
+- **CPU racers** get a different pace each (`BOT.paces`) that swells and fades, so the field spreads out and the order changes.
+- **Checking it:** `node tools/race-stats.mjs [races]` runs seeded races with no screen and prints the first-to-last gap, lead changes, how a simulated player finishes, and the win rate of every racer and kart with equal drivers. Run it after changing any of the numbers above; picks should stay near 25% wins.
