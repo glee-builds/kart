@@ -21,6 +21,16 @@ export default {
     { from: 0.35, to: 0.52, side: 1 },
     { from: 0.845, to: 0.971, side: 1 },
   ],
+  // Lines of fruit, alternating sides so the lane you pick matters. All inside the lanes guided steering reaches.
+  fruit: [
+    { at: 0.135, lane: 0.5, n: 4 },
+    { at: 0.270, lane: -0.5, n: 5 },
+    { at: 0.324, lane: 0.5, n: 4 },
+    { at: 0.414, lane: -0.5, n: 5 },
+    { at: 0.539, lane: 0.5, n: 4 },
+    { at: 0.683, lane: -0.5, n: 5 },
+    { at: 0.737, lane: 0.5, n: 4 },
+  ],
   tunnels: [{ from: 0.285, to: 0.33, style: 'falls' }],
   crossings: [{ at: 0.66, animal: 'tortoise' }],
   theme: {

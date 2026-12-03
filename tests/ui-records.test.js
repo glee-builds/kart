@@ -70,3 +70,51 @@ test('standings work with no roster, no last race and missing points', () => {
   assert.equal(s[0].gained, 0);
   assert.deepEqual(standings(null, [{ id: 'q' }]).map((r) => r.points), [0]);
 });
+
+test('best times do not mix speed classes', () => {
+  const r = createRecords(stub());
+  r.record({ trackId: 'a', speed: 'stroll', finished: true, time: 100, lap: 33, place: 2 });
+  r.record({ trackId: 'a', speed: 'gallop', finished: true, time: 80, lap: 26, place: 1 });
+  r.record({ trackId: 'a', speed: 'stampede', finished: true, time: 60, lap: 20, place: 3 });
+  assert.deepEqual(r.get('a', 'stroll'), { time: 100, lap: 33, place: 2 });
+  assert.deepEqual(r.get('a', 'gallop'), { time: 80, lap: 26, place: 1 });
+  assert.deepEqual(r.get('a', 'stampede'), { time: 60, lap: 20, place: 3 });
+  // a slower race in one class beats nothing there, even though it is faster than another class's best
+  assert.deepEqual(r.record({ trackId: 'a', speed: 'stroll', finished: true, time: 105, lap: 35, place: 4 }), { time: false, lap: false, place: false });
+  assert.equal(r.get('b', 'stroll'), null);
+});
+
+test('a missing or unknown speed is the gallop record', () => {
+  const r = createRecords(stub());
+  r.record({ trackId: 'a', finished: true, time: 80, lap: 26, place: 2 });
+  assert.equal(r.get('a').time, 80);
+  assert.equal(r.get('a', 'gallop').time, 80);
+  assert.equal(r.get('a', 'nonsense').time, 80);
+  assert.equal(r.get('a', 'stroll'), null);
+  r.record({ trackId: 'a', speed: 'warp', finished: true, time: 70, place: 1 });
+  assert.equal(r.get('a', 'gallop').time, 70);
+});
+
+test('records saved before speed classes are kept as the gallop records', () => {
+  const old = JSON.stringify({ tracks: { a: { time: 81.5, lap: 27, place: 2 } }, cups: 3 });
+  const s = stub(old);
+  const r = createRecords(s);
+  assert.deepEqual(r.get('a', 'gallop'), { time: 81.5, lap: 27, place: 2 });
+  assert.equal(r.get('a', 'stroll'), null);
+  assert.equal(r.cups, 3);
+  r.record({ trackId: 'a', speed: 'stroll', finished: true, time: 99, place: 1 });
+  const saved = JSON.parse(s.m.get('safarisprint.records.v1'));
+  assert.deepEqual(saved.tracks.a, { time: 81.5, lap: 27, place: 2 }); // the old place and shape are unchanged
+  assert.equal(saved.cups, 3);
+  const again = createRecords(s);
+  assert.equal(again.get('a', 'stroll').time, 99);
+  assert.equal(again.get('a').time, 81.5);
+});
+
+test('standings list eight racers', () => {
+  const roster = Array.from({ length: 8 }, (_, i) => ({ id: 'k' + i, name: 'K' + i }));
+  const points = Object.fromEntries(roster.map((r, i) => [r.id, 10 - i]));
+  const s = standings({ points, last: null }, roster);
+  assert.equal(s.length, 8);
+  assert.deepEqual(s.map((r) => r.rank), [1, 2, 3, 4, 5, 6, 7, 8]);
+});

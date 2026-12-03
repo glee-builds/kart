@@ -1,26 +1,31 @@
 // The whole race: karts, boxes, hazards, places, events. Pure data in, data out.
-import { COUNTDOWN, CATCH_UP, BOT, START_BOOST, DRAFT } from '../config.js';
+import { COUNTDOWN, CATCH_UP, BOT, START_BOOST, DRAFT, DEFAULT_SPEED, speedById } from '../config.js';
 import { kartSpec, makeKart, stepKart } from './kart.js';
 import { lapDelta } from './track.js';
 import { createBoxes, stepItems, rand } from './items.js';
+import { createFruit, stepFruit } from './fruit.js';
 import { botInput } from './bot.js';
 import { bumpKarts, dodgeLane } from './crossing.js';
 
 const NEUTRAL = { steer: 0, gas: 0, brake: 0, use: 0 };
 const FINISH_GRACE = 20; // seconds the others get after the first finisher
 
-// players: [{ id, name, racer, kart, assist, autoGas, isBot }]
-export function createRace(track, players, { laps = track.def.laps || 3, seed = 1 } = {}) {
+// players: [{ id, name, racer, kart, assist, autoGas, isBot }], up to config.FIELD of them.
+// speed: a config.SPEEDS id (missing or unknown: DEFAULT_SPEED).
+export function createRace(track, players, { laps = track.def.laps || 3, seed = 1, speed } = {}) {
+  const cls = speedById(speed);
   const race = {
     phase: 'countdown', time: -COUNTDOWN, laps,
+    speed: cls.id, scale: cls.scale, // scale also speeds up the melon and the bees
     karts: players.map((p, i) => Object.assign(makeKart(p.id, i, track), { isBot: !!p.isBot })),
     boxes: createBoxes(track),
+    fruit: createFruit(track),
     hazards: [],
     events: [],
     // Bookkeeping, all plain data so the whole race serialises.
     rng: seed >>> 0, nextId: 1,
-    specs: Object.fromEntries(players.map((p) => [p.id, kartSpec(p, laps)])),
-    start: {}, rocketBots: [], botWait: {}, touch: {}, pace: {}, plan: {},
+    specs: Object.fromEntries(players.map((p) => [p.id, kartSpec(p, laps, cls.id)])),
+    start: {}, rocketBots: [], trickBots: {}, botWait: {}, touch: {}, pace: {}, plan: {},
     lastCount: null, firstFinish: null, finishedCount: 0,
   };
   // Deal the CPU racers their paces in a random order.
@@ -97,7 +102,12 @@ export function stepRace(race, inputs, dt) {
     const lapBefore = k.lap;
     const did = stepKart(k, input, track, race.specs[k.id], dt);
     if (did.pad >= 0) race.events.push({ type: 'pad', id: k.id, pad: did.pad });
-    if (did.jump) race.events.push({ type: 'jump', id: k.id });
+    if (did.jump) {
+      race.events.push({ type: 'jump', id: k.id });
+      if (k.isBot) race.trickBots[k.id] = rand(race) < BOT.trick; // decided once per jump
+    }
+    if (did.trick) race.events.push({ type: 'trick', id: k.id });
+    if (k.air <= 0) delete race.trickBots[k.id];
     if (did.secret >= 0) race.events.push({ type: 'secret', id: k.id, cut: did.secret });
     if (k.lap > lapBefore) race.events.push({ type: 'lap', id: k.id, lap: k.lap });
     const over = k.prog - race.laps * track.length;
@@ -113,6 +123,7 @@ export function stepRace(race, inputs, dt) {
 
   for (const b of bumpKarts(race, race.time)) race.events.push({ type: 'animal', id: b.id, animal: b.kind });
   stepItems(race, used, dt);
+  stepFruit(race, dt);
   stepDraft(race, dt);
 
   // Places: finishers by time, everyone else by distance raced.

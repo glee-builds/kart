@@ -1,5 +1,5 @@
 // Race display. update(view) runs every frame, so every write is guarded by a cache of the last value.
-import { RACERS, ITEMS } from '../config.js';
+import { RACERS, ITEMS, FRUIT } from '../config.js';
 import { fmtTime, ordinal } from './menus.js';
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -14,6 +14,12 @@ const ROCKET_KEY = 'safarisprint.rockets.v1', DRAFT_KEY = 'safarisprint.drafthin
 const count = (k) => { try { return +localStorage.getItem(k) || 0; } catch { return 0; } };
 const bump = (k) => { try { localStorage.setItem(k, String(count(k) + 1)); } catch { /* ignore */ } };
 const COACH_UNTIL = 3, DRAFT_NOTES = 3;
+// Fruit and trick coaching: the fruit note shows in the first few races that pick fruit up (counted once a race);
+// the trick note shows on the first few jumps until the player has done a few tricks themselves.
+const FRUIT_KEY = 'safarisprint.fruithint.v1', TRICKHINT_KEY = 'safarisprint.trickhint.v1', TRICK_KEY = 'safarisprint.tricks.v1';
+const FRUIT_NOTES = 3, TRICK_NOTES = 3, TRICKS_KNOWN = 3;
+// A small original mango: a plump orange-yellow fruit with a red blush, a green leaf and a shine.
+const MANGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2c-1 0-1.6.5-2 1.2C5.2 6.4 3.4 11 4.6 15.2c1.2 4 5.2 5.6 8.4 4.6 4-1.2 6.8-5.4 6-9.6-.6-3.2-3.8-5.2-7-6Z" fill="#ffb326" stroke="#5a2d0c" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.8 9.4c2.2 2.6 1.6 6.6-1.4 8.6 3.4-.4 5.4-3.4 5-6.4-.2-1.2-1.6-2.2-3.6-2.2Z" fill="#ff6a3d" opacity=".8"/><path d="M12 4.2c.2-1.8 1.6-2.6 3.6-2.4-.2 1.8-1.4 2.8-3.6 2.4Z" fill="#3fae4f" stroke="#1d5a33" stroke-width="1.2" stroke-linejoin="round"/><path d="M7.2 9.2c.6-1.2 1.4-1.8 2.4-2" fill="none" stroke="#fff4d6" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const LINK_TEXT = { stalled: 'Waiting for the host\u2019s device\u2026', reconnecting: 'Reconnecting\u2026' };
 
 // onExit() runs when the exit button is tapped (main.js answers with openSheet(...));
@@ -23,12 +29,16 @@ const LINK_TEXT = { stalled: 'Waiting for the host\u2019s device\u2026', reconne
 export function createHud(root, { onExit, onLeave, onLobby, onCoach } = {}) {
   const el = h('div', 'hud');
   el.hidden = true;
-  const placeNum = h('b', null, '1st'), placeOf = h('span', null, 'of 4');
+  const placeNum = h('b', null, '1st'), placeOf = h('span', null, 'of 8'); // the count comes from view.karts.length
   const place = h('div', 'place'); place.append(placeNum, placeOf);
   const lapEl = h('span', null, 'Lap 1/3'), timeEl = h('span', null, '0:00.0');
   const pill = h('div', 'pill'); pill.append(lapEl, timeEl);
   const draftFill = h('b'), draftEl = h('div', 'draft'); draftEl.append(h('span', null, 'Slipstream'), h('i')); draftEl.lastChild.append(draftFill);
-  const tl = h('div', 'tl'); tl.append(place, pill, draftEl);
+  // Fruit counter: the mango and "3/10". At the maximum it says FULL as well, so the state is never colour alone.
+  const fruitN = h('b', null, `0/${FRUIT.max}`), fruitTag = h('em', null, 'FULL');
+  const fruitEl = h('div', 'fruit'); fruitEl.setAttribute('aria-label', 'Fruit'); fruitEl.insertAdjacentHTML('afterbegin', MANGO); fruitEl.append(fruitN, fruitTag);
+  const meters = h('div', 'meters'); meters.append(fruitEl, draftEl);
+  const tl = h('div', 'tl'); tl.append(place, pill, meters);
   const slot = h('div', 'itemslot'); slot.setAttribute('aria-label', 'Item');
   const mini = h('div', 'mini'); const cv = h('canvas'); mini.append(cv);
   const tr = h('div', 'tr'); tr.append(slot, mini);
@@ -99,17 +109,30 @@ export function createHud(root, { onExit, onLeave, onLobby, onCoach } = {}) {
       g.beginPath(); g.arc(k.x * fit.k + fit.ox, fit.oz - k.z * fit.k, r, 0, 6.2832);
       g.fillStyle = colorOf(k.racer); g.fill(); g.lineWidth = Math.max(1.5, r * 0.3); g.strokeStyle = '#fff'; g.stroke();
     };
-    for (const k of view.karts) if (!k.isMe) dot(k, S * 0.034);
+    for (const k of view.karts) if (!k.isMe) dot(k, S * 0.03);
     const me = view.karts.find((k) => k.isMe);
-    if (me) { dot(me, S * 0.055); g.beginPath(); g.arc(me.x * fit.k + fit.ox, fit.oz - me.z * fit.k, S * 0.08, 0, 6.2832); g.strokeStyle = '#3a2410'; g.lineWidth = 2.5; g.stroke(); }
+    if (me) { dot(me, S * 0.058); g.beginPath(); g.arc(me.x * fit.k + fit.ox, fit.oz - me.z * fit.k, S * 0.088, 0, 6.2832); g.strokeStyle = '#3a2410'; g.lineWidth = 2.5; g.stroke(); }
   }
 
-  let lastPhase = null, prevLap = 0, found = false;
+  let lastPhase = null, prevLap = 0, found = false, prevFruit = null, wasAir = false, fruitNoted = false;
+  const popFruit = () => { fruitEl.classList.remove('pop'); void fruitEl.offsetWidth; fruitEl.classList.add('pop'); };
   function update(view) {
     if (el.hidden || !view?.me) return;
     const me = view.me, n = view.karts.length;
     set('place', me.place, (p) => { placeNum.textContent = ordinal(p); place.classList.remove('pop'); void place.offsetWidth; place.classList.add('pop'); });
     set('of', n, (v) => { placeOf.textContent = `of ${v}`; });
+    // Fruit carried (a sim without fruit yet reports none: 0). It pops when the count goes up and says FULL at the maximum.
+    const fr = Math.max(0, Math.min(FRUIT.max, Math.floor(+me.fruit || 0)));
+    set('fruit', fr, (v) => {
+      fruitN.textContent = `${v}/${FRUIT.max}`;
+      fruitEl.classList.toggle('full', v >= FRUIT.max); fruitEl.classList.toggle('some', v > 0);
+      if (v > (prevFruit ?? v)) popFruit();
+      prevFruit = v;
+    });
+    // In the air: coach the trick on the first few jumps, until the player has done a few.
+    const air = me.air > 0;
+    if (air && !wasAir && count(TRICK_KEY) < TRICKS_KNOWN && count(TRICKHINT_KEY) < TRICK_NOTES) { bump(TRICKHINT_KEY); hud.toast(touch ? 'Tap Trick in the air' : 'Press Down in the air', 2200); }
+    wasAir = air;
     set('lap', `${me.lap}/${view.laps}`, (v) => { lapEl.textContent = `Lap ${v}`; });
     const t = view.phase === 'countdown' ? 0 : Math.max(0, view.time);
     set('time', Math.floor(t * 10), () => { timeEl.textContent = fmtTime(t); });
@@ -147,13 +170,19 @@ export function createHud(root, { onExit, onLeave, onLobby, onCoach } = {}) {
     drawMap(view);
   }
 
-  let autoGas = true, rockets = count(ROCKET_KEY);
+  let autoGas = true, touch = true, rockets = count(ROCKET_KEY);
 
   // Race events for the player's own kart: a cheerful note the first few times a secret path is found.
   const SECRET_KEY = 'safarisprint.secrethint.v1';
   function onEvent(e, myId) {
     if (e?.id !== myId) return;
     if (e.type === 'rocket') { rockets++; bump(ROCKET_KEY); onCoach?.(null); coach.hidden = true; return hud.toast('Rocket start!', 1800); }
+    if (e.type === 'fruit') { // a pickup (also sent at the maximum, so the counter still pops); the note shows once a race, in the first few races
+      popFruit();
+      if (!fruitNoted && count(FRUIT_KEY) < FRUIT_NOTES) { fruitNoted = true; bump(FRUIT_KEY); hud.toast('Fruit makes you faster', 2600); }
+      return;
+    }
+    if (e.type === 'trick') { bump(TRICK_KEY); return hud.toast('Nice trick!', 1600); }
     if (e.type === 'draft') { if (count(DRAFT_KEY) < DRAFT_NOTES) { bump(DRAFT_KEY); hud.toast('Slipstream!', 1800); } return; }
     if (e.type !== 'secret') return;
     let n = 0; try { n = +localStorage.getItem(SECRET_KEY) || 0; } catch { /* ignore */ }
@@ -165,11 +194,12 @@ export function createHud(root, { onExit, onLeave, onLobby, onCoach } = {}) {
   const hud = {
     update, onEvent,
     setAutoGas(v) { autoGas = !!v; },
+    setTouch(v) { touch = !!v; }, // false: a keyboard is in use, so the trick note names the Down key
     // 'ok' | 'stalled' | 'reconnecting': a calm note while the host's device is out of reach
     setLink(state) { const t = LINK_TEXT[state]; link.hidden = !t; link.textContent = t ?? ''; },
     openSheet, closeSheet,
     get sheetOpen() { return !sheet.hidden; },
-    show() { el.hidden = false; closeSheet(); for (const k of Object.keys(last)) delete last[k]; lastPhase = null; prevLap = 0; banner.className = 'banner'; rockets = count(ROCKET_KEY); },
+    show() { el.hidden = false; closeSheet(); for (const k of Object.keys(last)) delete last[k]; lastPhase = null; prevLap = 0; prevFruit = null; wasAir = false; fruitNoted = false; banner.className = 'banner'; rockets = count(ROCKET_KEY); },
     hide() { el.hidden = true; closeSheet(); onCoach?.(null); link.hidden = true; for (const t of [...toasts.children]) t.remove(); },
     toast(text, ms = 2600) {
       const t = h('div', 'toast', text); toasts.append(t);

@@ -1,17 +1,20 @@
 // Draws a race view. Reads only; never changes race state.
 import * as THREE from 'three';
-import { RACERS, RAMP } from '../config.js';
+import { RACERS, RAMP, FRUIT, PHYS } from '../config.js';
 import { buildTrackMesh } from './trackMesh.js';
 import { buildScenery, look } from './scenery.js';
 import { buildTunnels } from './tunnels.js';
 import { buildCrossings } from './animals.js';
 import { buildKart } from './models.js';
 import { createCamera } from './camera.js';
-import { spinStep } from './spin.js';
+import { spinStep, trickStep } from './spin.js';
+import { makeFruit } from './fruit.js';
 import * as fx from './effects.js';
 import * as tex from './textures.js';
 
 const TAU = Math.PI * 2;
+// 0 up to the road top speed (the Gallop class as it always was), 1 at half as much again (a Stampede boost).
+const rush = (v) => Math.min(1, Math.max(0, (Math.abs(v) - PHYS.maxSpeed) / (PHYS.maxSpeed * 0.5)));
 
 // Quality levels. `pr` caps the device pixel ratio, `parts` scales dust and trail counts,
 // `streak` scales the slipstream streaks, `aniso` is the texture filtering. Scenery thinning
@@ -36,7 +39,7 @@ export function createRenderer(canvas) {
   gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pr));
   const scene = new THREE.Scene();
   const cam = createCamera();
-  const dust = fx.makeDust(scene);
+  const dust = fx.makeDust(scene), fruit = makeFruit(scene);
   let dustCols = ['#d8c08a'];
 
   // Sky/ground light, a key light (sun or moon) and a coloured fill; set per track in setTrack.
@@ -130,6 +133,7 @@ export function createRenderer(canvas) {
     fill.intensity = L.fillI;
     fill.position.set(...L.fillPos);
     fx.setTheme(L);
+    fruit.setTheme(L);
     for (const g of boxes.values()) fx.restyleBox(g);
     // Dust on a secret path: leaves and earth by day, pale sand under the moon.
     dustCols = L.day ? ['#d6bd86', '#7ab648', '#b88a4e', '#5e9a3c'] : ['#aab0d8', '#c8c0b0', '#8f96c4'];
@@ -146,7 +150,7 @@ export function createRenderer(canvas) {
     const holder = fx.makeHolder(), cloud = fx.makeSlowCloud();
     root.add(holder.root, cloud);
     return { root, shadow, bubble, holder, cloud, flameSc: 1, comet: fx.makeComet(scene, root), tag: null, tagName: null, color, racer: k.racer, kartId: k.kartId,
-      roll: 0, pitch: 0, wobble: 0, safe: 0, wasAir: 0, puff: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0 };
+      roll: 0, pitch: 0, trickAngle: 0, hadTrick: 0, bigFlame: 0, wobble: 0, safe: 0, wasAir: 0, puff: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0 };
   }
   function dropRig(r) {
     scene.remove(r.root);
@@ -167,7 +171,8 @@ export function createRenderer(canvas) {
   function kicks(k, r, dt, air) {
     const fx0 = Math.sin(k.h), fz0 = Math.cos(k.h);
     if (air > 0 && !r.wasAir) burst(k, fx0, fz0, 6, 2.5);
-    if (!(air > 0) && r.wasAir) burst(k, fx0, fz0, 14, 4);
+    if (k.trick > 0 && air > 0) r.hadTrick = 1;
+    if (!(air > 0) && r.wasAir) (burst(k, fx0, fz0, 14, 4), (r.bigFlame = r.hadTrick), (r.hadTrick = 0)); // a trick earns the longer boost: a bigger flame
     r.wasAir = air > 0 ? 1 : 0;
     if (k.cut >= 0 && Math.abs(k.v) > 2) {
       r.puff += dt * 36 * preset.parts;
@@ -189,14 +194,31 @@ export function createRenderer(canvas) {
       dust.emit(k.x + fx0 * 0.4 + lx * side * 0.9, 0.4, k.z + fz0 * 0.4 + lz * side * 0.9, lx * side * sp + fx0 * 1.5, 2 + Math.random() * 2, lz * side * sp + fz0 * 1.5, bumpLeaves[i % 3], 0.7 + Math.random() * 0.5);
     }
   }
-  // Race events from the session ({ type: 'animal', id }): optional, the view alone is enough to see a bump.
+  // Race events from the session: { type: 'animal' | 'fruit' | 'spill' | 'trick', id }. Optional: the view
+  // alone shows a bump, a fruit count and a trick, the events just add a sparkle at the right moment.
+  const gold = ['#fff6c8', '#ffe07a', '#ffffff'];
+  function sparkle(r, n, spd, up, cols, secs) {
+    n = Math.max(3, Math.round(n * preset.parts));
+    const p = r.root.position;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + Math.random() * 0.5, sp = spd * (0.6 + Math.random() * 0.6);
+      dust.emit(p.x, p.y + 1.1, p.z, Math.cos(a) * sp, up + Math.random() * 1.5, Math.sin(a) * sp, cols[i % cols.length], secs);
+    }
+  }
   function event(e) {
-    if (e?.type !== 'animal') return;
-    const k = [...karts.entries()].find(([id]) => id === e.id);
-    if (k) animalBump({ x: k[1].root.position.x, z: k[1].root.position.z, h: k[1].root.rotation.y }, k[1]);
+    const r = e && karts.get(e.id);
+    if (!r) return;
+    const p = r.root.position;
+    if (e.type === 'animal') animalBump({ x: p.x, z: p.z, h: r.root.rotation.y }, r);
+    else if (e.type === 'fruit') sparkle(r, 8, 2.6, 2.2, gold, 0.55); // a small quick pop of gold at the kart
+    else if (e.type === 'spill') fruit.spill(p.x, p.y, p.z, r.root.rotation.y, FRUIT.spill);
+    else if (e.type === 'trick') sparkle(r, 12, 5.5, 3, ['#ffffff', '#fff1a0', '#ffd23f'], 0.7); // a short star burst
   }
 
-  function updateKart(k, r, dt) {
+  // Name tags in a field of eight: people always get one; a CPU racer only while it is close to you
+  // (with a gap between on and off so the tag does not flicker), so the view is never a wall of labels.
+  const TAG_ON = 20, TAG_OFF = 26;
+  function updateKart(k, r, dt, ref) {
     const u = r.root.userData, speed = Math.abs(k.v);
     // After a ramp: a hop along a parabola, nose up then nose down; the shadow stays on the
     // ground and shrinks a little. Whoever is carried along a secret path kicks up dust.
@@ -217,7 +239,9 @@ export function createRenderer(canvas) {
     if (bumped) animalBump(k, r);
     r.wobble = Math.max(0, r.wobble - dt);
     const wob = r.wobble > 0 ? Math.sin(r.wobble * 22) * r.wobble * 0.22 : 0;
-    u.tilt.rotation.z = r.roll + wob;
+    // Air trick: one barrel roll that ends level by landing (see trickStep). Only while the kart is up.
+    r.trickAngle = trickStep(r.trickAngle, k.trick > 0 && air > 0, air, dt);
+    u.tilt.rotation.z = r.roll + wob + r.trickAngle;
     u.tilt.rotation.x = r.pitch;
     u.tilt.position.y = speed > 0.5 ? Math.abs(Math.sin(clock * hz + r.phase)) * shake : 0;
 
@@ -231,7 +255,9 @@ export function createRenderer(canvas) {
 
     u.flame.visible = k.boost > 0;
     // Mega Rocket (a long boost) burns bigger.
-    r.flameSc += ((k.boost > 1.8 ? 1.9 : 1) - r.flameSc) * Math.min(1, dt * 10);
+    // A boost earned by an air trick burns a little bigger too.
+    if (!(k.boost > 0)) r.bigFlame = 0;
+    r.flameSc += ((k.boost > 1.8 ? 1.9 : r.bigFlame ? 1.45 : 1) - r.flameSc) * Math.min(1, dt * 10);
     if (u.flame.visible) u.flame.scale.set(r.flameSc, r.flameSc, (0.8 + 0.5 * Math.abs(Math.sin(clock * 40 + r.phase))) * (0.6 + 0.4 * r.flameSc));
 
     r.holder.update(k.holding && k.item ? k.item : null, clock + r.phase, dt);
@@ -252,7 +278,11 @@ export function createRenderer(canvas) {
         r.root.add(r.tag);
         r.tagName = k.name;
       }
-      r.tag.visible = true;
+      const dist = ref ? Math.hypot(k.x - ref.x, k.z - ref.z) : 0;
+      r.tagShown = !k.isBot || (r.tagShown ? dist < TAG_OFF : dist < TAG_ON);
+      // A kart behind you sits between you and the camera, where its tag would fill the screen.
+      const behind = ref && (k.x - ref.x) * Math.sin(ref.h) + (k.z - ref.z) * Math.cos(ref.h) < -1;
+      r.tag.visible = r.tagShown && !behind;
     }
   }
 
@@ -331,23 +361,25 @@ export function createRenderer(canvas) {
     clock += dt;
 
     const list = view.karts ?? [];
+    const ref = view.me ? (typeof view.me === 'object' ? view.me : list.find((k) => k.id === view.me)) ?? null : null;
     for (const r of karts.values()) r.seen = 0;
     for (const k of list) {
       let r = karts.get(k.id);
       if (r && (r.racer !== k.racer || r.kartId !== k.kartId)) (dropRig(r), karts.delete(k.id), (r = null));
       if (!r) karts.set(k.id, (r = makeRig(k)));
       r.seen = 1;
-      updateKart(k, r, dt);
+      updateKart(k, r, dt, ref);
     }
     for (const [id, r] of karts) if (!r.seen) (dropRig(r), karts.delete(id));
 
     dust.update(dt);
     updateBoxes(view.boxes ?? [], dt);
+    fruit.update(view.fruit, clock, dt, cam.camera.position);
     updateHazards(view.hazards ?? [], dt);
 
-    const me = view.me ? (typeof view.me === 'object' ? view.me : list.find((k) => k.id === view.me)) ?? null : null;
+    const me = ref;
     cam.update(view, me, track, dt, clock);
-    streaks.update(me, cam.camera.position, clock, dt, preset.streak);
+    streaks.update(me, cam.camera.position, clock, dt, preset.streak, me ? rush(me.v) : 0);
     trackMesh.update(clock);
     scenery.update(cam.camera.position, clock);
     tunnels.update(clock);
@@ -362,6 +394,7 @@ export function createRenderer(canvas) {
     boxes.clear();
     for (const o of [trackMesh, scenery, tunnels, crossings]) o?.dispose();
     dust.dispose();
+    fruit.dispose();
     streaks.dispose();
     pads.dispose();
     gl.dispose();

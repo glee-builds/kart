@@ -424,3 +424,115 @@ html, body { height: -webkit-fill-available; height: 100dvh; }
 @media (orientation: portrait) { .lobby .left, .lobby .right, .title .right { flex: 0 0 auto; } }
 @media (orientation: landscape) { .title .right, .lobby .right { align-self: auto; margin-top: auto; margin-bottom: auto; } }
 .title .right, .lobby .right, .lobby .left { justify-content: flex-start; } /* centred overflow would be cut off above the top and could not be scrolled to */
+
+/* ---------- Round A: field of eight, speed classes, fruit, tricks ---------- */
+/* Speed picker (lobby): three big choices, the current one ticked and heavily outlined. */
+.speedbox { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.speeds { display: flex; gap: 6px; }
+.scard {
+  position: relative; flex: 1 1 0; min-width: 0; min-height: 56px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  border-radius: 14px; border: 3px solid var(--line); background: #fff9e8; color: var(--ink); font: inherit; cursor: pointer; line-height: 1.1;
+}
+div.scard { cursor: default; }
+.scard:active { transform: scale(0.97); }
+div.scard:active { transform: none; }
+.scard .spd { width: 30px; height: 17px; color: var(--deep); flex: none; }
+.scard b { font-size: 14px; font-weight: 900; }
+.scard small { font-size: 11px; font-weight: 700; color: var(--dim); }
+.scard[aria-pressed="true"] { border-color: var(--deep); background: #fff; box-shadow: 0 0 0 2px var(--deep); }
+.scard[aria-pressed="true"]::after {
+  content: "\2713"; position: absolute; top: -4px; right: -3px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--deep); color: #fff; font-size: 12px; font-weight: 900; border: 2px solid #fff;
+}
+.fill { margin: 0; text-align: center; font-weight: 800; }
+.slots .slot.empty { grid-column: span 1; }
+.slots .slot:only-child, .slots .slot.empty:last-child:nth-child(odd) { grid-column: 1 / -1; } /* an odd one out takes the whole row */
+
+/* Results and standings with eight rows */
+.rrow.person { border-left: 9px solid var(--deep); }
+.rrow.person .nm { font-weight: 900; }
+.rrow.cpu { background: #f4ead0; }
+.rrow.cpu .nm { font-weight: 700; color: var(--dim); }
+.rrow.cpu.me, .rrow.me { background: #fff; }
+.rrow .badge { margin-left: 0; }
+.results h2 .cls { display: block; font-size: 12px; letter-spacing: 0.1em; color: var(--dim); font-weight: 800; }
+.results .card.many .rows { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.results .card.many .rrow { min-height: 40px; }
+.results .card.many .rrow .line { display: none; }
+
+/* Fruit counter in the race display, beside the slipstream meter */
+.hud .meters { display: flex; align-items: center; gap: 6px; }
+.fruit {
+  display: flex; align-items: center; gap: 4px; padding: 1px 9px 1px 4px; border-radius: 999px; font-size: clamp(13px, 3.2vh, 17px); font-variant-numeric: tabular-nums; line-height: 1.2;
+  color: #fff7dc; background: var(--deep-bg); border: 2px solid transparent;
+}
+.fruit svg { width: clamp(18px, 4.4vh, 24px); height: clamp(18px, 4.4vh, 24px); flex: none; opacity: 0.55; filter: grayscale(0.6); }
+.fruit.some svg, .fruit.full svg { opacity: 1; filter: none; }
+.fruit em { display: none; font-style: normal; font-size: 11px; letter-spacing: 0.08em; color: var(--brown); background: var(--sun); border-radius: 999px; padding: 0 6px; }
+.fruit.full { border-color: var(--sun); box-shadow: 0 0 0 2px var(--brown); }
+.fruit.full em { display: inline; }
+.fruit.pop svg, .fruit.pop b { animation: pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+
+/* The Brake button turns into "Trick!" in the air: same place and size, new label, a star and a loud colour */
+.cbtn .trk { display: none; }
+.cb-brake { align-content: center; gap: 0; }
+.cb-brake.trick { background: var(--sun); border-color: var(--brown); color: var(--brown); box-shadow: 0 0 0 4px #fff7dc, 0 5px 0 4px rgba(0, 0, 0, 0.3); }
+.cb-brake.trick .trk { display: block; width: 34%; height: 34%; fill: var(--orange); stroke: var(--brown); stroke-width: 1.4; stroke-linejoin: round; }
+.cb-brake.trick .lbl { font-size: 15px; }
+
+/* Lobby fit with the speed picker: nothing scrolls, upright or sideways. */
+.speedbox .label, .trackbox .label { display: none; }
+.lobby .codecard { padding: 6px 12px; }
+.lobby .codecard { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
+.lobby .codecard .label { max-width: 6.5em; line-height: 1.25; }
+.lobby .opts .toggle { min-height: 48px; }
+.lobby .opts .stepper { min-height: 48px; }
+@media (orientation: landscape) and (max-height: 420px) {
+  .lobby .left { gap: 6px; }
+  .lobby .code { font-size: clamp(34px, 9vh, 48px); }
+  .speedbox, .trackbox { padding: 6px 8px; }
+  .scard { min-height: 52px; }
+  .tcard { min-height: 52px; }
+  .lobby .tcard .tmap { height: 28px; }
+  .lobby .logo .a { font-size: clamp(30px, 10vh, 48px); }
+}
+@media (orientation: portrait) {
+  /* the six karts fit one row, the names under them in two short lines */
+  .lobby .chips.karts { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .lobby .chips.karts .chip { padding: 3px 1px; }
+  .lobby .chips.karts .ico { width: 100%; max-width: 44px; }
+  .lobby .chips.karts .nm { font-size: 10px; letter-spacing: -0.02em; }
+  .lobby .chip { min-height: 52px; }
+  .lobby .chips.racers .chip { min-height: 56px; }
+  .lobby .stepper button { width: 48px; height: 48px; }
+}
+/* four people in the room is the tightest lobby */
+.lobby .left { gap: 8px; }
+.lobby .slot { min-height: 44px; }
+.lobby .right { gap: 6px; }
+@media (orientation: landscape) and (max-height: 420px) { .lobby .right { gap: 4px; padding: 10px; } .lobby .slot { min-height: 44px; } .lobby .chips .note { line-height: 1.05; } }
+.speedbox { padding: 6px 8px; }
+.lobby .opts { padding: 6px; }
+@media (orientation: landscape) and (max-height: 420px) { .lobby .right { padding: 8px 10px; } }
+.fruit svg { width: clamp(22px, 5vh, 28px); height: clamp(22px, 5vh, 28px); }
+.cb-brake.trick .trk { width: 28px; height: 28px; }
+.cb-brake.trick .lbl { font-size: 13px; }
+/* Eight rows sideways: the title and your own result share one line, the rows run in two columns (1st to 4th, then 5th to 8th). */
+@media (orientation: landscape) {
+  .results .card.many { width: min(820px, 100%); flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .results .card.many > h2 { flex: 0 0 auto; text-align: left; }
+  .results .card.many > .sum { flex: 1 1 0; min-height: 0; }
+  .results .card.many > .rows, .results .card.many > .foot { flex: 0 0 100%; }
+  .results .card.many .rows { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, auto); grid-auto-flow: column; column-gap: 8px; }
+  .results .card.many .rrow .pl { width: 40px; }
+  .results .card.many .rrow .tm { min-width: 0; }
+}
+@media (orientation: portrait) {
+  .results .card.many .rrow { gap: 5px; padding: 4px 6px; }
+  .results .card.many .rrow .pl { width: 36px; font-size: 18px; }
+  .results .card.many .rrow .face { width: 30px; height: 30px; }
+  .results .card.many .rrow .nm { font-size: 15px; }
+  .results .card.many .rrow .badge { font-size: 9px; padding: 2px 5px; }
+  .results .card.many .rrow .gain { min-width: 34px; font-size: 13px; padding: 0 6px; }
+  .results .card.many .rrow .tm { font-size: 14px; }
+}

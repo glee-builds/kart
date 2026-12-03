@@ -61,7 +61,7 @@ try {
   await guests[0].bringToFront();
   await guests[0].waitForTimeout(9000); // countdown plus a few seconds of driving
   const place = await guests[0].locator('.hud').first().innerText();
-  check(/1st|2nd|3rd|4th/.test(place), 'guest sees a race place');
+  check(/[1-8](st|nd|rd|th)/.test(place), 'guest sees a race place');
   await guests[0].screenshot({ path: process.env.KART_SHOT || '/tmp/kart-smoke.png' });
   check(errors.length === 0, 'no browser errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } finally {

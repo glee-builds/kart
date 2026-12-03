@@ -4,12 +4,17 @@
 //                 (`token` is a random secret the guest keeps; with `id` it claims its old seat back
 //                 after a dropped connection. `bye` means the guest really left.)
 // host -> guest   welcome {id,code,lobby}   full / busy / locked {}   lobby {lobby,note}
-//                 start {trackId,laps,players}   snap {...see encodeSnap}
+//                 start {trackId,laps,speed,players}   snap {...see encodeSnap}
 //                 toLobby   closed {reason}
 // The lobby may carry `cup` (null, or { round, of, order, points, last, done }); see session.js.
 // `lobby.locked` (boolean) means the host has closed the door: new players get `locked`, but a returning guest with its token still gets its seat.
+// `lobby.speed` is a SPEEDS id (the race's speed class). `start.speed` carries it into the race; a missing or unknown one means DEFAULT_SPEED.
+// `start.players` is the race roster: up to FIELD racers (people and CPU racers). The lobby list holds only people, up to MAX_PLAYERS.
+// A snapshot has `k` (one array per kart, in KART_FIELDS order, which ends with `fruit` and `trick`),
+// `b` (a 0/1 string, one per item box), `f` (a 0/1 string, one per fruit; the guest ignores it if its length is wrong),
+// `h` (hazards), `a` (input acks) and `e` (events, if any: pickup, jump, fruit, spill, trick and the rest are passed on as they come).
 // Every message is a plain JSON object with its kind in `t`.
-import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS } from '../config.js';
+import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED } from '../config.js';
 import { trackById, TRACKS } from '../tracks/index.js';
 
 // Consonants only: no vowels means no rude words, and no I, O or L means no look-alikes.
@@ -56,7 +61,7 @@ export function cleanInput(i = {}, into = {}) {
 
 // Kart state travels as a flat array in this order (smaller than keyed objects).
 export const KART_FIELDS = ['x', 'z', 'h', 'v', 'steer', 's', 'lat', 'hint', 'prog', 'lap', 'place',
-  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'draft', 'lane', 'pad', 'air', 'cut', 'cutT', 'dodge', 'back'];
+  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'draft', 'lane', 'pad', 'air', 'cut', 'cutT', 'dodge', 'back', 'fruit', 'trick'];
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const pack = (v) => (typeof v === 'number' ? r3(v) : v);
@@ -68,6 +73,7 @@ export function encodeSnap(race, events, acks) {
     t: 'snap', T: r3(race.time), ph: race.phase,
     k: race.karts.map((k) => KART_FIELDS.map((f) => pack(k[f]))),
     b: race.boxes.map((b) => (b.active ? 1 : 0)).join(''),
+    f: (race.fruit || []).map((f) => (f.active ? 1 : 0)).join(''),
     h: race.hazards.map((h) => [h.id, h.type, r3(h.x), r3(h.z), h.owner]),
     a: acks,
   };
@@ -78,7 +84,7 @@ export function encodeSnap(race, events, acks) {
 // wire -> plain objects the guest can interpolate between.
 export function decodeSnap(msg, ids) {
   return {
-    T: msg.T, ph: msg.ph, boxes: msg.b, events: msg.e || [], acks: msg.a || {},
+    T: msg.T, ph: msg.ph, boxes: msg.b, fruit: msg.f, events: msg.e || [], acks: msg.a || {},
     karts: msg.k.map((arr, i) => {
       const k = { id: ids[i] };
       KART_FIELDS.forEach((f, j) => { k[f] = arr[j]; });
@@ -99,7 +105,7 @@ export const cleanText = (s, max) => (typeof s === 'string' ? s.replace(BAD_CHAR
 
 const okId = (id) => typeof id === 'string' && id.length > 0 && id.length <= ID_MAX;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
-const isPlayers = (a) => Array.isArray(a) && a.length > 0 && a.length <= MAX_PLAYERS && a.every((p) => isObj(p) && okId(p.id));
+const isPlayers = (a) => Array.isArray(a) && a.length > 0 && a.length <= FIELD && a.every((p) => isObj(p) && okId(p.id));
 const numMap = (o, max) => isObj(o) && Object.keys(o).length <= max && Object.entries(o).every(([k, v]) => okId(k) && num(v));
 
 // The cup keeps its shape if every part is well formed; otherwise there is no cup.
@@ -110,6 +116,9 @@ function cleanCup(c) {
   if (!numMap(c.points, 32) || !(c.last === null || numMap(c.last, 32))) return null;
   return { round: c.round, of: c.of, order: [...c.order], points: { ...c.points }, last: c.last && { ...c.last }, done: c.done };
 }
+
+// A SPEEDS id from another device: a known one, else the fallback if that is known, else the default.
+export const cleanSpeed = (id, fallback) => (SPEEDS.some((x) => x.id === id) ? id : SPEEDS.some((x) => x.id === fallback) ? fallback : DEFAULT_SPEED);
 
 // lobby -> a safe copy with only the fields the screens read, or null when it is not a lobby at all.
 export function cleanLobby(lobby, fallback = {}) {
@@ -125,6 +134,7 @@ export function cleanLobby(lobby, fallback = {}) {
     players,
     trackId: known ? lobby.trackId : fallback.trackId ?? trackById().id,
     laps,
+    speed: cleanSpeed(lobby.speed, fallback.speed),
     bots: typeof lobby.bots === 'boolean' ? lobby.bots : fallback.bots ?? true,
     cup: cleanCup(lobby.cup),
     locked: lobby.locked === true,
@@ -147,5 +157,7 @@ const okKart = (a) => Array.isArray(a) && a.length === KART_FIELDS.length && KAR
 // A `snap` message that matches the race the guest is watching.
 export const validSnap = (m, kartCount) => Array.isArray(m.k) && m.k.length === kartCount && m.k.every(okKart)
   && num(m.T) && typeof m.ph === 'string' && typeof m.b === 'string'
+  && typeof m.f === 'string' && m.f.length <= 256 && /^[01]*$/.test(m.f)
   && Array.isArray(m.h) && m.h.length <= 64 && m.h.every(Array.isArray)
-  && (m.a === undefined || isObj(m.a));
+  && (m.a === undefined || isObj(m.a))
+  && (m.e === undefined || (Array.isArray(m.e) && m.e.length <= 128 && m.e.every(isObj)));

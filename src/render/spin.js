@@ -10,3 +10,15 @@ export function spinStep(angle, spinning, dt) {
   const next = angle + dt * SPIN_RATE * (spinning ? 1 : FINISH);
   return !spinning && Math.floor(next / TAU) > Math.floor(angle / TAU) ? 0 : next;
 }
+
+// The roll of an air trick: one full turn that is done by the time the kart lands. It is worked out
+// from the roll so far and the air left, never from a clock, so a guest whose `air` arrives in 20 Hz
+// steps still ends level. A roll that is still going when the kart lands (or the flag drops) is
+// finished fast; a finished roll waits at a full turn (which looks level) until the trick flag clears.
+export const TRICK_MAX = 16; // radians a second, the fastest a roll is drawn while in the air
+const TRICK_FINISH = 22; // after landing, the rest of the turn at this rate
+export function trickStep(angle, trick, air, dt) {
+  if (trick && air > 0) return Math.min(TAU, angle + Math.min(TRICK_MAX, (TAU - angle) / Math.max(air, 0.06)) * dt);
+  if (angle > 0 && angle < TAU) return Math.min(TAU, angle + TRICK_FINISH * dt);
+  return trick ? angle : 0; // no trick and a full turn (or none) means level again
+}

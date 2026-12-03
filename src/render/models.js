@@ -475,7 +475,7 @@ function buildDriver(racerId, racer) {
 // ---------------------------------------------------------------- bake
 // The code above authors many small meshes. Before a kart is used, every part that moves as one
 // rigid piece is merged into a single BufferGeometry with per-vertex colours, and drawn with one
-// shared vertex-colour material. Result: body + driver = 1 draw call, each wheel = 1, flame = 1.
+// shared vertex-colour material. Result: body + driver = 1 draw call, each pair of wheels = 1, flame = 1.
 const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 
@@ -534,11 +534,19 @@ function bake(racerId, kartId) {
   tilt.add(driver);
   root.updateMatrixWorld(true);
 
-  const wheelGeo = new Map(); // left and right wheels of a pair share one geometry
-  const wheels = info.wheels.map((w) => {
-    const ms = meshesUnder(w.roll), key = w.r + ':' + ms.map((m) => m.geometry.parameters?.height ?? '').join();
-    if (!wheelGeo.has(key)) wheelGeo.set(key, mergeMeshes(ms, w.roll));
-    return { x: w.pivot.position.x, y: w.pivot.position.y, z: w.pivot.position.z, r: w.r, steers: w.steers, geo: wheelGeo.get(key) };
+  // The left and right wheel of a pair turn together, so they share one pivot and one merged mesh:
+  // two draw calls for the four wheels instead of four (it adds up in a field of eight).
+  const pairs = new Map();
+  for (const w of info.wheels) {
+    const key = [w.pivot.position.y, w.pivot.position.z, w.r, w.steers].join(':');
+    if (!pairs.has(key)) pairs.set(key, []);
+    pairs.get(key).push(w);
+  }
+  const frame = new THREE.Object3D();
+  const wheels = [...pairs.values()].map((ws) => {
+    const { y, z } = ws[0].pivot.position;
+    frame.matrixWorld.makeTranslation(0, y, z);
+    return { x: 0, y, z, r: ws[0].r, steers: ws[0].steers, geo: mergeMeshes(ws.flatMap((w) => meshesUnder(w.roll)), frame) };
   });
   const bodyGeo = mergeMeshes(meshesUnder(tilt, new Set(info.wheels.map((w) => w.pivot))), tilt);
 

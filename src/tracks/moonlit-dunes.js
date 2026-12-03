@@ -20,6 +20,15 @@ export default {
   itemRows: [0.18, 0.34, 0.6, 0.88],
   ramps: [{ at: 0.05 }, { at: 0.82 }],
   shortcuts: [{ from: 0.27, to: 0.415, side: 1 }],
+  // Lines of fruit, alternating sides so the lane you pick matters. All inside the lanes guided steering reaches.
+  fruit: [
+    { at: 0.115, lane: 0.5, n: 4 },
+    { at: 0.266, lane: -0.5, n: 4 },
+    { at: 0.357, lane: 0.5, n: 5 },
+    { at: 0.480, lane: -0.5, n: 5 },
+    { at: 0.661, lane: 0.5, n: 5 },
+    { at: 0.767, lane: -0.5, n: 3 },
+  ],
   tunnels: [{ from: 0.19, to: 0.245, style: 'cave' }],
   crossings: [{ at: 0.64, animal: 'camel' }],
   theme: {

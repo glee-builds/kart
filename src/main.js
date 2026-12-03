@@ -9,7 +9,7 @@ import { createControls } from './input/controls.js';
 import { buildTrack } from './sim/track.js';
 import { trackById } from './tracks/index.js';
 import { records, standings } from './ui/records.js';
-import { RELAY_URL, ITEMS } from './config.js';
+import { RELAY_URL, ITEMS, DEFAULT_SPEED } from './config.js';
 
 const ui = document.getElementById('ui');
 const renderer = createRenderer(document.getElementById('game'));
@@ -53,6 +53,7 @@ async function open({ mode, code, profile }) {
   // iOS only grants motion access from inside a tap, and this runs in one.
   controls.setAutoGas(profile.autoGas);
   hud.setAutoGas(profile.autoGas);
+  hud.setTouch(controls.touch);
   if (profile.scheme === 'tilt') controls.enableTilt().then((ok) => controls.setScheme(ok ? 'tilt' : 'buttons'));
   else controls.setScheme('buttons');
 
@@ -89,7 +90,7 @@ function watchRun(view) {
   if (me.lap > run.lap) { lapDone(view.time); run.lap = me.lap; }
   if (me.finished && !run.result && me.finishTime > 0) {
     lapDone(me.finishTime);
-    const result = { trackId: view.track?.def?.id, finished: true, time: me.finishTime, lap: run.best < Infinity ? run.best : undefined, place: me.place };
+    const result = { trackId: view.track?.def?.id, speed: view.speed ?? session?.lobby?.speed ?? DEFAULT_SPEED, finished: true, time: me.finishTime, lap: run.best < Infinity ? run.best : undefined, place: me.place };
     run.result = { ...result, beat: records.record(result) };
   }
 }
@@ -193,6 +194,8 @@ function tick(now) {
     hud.update(view);
     watchRun(view);
     const me = view.me;
+    // In the air, before the trick is done, the Brake button reads "Trick!" (all three may be missing until the sim has them).
+    controls.setTrick(racing && me?.air > 0 && me.trick !== 1);
     controls.setItem(me && !me.rolling ? ITEMS.find((i) => i.id === me.item)?.icon : null, !!me?.holding);
   }
   renderer.render(view, dt);

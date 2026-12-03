@@ -6,6 +6,7 @@ import { makeRoomCode, cleanText, cleanLobby, cleanProfile, validStart, validSna
 import { buildTrack } from '../src/sim/track.js';
 import { createRace, stepRace } from '../src/sim/race.js';
 import { TRACKS } from '../src/tracks/index.js';
+import { FIELD, MAX_PLAYERS, SPEEDS, DEFAULT_SPEED } from '../src/config.js';
 
 const wait = () => new Promise((r) => setTimeout(r, 0));
 const net = { kind: 'local', timeout: 300 };
@@ -124,7 +125,8 @@ test('validStart checks players, laps and track', () => {
   assert.ok(validStart(ok));
   assert.ok(!validStart({ ...ok, players: [] }));
   assert.ok(!validStart({ ...ok, players: [{ id: 5 }] }));
-  assert.ok(!validStart({ ...ok, players: Array.from({ length: 9 }, (_, i) => ({ id: 'p' + i })) }));
+  assert.ok(!validStart({ ...ok, players: Array.from({ length: FIELD + 1 }, (_, i) => ({ id: 'p' + i })) }));
+  assert.ok(validStart({ ...ok, players: Array.from({ length: FIELD }, (_, i) => ({ id: 'p' + i })) }), 'a race roster may hold the whole field');
   assert.ok(!validStart({ ...ok, laps: 'x' }));
   assert.ok(!validStart({ ...ok, trackId: 4 }));
 });

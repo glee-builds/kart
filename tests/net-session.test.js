@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSession } from '../src/net/session.js';
 import { openHost, openGuest } from '../src/net/transport.js';
 import { makeRoomCode, normalizeCode, CODE_ALPHABET } from '../src/net/protocol.js';
-import { MAX_PLAYERS } from '../src/config.js';
+import { MAX_PLAYERS, FIELD } from '../src/config.js';
 
 const wait = () => new Promise((r) => setTimeout(r, 0));
 const net = { kind: 'local', timeout: 300 };
@@ -64,15 +64,15 @@ test('solo session runs a whole race with bots to the end', async (t) => {
   s.start();
   assert.equal(s.phase, 'countdown');
   const v = s.update(w.now);
-  assert.equal(v.karts.length, MAX_PLAYERS);
+  assert.equal(v.karts.length, FIELD);
   assert.equal(v.me.id, s.myId);
   assert.ok(v.me.isMe && v.me.name === 'Solo');
-  assert.equal(v.karts.filter((k) => k.isBot).length, MAX_PLAYERS - 1);
+  assert.equal(v.karts.filter((k) => k.isBot).length, FIELD - 1);
   await w.until(() => s.phase === 'finished');
   assert.deepEqual(phases, ['countdown', 'racing', 'finished']);
   assert.ok(events.has('go') && events.has('finish'));
   const places = s.update(w.now).karts.map((k) => k.place).sort();
-  assert.deepEqual(places, [1, 2, 3, 4]);
+  assert.deepEqual(places, Array.from({ length: FIELD }, (_, i) => i + 1));
   assert.ok(v.me.finished);
   s.close();
 });

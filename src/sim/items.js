@@ -2,7 +2,7 @@
 // To add an item: one line in config.ITEMS plus one entry in ITEM_TABLE below. A hazard (something left
 // on the road) also needs an entry in HAZARD_TABLE, and the renderer's looks are in render/effects.js:
 // see "Adding things" in docs/architecture.md.
-import { ITEMS, ITEM_BOX, ITEM_RULES, PHYS } from '../config.js';
+import { ITEMS, ITEM_BOX, ITEM_RULES, PHYS, FRUIT } from '../config.js';
 import { pointAt } from './track.js';
 
 export const itemCfg = (id) => ITEMS.find((i) => i.id === id);
@@ -46,7 +46,7 @@ export const HAZARD_TABLE = {
     hit: spin,
     ground: true,
     move(h, race, dt, cfg) {
-      h.s += cfg.speed * dt;
+      h.s += cfg.speed * (race.scale ?? 1) * dt;
       onRoad(h, race.track);
     },
   },
@@ -56,7 +56,7 @@ export const HAZARD_TABLE = {
     move(h, race, dt, cfg) {
       const t = race.karts.find((k) => k.id === h.target);
       if (!t) { h.age = Math.max(h.age, cfg.life - FIZZLE); return; }
-      const dx = t.x - h.x, dz = t.z - h.z, d = Math.hypot(dx, dz) || 1, step = Math.min(d, cfg.speed * dt);
+      const dx = t.x - h.x, dz = t.z - h.z, d = Math.hypot(dx, dz) || 1, step = Math.min(d, cfg.speed * (race.scale ?? 1) * dt);
       h.x += (dx / d) * step; h.z += (dz / d) * step;
     },
   },
@@ -128,6 +128,12 @@ function strike(race, kart, by, apply) {
     apply(kart);
     if (kart.spin > spin) kart.spin = Math.max(spin, kart.spin * spec.tough);
     if (kart.slow > slow) kart.slow = Math.max(slow, kart.slow * spec.tough);
+    // A hit that lands shakes some fruit loose (a bubble soaked it up, so nothing spills).
+    const lost = Math.min(kart.fruit || 0, FRUIT.spill);
+    if (lost > 0) {
+      kart.fruit -= lost;
+      race.events.push({ type: 'spill', id: kart.id, n: kart.fruit });
+    }
   }
   kart.safe = ITEM_RULES.safe;
   race.events.push({ type: 'hit', id: kart.id, by, blocked });
