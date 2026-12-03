@@ -46,13 +46,16 @@ function fake(isHost, code, cup = null) {
       { id: 'me', name: 'Dash', racer: 'cheetah', kart: 'leaf', isHost, isBot: false },
       { id: 'p2', name: 'Peanut', racer: 'elephant', kart: 'log', isHost: !isHost, isBot: false },
       { id: 'b1', name: 'Waddles', racer: 'penguin', kart: 'sled', isBot: true },
-    ] },
+    ].filter((p) => !(+new URLSearchParams(location.search).get('people')) || p.isBot || +new URLSearchParams(location.search).get('people') >= (p.id === 'me' ? 1 : 2)) },
     on: (n, f) => (listeners[n] ??= []).push(f),
     emit: (n) => listeners[n]?.forEach((f) => f()),
     setProfile: (p) => { Object.assign(s.lobby.players[0], p); s.emit('lobby'); },
     setOptions: (o) => { Object.assign(s.lobby, o); log('options ' + JSON.stringify(o)); s.emit('lobby'); },
     start: () => log('start'), next: () => log('next'), toLobby: () => log('toLobby'), close: () => log('close'),
   };
+  const want = +new URLSearchParams(location.search).get('people') || 0;
+  const more = [['p3', 'Waddles', 'penguin', 'sled'], ['p4', 'Stretch', 'giraffe', 'banana']];
+  for (let i = 0; i < more.length && s.lobby.players.filter((p) => !p.isBot).length < want; i++) s.lobby.players.splice(2 + i, 0, { id: more[i][0], name: more[i][1], racer: more[i][2], kart: more[i][3], isHost: false, isBot: false });
   return s;
 }
 
@@ -76,6 +79,11 @@ function hudView(extra = {}) {
   const me = { ...karts[0], item: 'boost', rolling: 0, lap: 2, place: 2, ...extra.me };
   return { phase: 'racing', time: 47.3, laps: 3, track, karts, ...extra, me };
 }
+// Eight karts for the full results screen.
+function resultsView8() {
+  const ids = ['elephant', 'cheetah', 'penguin', 'raccoon', 'giraffe', 'zebra', 'lion', 'hippo'];
+  return { karts: ids.map((r, i) => ({ ...mkKart(i, r, i + 1), id: r === 'cheetah' ? 'me' : 'k' + i, isMe: r === 'cheetah', isBot: r !== 'cheetah' && r !== 'elephant', finished: true, finishTime: 71.4 + i * 3.1, name: RACERS.find((x) => x.id === r).name })) };
+}
 function resultsView() {
   const karts = ['elephant', 'cheetah', 'penguin', 'raccoon'].map((r, i) => ({ ...mkKart(i, r, i + 1), id: i === 1 ? 'me' : 'k' + i, isMe: r === 'cheetah', finished: true, finishTime: 71.4 + i * 4.3, name: RACERS.find((x) => x.id === r).name }));
   return { karts };
@@ -87,6 +95,7 @@ const screens = {
   solo: () => { hud.hide(); controls.hide(); menus.showLobby(fake(true, null)); },
   guest: () => { hud.hide(); controls.hide(); menus.showLobby(fake(false, 'KQZM')); },
   results: () => { hud.hide(); controls.hide(); menus.showResults(resultsView(), fake(true, 'KQZM'), { finished: true, trackId: TRACKS[0].id, time: 75.7, lap: 24.9, place: 2, beat: { time: true, lap: true, place: true } }); },
+  results8: () => { hud.hide(); controls.hide(); menus.showResults(resultsView8(), fake(true, 'KQZM'), { finished: true, trackId: TRACKS[0].id, time: 75.7, lap: 24.9, place: 2, beat: { time: true } }); },
   results4: () => { hud.hide(); controls.hide(); menus.showResults(resultsView(), fake(true, 'KQZM'), { finished: true, time: 90.2, lap: 30.1, place: 4, beat: {} }); },
   cuplobby: () => { hud.hide(); controls.hide(); menus.showLobby(fake(true, 'KQZM', mkCup({ round: 0, points: {}, last: null }))); },
   cupguest: () => { hud.hide(); controls.hide(); menus.showLobby(fake(false, 'KQZM', mkCup({ round: 1 }))); },
@@ -109,6 +118,19 @@ const screens = {
   hudtilt: () => { screens.hud(); controls.setAutoGas(true); hud.setAutoGas(true); controls.setScheme('tilt'); },
   count: () => { screens.hud(); window.__over = { phase: 'countdown', time: -2.4 }; },
   final: () => { screens.hud(); window.__over = { me: { lap: 2 } }; setTimeout(() => (window.__over = { me: { lap: 3 } }), 200); },
+  // Corner slide meter at charge levels 0, 1 and 2, and the pop on a mini boost. Missing fields mean no slide, so these fake them.
+  slide0: () => { screens.hud(); window.__over = { me: { slide: 1, charge: 0.25 } }; },
+  slide1: () => { screens.hud(); window.__over = { me: { slide: -1, charge: 0.9 } }; },
+  slide2: () => { screens.hud(); window.__over = { me: { slide: 1, charge: 1.7 } }; },
+  mini: () => { screens.hud(); window.__over = {}; hud.onEvent({ type: 'mini', id: 'k0', level: 2 }, 'k0'); },
+  slideevents: () => { screens.hud(); hud.onEvent({ type: 'slide', id: 'k0' }, 'k0'); window.__over = { me: { slide: 1, charge: 0.1 } }; },
+  // The item reel: ?screen=reel starts a roll that lands after 1.2 s (as the sim does), then the item can be used.
+  reel: () => { screens.hud(); hud.onEvent({ type: 'pickup', id: 'k0' }, 'k0'); window.__over = { me: { item: null, rolling: 1.2 } }; const t0 = performance.now();
+    const id = setInterval(() => { const left = 1.2 - (performance.now() - t0) / 1000; if (left > 0) window.__over = { me: { item: null, rolling: left } }; else { window.__over = { me: { item: 'boost', rolling: 0 } }; clearInterval(id); } }, 40); },
+  use: () => { screens.hud(); window.__over = { me: { item: 'boost' } }; setTimeout(() => { hud.onEvent({ type: 'use', id: 'k0', item: 'boost' }, 'k0'); controls.flashItem(); window.__over = { me: { item: null } }; }, 300); },
+  placeup: () => { screens.hud(); window.__over = { me: { place: 3 } }; setTimeout(() => (window.__over = { me: { place: 2 } }), 300); },
+  placedown: () => { screens.hud(); window.__over = { me: { place: 2 } }; setTimeout(() => (window.__over = { me: { place: 3 } }), 300); },
+  go: () => { screens.hud(); window.__over = { phase: 'countdown', time: -0.3 }; setTimeout(() => (window.__over = { phase: 'racing' }), 200); },
   hold: () => { screens.hud(); window.__over = { me: { item: 'melon', holding: true } }; },
   roll: () => { screens.hud(); window.__over = { me: { item: null, rolling: 1 } }; },
   finish: () => { screens.hud(); window.__over = { me: { finished: true, place: 2 } }; },

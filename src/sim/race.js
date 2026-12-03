@@ -107,6 +107,8 @@ export function stepRace(race, inputs, dt) {
       if (k.isBot) race.trickBots[k.id] = rand(race) < BOT.trick; // decided once per jump
     }
     if (did.trick) race.events.push({ type: 'trick', id: k.id });
+    if (did.slide) race.events.push({ type: 'slide', id: k.id });
+    if (did.mini) race.events.push({ type: 'mini', id: k.id, level: did.mini });
     if (k.air <= 0) delete race.trickBots[k.id];
     if (did.secret >= 0) race.events.push({ type: 'secret', id: k.id, cut: did.secret });
     if (k.lap > lapBefore) race.events.push({ type: 'lap', id: k.id, lap: k.lap });

@@ -55,6 +55,7 @@ export function createPreview(canvas) {
     if (kart) {
       kart.rotation.y = ang;
       kart.userData.tilt.position.y = Math.sin(now * 0.002) * 0.03;
+      kart.userData.head.rotation.y = Math.sin(now * 0.0017) * 0.3; // the driver glances about
       for (const wl of kart.userData.wheels) wl.roll.rotation.x += dt * 2;
     }
     gl.render(scene, camera);

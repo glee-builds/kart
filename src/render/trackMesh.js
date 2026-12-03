@@ -6,6 +6,7 @@ import { PHYS, RAMP } from '../config.js';
 import { pointAt, lapDelta } from '../sim/track.js';
 import * as tex from './textures.js';
 import { look, mergeParts, xf, pathDistance } from './scenery.js';
+import { buildTrackside, findBends } from './worldlife.js';
 
 // Joins geometries that share a material into one, so they cost one draw call.
 function join(geos) {
@@ -39,7 +40,8 @@ function tint(g, c) {
 }
 
 const STEP = 2; // use every 2nd centre-line sample: plenty for a smooth ribbon
-const KERB_W = 1.1;
+const KERB_W = 1.5;
+const KERB_H = 0.16; // bold raised kerb
 const VERGE_W = 5; // how far the verge reaches past the fence
 
 // A flat strip between lateral offsets latA..latB (left positive) at height y.
@@ -91,16 +93,24 @@ function wall(track, lat, y0, y1, colBottom, colTop, skip) {
   return g;
 }
 
-// Alternating red/white blocks along the road edge (vertex colours, not a texture).
+// Chunky raised kerb: alternating blocks with a lighter top face and darker sides (vertex colours, not a texture).
 function kerb(track, latA, latB, y, c1, c2) {
   const { n, px, pz, tx, tz } = track;
   const m = Math.ceil(n / STEP);
   const pos = [], col = [];
+  const side = new THREE.Color();
   for (let i = 0; i < m; i++) {
     const j0 = (i * STEP) % n, j1 = ((i + 1) * STEP) % n, c = i % 2 ? c1 : c2;
-    const P = (j, lat) => [px[j] + tz[j] * lat, y, pz[j] - tx[j] * lat];
-    const a = P(j0, latA), b = P(j0, latB), a1 = P(j1, latA), b1 = P(j1, latB);
-    for (const v of [a, a1, b, b, a1, b1]) pos.push(...v), col.push(c.r, c.g, c.b);
+    const P = (j, lat, h) => [px[j] + tz[j] * lat, h, pz[j] - tx[j] * lat];
+    const hi = y + KERB_H, lo = y - 0.01, mid = (latA + latB) / 2;
+    const quad = (a, b, a1, b1, cc) => { for (const v of [a, a1, b, b, a1, b1]) pos.push(...v), col.push(cc.r, cc.g, cc.b); };
+    const top = c.clone().lerp(new THREE.Color('#ffffff'), 0.12);
+    side.copy(c).multiplyScalar(0.62);
+    // two-step top: the inner half lower than the outer half, so the block reads as chunky
+    quad(P(j0, latA, hi - 0.06), P(j0, mid, hi), P(j1, latA, hi - 0.06), P(j1, mid, hi), top);
+    quad(P(j0, mid, hi), P(j0, latB, hi - 0.04), P(j1, mid, hi), P(j1, latB, hi - 0.04), top);
+    quad(P(j0, latA, lo), P(j0, latA, hi - 0.06), P(j1, latA, lo), P(j1, latA, hi - 0.06), side);
+    quad(P(j0, latB, hi - 0.04), P(j0, latB, lo), P(j1, latB, hi - 0.04), P(j1, latB, lo), side);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -159,28 +169,40 @@ function woodFence(track, wallLat, wood, night, add, group) {
   group.add(posts);
 }
 
-// Safari gate: rope-lashed log posts, a crossbeam, bunting and a painted sign with the track name.
+// Start gate: two fat striped pylons topped with flags, a checkered banner beam, a painted sign with
+// the track name above it, and a string of bunting under the beam.
 function woodGate(half, T, name, wood) {
-  const arch = new THREE.Group(), span = 2 * (half + 2.2), log = new THREE.Color(wood).multiplyScalar(0.8);
-  const parts = [], cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
+  const arch = new THREE.Group(), span = 2 * (half + 2.6), log = new THREE.Color(wood).multiplyScalar(0.8);
+  const kA = T.kerbA, kB = T.kerbB;
+  const parts = [], cyl = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n);
   for (const sx of [-1, 1]) {
     const x = sx * span / 2;
-    parts.push([cyl(0.55, 0.7, 9.4), log, xf(x, 4.7, 0)], [new THREE.SphereGeometry(0.62, 8, 6), '#c58a4c', xf(x, 9.5, 0)]);
-    for (const y of [1.6, 7.2]) parts.push([cyl(0.76, 0.76, 0.3), '#efe0b0', xf(x, y, 0)]);
+    parts.push([cyl(1.1, 1.3, 0.8), '#2a2030', xf(x, 0.4, 0)]);
+    for (let i = 0; i < 8; i++) parts.push([cyl(0.85, 0.85, 1.6), i % 2 ? kB : kA, xf(x, 1.6 + i * 1.6, 0)]);
+    parts.push([new THREE.SphereGeometry(1.05, 10, 8), kA, xf(x, 14.2, 0)]);
+    parts.push([cyl(0.08, 0.08, 3), '#ffffff', xf(x, 16.2, 0)]);
+    parts.push([new THREE.ConeGeometry(0.7, 1.9, 3).rotateZ(-Math.PI / 2), T.glow, xf(x + 0.95, 17.2, 0)]);
   }
-  parts.push([new THREE.BoxGeometry(span + 2, 0.9, 0.9), log, xf(0, 8.4, 0)]);
-  for (const sx of [-1, 1]) parts.push([new THREE.BoxGeometry(0.4, 0.4, 1.1), '#efe0b0', xf(sx * span / 2, 8.4, 0)]);
+  parts.push([new THREE.BoxGeometry(span + 2.4, 0.7, 1.4), '#2a2030', xf(0, 12.1, 0)]);
+  parts.push([new THREE.BoxGeometry(span + 2.4, 0.7, 1.4), '#2a2030', xf(0, 10.0, 0)]);
   arch.add(new THREE.Mesh(mergeParts(parts), new THREE.MeshLambertMaterial({ vertexColors: true })));
+  // Checkered banner between the beams, both faces.
+  const ct = tex.checkerTexture(), cols = Math.round(span * 0.8);
+  ct.wrapS = ct.wrapT = THREE.RepeatWrapping;
+  ct.repeat.set(cols / 8, 1);
+  const band = new THREE.Mesh(new THREE.PlaneGeometry(span, 1.5), new THREE.MeshBasicMaterial({ map: ct, side: THREE.DoubleSide }));
+  band.position.y = 11.05;
+  arch.add(band);
   const face = new THREE.MeshBasicMaterial({ map: tex.signTexture((name ?? '').toUpperCase(), wood, '#fff2c8') });
   const edge = new THREE.MeshLambertMaterial({ color: '#7a4a22' });
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(13, 2.8, 0.4), [edge, edge, edge, edge, face, face]);
-  sign.position.y = 10.5;
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(span * 0.62, 2.7, 0.4), [edge, edge, edge, edge, face, face]);
+  sign.position.y = 14.4;
   arch.add(sign);
-  // Bunting under the beam: little double-sided flags.
-  const cols = ['#e8553d', '#ffd23f', '#3fa9f5', '#7bc043'], n = Math.floor(span * 1.1);
+  // Bunting under the lower beam: little double-sided flags.
+  const cl = ['#e8553d', '#ffd23f', '#3fa9f5', '#7bc043', '#ff5ad2'], n = Math.floor(span * 1.2);
   const pos = [], col = [];
   for (let i = 0; i < n; i++) {
-    const x = -span / 2 + (i + 0.5) * (span / n), c = new THREE.Color(cols[i % 4]), w = 0.55, y = 7.95;
+    const x = -span / 2 + (i + 0.5) * (span / n), c = new THREE.Color(cl[i % 5]), w = 0.55, y = 9.6;
     for (const v of [[x - w, y, 0.1], [x + w, y, 0.1], [x, y - 1.1, 0.1]]) pos.push(...v), col.push(c.r, c.g, c.b);
   }
   const fg = new THREE.BufferGeometry();
@@ -214,10 +236,10 @@ function rampMeshes(track, T, L) {
     const fx = Math.sin(r.h), fz = Math.cos(r.h), lx = fz, lz = -fx; // forward and left on the ground
     const P = (u, w, y) => [r.x + lx * u + fx * w, y, r.z + lz * u + fz * w];
     const a = P(-half, -hl, 0.012), b = P(half, -hl, 0.012), c = P(half, hl, H), d = P(-half, hl, H);
-    const reps = Math.max(1, Math.round((2 * half) / 7));
+    const bands = 2;
     sp.push(...a, ...b, ...c, ...a, ...c, ...d);
-    su.push(0, 0, reps, 0, reps, 2, 0, 0, reps, 2, 0, 2);
-    for (const k of [0.62, 0.62, 1, 0.62, 1, 1]) sc.push(k, k, k); // darker at the foot, bright at the lip: reads as a slope
+    su.push(0, 0, 1, 0, 1, bands, 0, 0, 1, bands, 0, bands);
+    for (const k of [0.7, 0.7, 1, 0.7, 1, 1]) sc.push(k, k, k); // darker at the foot, bright at the lip: reads as a slope
     for (const sx of [-1, 1]) { // sides: red wedge with a pale top rim
       const u = sx * half, lo = P(u, -hl, 0), hi = P(u, hl, 0), top = P(u, hl, H);
       tri(lo, hi, top, side);
@@ -388,13 +410,13 @@ export function buildTrackMesh(track) {
     basic({ map: tex.roadTexture(T), ...poly }));
 
   // Kerbs on both edges.
-  const kerbMat = basic({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const kerbMat = basic({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const kA = new THREE.Color(T.kerbA), kB = new THREE.Color(T.kerbB);
-  add(join([kerb(track, half, half + KERB_W, 0.02, kA, kB), kerb(track, -half - KERB_W, -half, 0.02, kA, kB)]), kerbMat);
+  add(join([kerb(track, half, half + KERB_W, 0, kA, kB), kerb(track, -half - KERB_W, -half, 0, kA, kB)]), kerbMat);
 
   const edge = wallLat + VERGE_W;
   // Grass between the kerb and the fence, a hair above the far ground.
-  const vm = basic({ map: tex.vergeTexture(L.verge), color: L.day ? '#ffffff' : '#dcdcf0', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const vm = basic({ map: tex.vergeTexture(L.verge), color: L.day ? '#ffffff' : '#b4b0e0', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const vUV = (lat, d) => [lat / 6, d / 6];
   add(join([ribbon(track, half + KERB_W, edge, -0.03, vUV), ribbon(track, -edge, -half - KERB_W, -0.03, vUV)]), vm);
 
@@ -402,9 +424,10 @@ export function buildTrackMesh(track) {
 
   // Start/finish line and arch at s = 0.
   const p0 = pointAt(track, 0, 0);
-  const line = new THREE.Mesh(new THREE.PlaneGeometry(2 * half, 2).rotateX(-Math.PI / 2), basic({ map: tex.checkerTexture(), ...poly }));
-  line.material.map.wrapS = THREE.RepeatWrapping;
-  line.material.map.repeat.set(2, 1);
+  const lineTex = tex.checkerTexture(), lcols = Math.round(half * 2 / 1.5);
+  lineTex.wrapS = lineTex.wrapT = THREE.RepeatWrapping;
+  lineTex.repeat.set(lcols / 8, 1);
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(2 * half, 3).rotateX(-Math.PI / 2), basic({ map: lineTex, ...poly }));
   line.position.set(p0.x, 0.03, p0.z);
   line.rotation.y = p0.h;
   group.add(line);
@@ -417,26 +440,41 @@ export function buildTrackMesh(track) {
     group.add(arch);
   }
 
-  // Boost pads: animated chevrons over a soft base.
-  // By day the pad gets a dark base and outlined chevrons so it stands out on a light road.
-  const chev = tex.chevronTexture('#ff9d00', L.day);
-  chev.repeat.set(1, 1);
-  const padMat = basic({ map: chev, color: L.day ? '#ffd21f' : '#ffe14d', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
-  const baseMat = basic({ color: L.day ? '#3a1c5c' : '#ff9d00', transparent: true, opacity: L.day ? 0.82 : 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
-  const padGeos = [[], []]; // base discs, then chevrons: every pad of a track shares two meshes
+  // Boost pads: a dark base with a glowing rim, and swept cyan-lime chevrons streaming forward.
+  const chev = tex.chevronTexture();
+  const padMat = basic({ map: chev, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+  const baseMat = basic({ color: L.day ? '#1a1030' : '#0a0a2a', transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+  const rimMat = basic({ color: '#4dfff0', transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5.5, polygonOffsetUnits: -5.5 });
+  const padGeos = [[], [], []]; // rims, base plates, chevrons: every pad of a track shares three meshes
   for (const b of track.def.boosts ?? []) {
     const p = pointAt(track, b.at * L0, b.lane * half * 0.8);
-    [[5.6, 8, 0.035], [4.8, 7, 0.045]].forEach(([w, l, y], i) => {
-      const g = new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).rotateY(p.h).translate(p.x, y, p.z);
-      padGeos[i].push(g);
+    [[7.8, 11.6, 0.034], [7.2, 11, 0.036], [6.2, 9.3, 0.045]].forEach(([w, l, y], i) => {
+      padGeos[i].push(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).rotateY(p.h).translate(p.x, y, p.z));
     });
   }
-  [baseMat, padMat].forEach((mat, i) => {
+  [rimMat, baseMat, padMat].forEach((mat, i) => {
     if (!padGeos[i].length) return;
     const m = new THREE.Mesh(join(padGeos[i]), mat);
-    m.renderOrder = 2;
+    m.renderOrder = 2 + i * 0.1;
     group.add(m);
   });
+
+  // Painted turn arrows before every sharp bend, and the trackside life (bunting, crowd, tyres, boards).
+  const arrow = tex.turnArrowTexture();
+  const arrowGeos = [[], []]; // left arrows, right arrows (mirrored uv)
+  for (const bd of findBends(track)) for (const f of [-0.5, 0.5]) {
+    for (const back of [38, 58]) {
+      const p = pointAt(track, bd.s0 - back, f * half * 1.0);
+      const g = new THREE.PlaneGeometry(2.8, 5.6).rotateX(-Math.PI / 2).translate(0, 0, 0);
+      if (bd.dir < 0) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }
+      g.rotateY(p.h + Math.PI).translate(p.x, 0.04, p.z);
+      arrowGeos[bd.dir > 0 ? 0 : 1].push(g);
+    }
+  }
+  const arrowMat = basic({ map: arrow, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  for (const list of arrowGeos) if (list.length) { const m = new THREE.Mesh(join(list), arrowMat); m.renderOrder = 1; group.add(m); }
+  const life = buildTrackside(track, T, L);
+  group.add(life.group);
 
   for (const m of [...rampMeshes(track, T, L), ...pathMeshes(track, T, L)]) group.add(m);
 
@@ -444,9 +482,12 @@ export function buildTrackMesh(track) {
     group,
     update(time) {
       chev.offset.y = (time * 1.4) % 1; // chevrons stream toward +z
-      padMat.opacity = L.day ? 1 : 0.8 + 0.2 * Math.sin(time * 6);
+      padMat.opacity = 0.82 + 0.18 * Math.sin(time * 9);
+      rimMat.opacity = 0.6 + 0.4 * Math.sin(time * 9 + 1);
+      life.update(time);
     },
     dispose() {
+      life.dispose();
       group.traverse((m) => {
         if (!m.isMesh) return;
         m.geometry.dispose();

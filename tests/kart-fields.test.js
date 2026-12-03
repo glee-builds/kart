@@ -35,10 +35,13 @@ test('every timer starts at 0 and counts down to 0 in stepKart', () => {
   for (const t of TIMER_KEYS.filter((k) => k !== 'boost')) assert.equal(kart[t], 0, `${t} counted down`);
 });
 
-test('fruit and trick are on the wire, as the last two fields, and start at 0', () => {
-  assert.deepEqual(KART_FIELDS.slice(-2), ['fruit', 'trick']);
+test('fruit and trick are on the wire, then slide and charge as the last two fields, and all start at 0', () => {
+  assert.deepEqual(KART_FIELDS.slice(-4), ['fruit', 'trick', 'slide', 'charge']);
   const kart = makeKart('a', 0, track);
   assert.equal(kart.fruit, 0);
   assert.equal(kart.trick, 0);
+  assert.equal(kart.slide, 0);
+  assert.equal(kart.charge, 0);
+  assert.ok(!KART_FIELDS.includes('slideGap'), 'the slide grace timer stays on the host');
   assert.ok(!KART_FIELDS.includes('bk'), 'the brake memory stays on the host');
 });

@@ -38,63 +38,132 @@ export function glowTexture() {
   }));
 }
 
-// u across the road, v along it (one repeat = 8 m): asphalt, edge lines, dashed centre.
+// u across the road, v along it (one repeat = 8 m): dark crisp surface, bright edge lines with a dark
+// outline, bold dashed centre line, soft tyre-worn lanes.
 export function roadTexture(theme) {
-  return canvasTexture(256, 256, (g, w, h) => {
+  const day = theme.mood === 'day';
+  return canvasTexture(512, 256, (g, w, h) => {
     g.fillStyle = theme.road;
     g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2600; i++) {
-      g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.08)';
+    for (let i = 0; i < 5200; i++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.12)';
       g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
     }
-    if (theme.mood === 'day') { // packed earth: soft worn lanes and pebbles
-      g.fillStyle = 'rgba(0,0,0,0.05)';
-      g.fillRect(w * 0.2, 0, w * 0.14, h);
-      g.fillRect(w * 0.66, 0, w * 0.14, h);
-      for (let i = 0; i < 160; i++) {
-        g.fillStyle = Math.random() < 0.5 ? 'rgba(255,240,210,0.22)' : 'rgba(60,40,20,0.2)';
-        g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 2 + Math.random() * 2);
-      }
+    g.fillStyle = 'rgba(0,0,0,0.12)'; // worn lanes
+    g.fillRect(w * 0.2, 0, w * 0.13, h);
+    g.fillRect(w * 0.67, 0, w * 0.13, h);
+    g.fillStyle = 'rgba(255,255,255,0.05)';
+    g.fillRect(w * 0.36, 0, w * 0.28, h);
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.22)';
+      g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 2 + Math.random() * 2);
     }
+    const ew = 18; // edge lines: a dark outline, then a bright stripe
+    g.fillStyle = 'rgba(0,0,0,0.4)';
+    g.fillRect(w * 0.03 - 4, 0, ew + 8, h);
+    g.fillRect(w * 0.97 - ew - 4, 0, ew + 8, h);
     g.fillStyle = theme.line;
-    g.globalAlpha = theme.mood === 'day' ? 0.95 : 0.85;
-    g.fillRect(w * 0.035, 0, 6, h); // edge lines
-    g.fillRect(w * 0.965 - 6, 0, 6, h);
-    g.fillRect(w / 2 - 4, 0, 8, h * 0.5); // dashes: half on, half off
-    g.globalAlpha = 1;
+    g.fillRect(w * 0.03, 0, ew, h);
+    g.fillRect(w * 0.97 - ew, 0, ew, h);
+    g.fillStyle = 'rgba(0,0,0,0.4)'; // dashes: half on, half off
+    g.fillRect(w / 2 - 15, 0, 30, h * 0.5 + 4);
+    g.fillStyle = day ? '#ffe45a' : theme.line;
+    g.fillRect(w / 2 - 11, 0, 22, h * 0.5);
   }, { repeat: true });
 }
 
-// Boost chevrons pointing toward the bottom of the image (= +z on the pad).
-export function chevronTexture(glow, day = false) {
-  return canvasTexture(128, 128, (g, w, h) => {
+// Boost pad: three bold swept chevrons with a bright core, cyan to lime, so it reads as speed
+// on every road. Points toward the bottom of the image (= +z on the pad).
+export function chevronTexture() {
+  return canvasTexture(128, 192, (g, w, h) => {
     g.clearRect(0, 0, w, h);
-    g.lineJoin = 'miter';
-    for (let k = 0; k < 2; k++) {
-      const y = 12 + k * 64;
-      g.beginPath();
-      g.moveTo(10, y);
-      g.lineTo(w / 2, y + 34);
-      g.lineTo(w - 10, y);
-      g.lineTo(w - 10, y + 16);
-      g.lineTo(w / 2, y + 50);
-      g.lineTo(10, y + 16);
-      g.closePath();
-      g.fillStyle = '#ffffff';
-      g.shadowColor = glow;
-      g.shadowBlur = day ? 0 : 10;
+    g.lineJoin = 'round';
+    for (let k = 0; k < 3; k++) {
+      const y = 6 + k * 62, grad = g.createLinearGradient(0, y, w, y);
+      grad.addColorStop(0, '#19e6ff');
+      grad.addColorStop(1, '#b6ff2a');
+      const path = () => {
+        g.beginPath();
+        g.moveTo(8, y);
+        g.lineTo(w / 2, y + 34);
+        g.lineTo(w - 8, y);
+        g.lineTo(w - 8, y + 24);
+        g.lineTo(w / 2, y + 58);
+        g.lineTo(8, y + 24);
+        g.closePath();
+      };
+      path();
+      g.fillStyle = grad;
+      g.shadowColor = '#7dfff0';
+      g.shadowBlur = 8;
       g.fill();
-      if (day) (g.strokeStyle = '#2a1238'), (g.lineWidth = 5), g.stroke();
+      g.shadowBlur = 0;
+      g.lineWidth = 4;
+      g.strokeStyle = '#0a2a4a';
+      g.stroke();
+      g.beginPath(); // pale core stripe
+      g.moveTo(24, y + 6);
+      g.lineTo(w / 2, y + 36);
+      g.lineTo(w - 24, y + 6);
+      g.lineWidth = 5;
+      g.strokeStyle = 'rgba(255,255,255,0.85)';
+      g.stroke();
     }
   }, { repeat: true });
 }
 
-export function checkerTexture() {
-  return canvasTexture(64, 16, (g) => {
-    for (let y = 0; y < 2; y++)
-      for (let x = 0; x < 8; x++) {
-        g.fillStyle = (x + y) % 2 ? '#101018' : '#f4f1de';
-        g.fillRect(x * 8, y * 8, 8, 8);
+// A painted turn arrow on the road: stem, then a bend to the left (mirror it for right).
+// Points toward the top of the image.
+export function turnArrowTexture() {
+  return canvasTexture(128, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const path = () => {
+      g.beginPath();
+      g.moveTo(52, 250);
+      g.lineTo(52, 120);
+      g.quadraticCurveTo(52, 80, 28, 70);
+      g.lineTo(34, 92);
+      g.lineTo(2, 56);
+      g.lineTo(46, 26);
+      g.lineTo(40, 52);
+      g.quadraticCurveTo(84, 62, 84, 120);
+      g.lineTo(84, 250);
+      g.closePath();
+    };
+    path();
+    g.fillStyle = 'rgba(255,255,255,0.95)';
+    g.fill();
+  }, {});
+}
+
+// Chevron board for sharp bends: bold dark chevrons on warm yellow, pointing left (mirror for right).
+export function bendBoardTexture() {
+  return canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffc400';
+    g.fillRect(8, 8, w - 16, h - 16);
+    g.lineJoin = 'miter';
+    g.strokeStyle = '#1c1426';
+    g.lineWidth = 16;
+    for (const x of [48, 92]) {
+      g.beginPath();
+      g.moveTo(x + 14, 24);
+      g.lineTo(x - 14, h / 2);
+      g.lineTo(x + 14, h - 24);
+      g.stroke();
+    }
+  }, { nearest: false });
+}
+
+// Checkered band, 8 x 2 squares, for the start line and the gate banner.
+export function checkerTexture(cols = 8, rows = 2, a = '#101018', b = '#ffffff') {
+  const s = 16;
+  return canvasTexture(cols * s, rows * s, (g) => {
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        g.fillStyle = (x + y) % 2 ? a : b;
+        g.fillRect(x * s, y * s, s, s);
       }
   }, { nearest: true });
 }
@@ -229,36 +298,21 @@ export function pathTexture(base, day) {
   }, { repeat: true });
 }
 
-// Launch ramp surface: a blue base (so it never reads as a boost pad) with bold forward-pointing
-// glow chevrons and pale edge stripes. One tile = one chevron.
+// Launch ramp surface: bold transverse bands in orange and cream (like the rungs of a ladder),
+// so it reads as a slope and never as a boost pad. One tile = one pair of bands.
 export function rampTexture(base, glow, day) {
   return canvasTexture(128, 128, (g, w, h) => {
-    g.fillStyle = base;
+    g.fillStyle = '#ff7a12';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255,255,255,0.9)';
-    g.fillRect(0, 0, 5, h);
-    g.fillRect(w - 5, 0, 5, h);
-    const chev = (y, inset) => {
-      g.beginPath();
-      g.moveTo(inset, y + 60);
-      g.lineTo(w / 2, y);
-      g.lineTo(w - inset, y + 60);
-      g.lineTo(w - inset, y + 100);
-      g.lineTo(w / 2, y + 40);
-      g.lineTo(inset, y + 100);
-      g.closePath();
-    };
-    chev(8, 9);
-    g.fillStyle = glow;
-    g.shadowColor = glow;
-    g.shadowBlur = day ? 0 : 14;
-    g.fill();
-    g.shadowBlur = 0;
-    g.strokeStyle = day ? '#0d2a4a' : '#ffffff';
-    g.globalAlpha = day ? 1 : 0.7;
-    g.lineWidth = day ? 6 : 3;
-    g.lineJoin = 'miter';
-    g.stroke();
+    g.fillStyle = '#fff4d6';
+    g.fillRect(0, h * 0.5, w, h * 0.5);
+    g.fillStyle = 'rgba(20,10,40,0.85)';
+    g.fillRect(0, h * 0.5 - 4, w, 8);
+    g.fillRect(0, h - 4, w, 4);
+    g.fillRect(0, 0, w, 4);
+    g.fillStyle = '#1c1426';
+    g.fillRect(0, 0, 6, h);
+    g.fillRect(w - 6, 0, 6, h);
   }, { repeat: true });
 }
 
@@ -338,8 +392,8 @@ export function cloudTexture() {
     }
     g.globalCompositeOperation = 'source-atop';
     const sh = g.createLinearGradient(0, 40, 0, 120);
-    sh.addColorStop(0, 'rgba(255,230,200,0)');
-    sh.addColorStop(1, 'rgba(255,205,170,0.55)');
+    sh.addColorStop(0, 'rgba(170,190,255,0)');
+    sh.addColorStop(1, 'rgba(150,170,240,0.5)');
     g.fillStyle = sh;
     g.fillRect(0, 0, w, h);
   });

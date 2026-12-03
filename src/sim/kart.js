@@ -1,7 +1,7 @@
 // One kart, one step. Depends only on its arguments, so a guest can use it to
 // predict its own kart. Conventions: heading h, forward = (sin h, cos h);
 // steer +1 is RIGHT, which makes h smaller.
-import { PHYS, ITEMS, KARTS, RACERS, CATCH_UP, RAMP, SHORTCUT, ASSIST, DRAFT, FRUIT, speedById } from '../config.js';
+import { PHYS, ITEMS, KARTS, RACERS, CATCH_UP, RAMP, SHORTCUT, ASSIST, DRAFT, FRUIT, SLIDE, speedById } from '../config.js';
 import { locate, gridSlot, lapDelta, pointAt } from './track.js';
 import { guide } from './assist.js';
 
@@ -89,6 +89,9 @@ export function makeKart(id, slot, track) {
     bk: 0, // Brake was down on the last step, so a press can be told from a hold (internal, not sent)
     cut: -1, // secret path being driven (index in track.cuts), or -1
     cutT: 0, // metres travelled along it
+    slide: 0, // -1 sliding through a right-hand bend, 0 not sliding, 1 through a left-hand bend
+    charge: 0, // seconds charged so far in this slide (0 when not sliding)
+    slideGap: 0, // seconds the slide's condition has not held (internal, not sent; see SLIDE.grace)
   };
 }
 
@@ -142,11 +145,59 @@ function followPath(kart, track, spec, dt) {
   kart.lap = lapOf(kart, track, spec);
 }
 
+// The slide ends with no payout (a hit, leaving the road, taking off, a secret path, a change of direction).
+function dropSlide(kart) {
+  kart.slide = 0;
+  kart.charge = 0;
+  kart.slideGap = 0;
+}
+
+// The level a charge has reached: 0, 1 or 2 (see SLIDE.levels).
+export const slideLevel = (charge) => SLIDE.levels.filter((l) => charge >= l).length;
+
+// Corner slide. Sliding starts when a kart on the ground, going fast enough, is in a bend: a guided
+// kart when the road ahead bends (the same distance ahead guided steering looks), any other kart when its
+// smoothed wheel is well turned. It charges while it lasts; a person's guided kart leaning into the
+// bend (raw input) charges faster. A short gap keeps it going; when it ends normally the charge pays
+// a boost. `raw` is the player's own input.
+function stepSlide(kart, raw, track, spec, dt, out) {
+  if (spec.noSlide || kart.air > 0 || kart.cut >= 0 || kart.spin > 0 || kart.offroad || kart.finished) return dropSlide(kart); // noSlide: a switch for tests and tools that measure something else
+  let want = 0;
+  if (kart.v >= SLIDE.minSpeed * spec.maxSpeed && !kart.back) {
+    if (spec.assist) {
+      const look = Math.max(ASSIST.minLook, kart.v * ASSIST.lookahead);
+      const curv = pointAt(track, kart.s + look, 0).curv;
+      if (Math.abs(curv) >= SLIDE.curv) want = Math.sign(curv);
+    } else if (Math.abs(kart.steer) >= SLIDE.steer) want = -Math.sign(kart.steer);
+  }
+  if (want) {
+    if (kart.slide !== want) { // a new slide (a change of direction drops the old one without a payout)
+      dropSlide(kart);
+      kart.slide = want;
+      out.slide = true;
+    }
+    kart.slideGap = 0;
+    const lean = -want * (raw.steer || 0); // > 0: the wheel leans toward the inside of the bend
+    kart.charge += dt * (spec.assist && !kart.isBot && lean >= 0.3 ? SLIDE.inside : 1);
+  } else if (kart.slide) {
+    kart.slideGap += dt;
+    if (kart.slideGap > SLIDE.grace) {
+      const level = slideLevel(kart.charge);
+      if (level > 0) {
+        kart.boost = Math.max(kart.boost, SLIDE.boosts[level - 1] * spec.boostTime);
+        out.mini = level;
+      }
+      dropSlide(kart);
+    }
+  }
+}
+
 // One step. Returns what happened: { pad: boost pad index or -1, jump: took
 // off from a ramp, secret: index of a secret path entered or -1, trick: a trick
-// started this step }.
+// started this step, slide: a corner slide started, mini: 1 or 2 when a slide ended
+// and paid that level of boost, else 0 }.
 export function stepKart(kart, input, track, spec, dt) {
-  const out = { pad: -1, jump: false, secret: -1, trick: false };
+  const out = { pad: -1, jump: false, secret: -1, trick: false, slide: false, mini: 0 };
   const flying = kart.air > 0;
   for (const t of TIMER_KEYS) kart[t] = Math.max(0, kart[t] - dt);
   // A fresh press of the player's own Brake (read before guided steering can change it)
@@ -154,7 +205,7 @@ export function stepKart(kart, input, track, spec, dt) {
   const brakeDown = !!(input && input.brake), press = brakeDown && !kart.bk;
   kart.bk = brakeDown ? 1 : 0;
   if (flying && kart.air > 0 && press && !kart.trick) { kart.trick = 1; out.trick = true; }
-  if (kart.cut >= 0) { followPath(kart, track, spec, dt); return out; }
+  if (kart.cut >= 0) { dropSlide(kart); followPath(kart, track, spec, dt); return out; }
   let inp = driverInput(kart, input || NEUTRAL, track, spec, dt);
 
   // Going the wrong way (facing back down the road, or backing up) for a moment:
@@ -232,6 +283,7 @@ export function stepKart(kart, input, track, spec, dt) {
   kart.lap = lapOf(kart, track, spec);
 
   if (flying) {
+    dropSlide(kart);
     if (kart.air <= 0) { // landed: a trick earns the longer boost
       kart.boost = Math.max(kart.boost, kart.trick ? RAMP.trickBoost : RAMP.boost);
       kart.trick = 0;
@@ -243,6 +295,7 @@ export function stepKart(kart, input, track, spec, dt) {
   // Ramps: the whole road width.
   if (ahead && kart.v > TAKEOFF && track.ramps.some((r) => Math.abs(lapDelta(track, kart.s, r.s)) < RAMP.halfLen)) {
     kart.air = RAMP.air;
+    dropSlide(kart);
     out.jump = true;
     return out;
   }
@@ -255,9 +308,12 @@ export function stepKart(kart, input, track, spec, dt) {
       const c = track.cuts[i];
       kart.cutT = (kart.x - c.ax) * Math.sin(c.h) + (kart.z - c.az) * Math.cos(c.h); // along the line from where it really is
       out.secret = i;
+      dropSlide(kart);
       return out;
     }
   }
+
+  stepSlide(kart, input || NEUTRAL, track, spec, dt, out); // after the ramps and paths, which end it
 
   // Boost pads.
   let hit = -1;

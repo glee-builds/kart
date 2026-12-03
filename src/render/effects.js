@@ -2,8 +2,9 @@
 // item boxes and puddles. Geometry and materials are shared wherever possible.
 import * as THREE from 'three';
 import * as tex from './textures.js';
+import { makeCrate } from './fxBox.js';
 
-let shared = null, dayLook = false, streakRgb = [1, 1, 1];
+let shared = null, streakRgb = [1, 1, 1];
 function assets() {
   if (shared) return shared;
   const glow = tex.glowTexture();
@@ -51,18 +52,10 @@ function assets() {
     cometGlowMat: new THREE.SpriteMaterial({ map: glow, color: '#9fe8ff', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
     trailMat: new THREE.PointsMaterial({ map: glow, size: 1.0, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
     puddleMat: new THREE.MeshBasicMaterial({ map: puddle, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 }),
-    gemGeo: new THREE.OctahedronGeometry(0.85, 0).scale(1, 1.3, 1),
-    gemMat: new THREE.MeshLambertMaterial({ color: '#ff5ad2', emissive: '#c0208f', emissiveIntensity: 0.8, flatShading: true, transparent: true, opacity: 0.78 }),
-    edgeMat: new THREE.LineBasicMaterial({ color: '#ffe6fb' }),
-    sparkMat: new THREE.MeshBasicMaterial({ color: '#fff7c2' }),
-    sparkGeo: new THREE.OctahedronGeometry(0.3, 0),
-    ringGeo: new THREE.TorusGeometry(1.15, 0.045, 6, 28),
-    ringMat: new THREE.MeshBasicMaterial({ color: '#7cf3ff' }),
     boxGlowMat: new THREE.SpriteMaterial({ map: glow, color: '#ff7be0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }),
     streakMat: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     padMat: new THREE.MeshBasicMaterial({ map: glow, color: '#ff7be0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }),
   };
-  shared.gemEdges = new THREE.EdgesGeometry(shared.gemGeo);
   shared.trailRgb = [0.4, 0.85, 1];
   shared.padGeo = new THREE.PlaneGeometry(4.5, 4.5).rotateX(-Math.PI / 2);
   return shared;
@@ -71,7 +64,6 @@ function assets() {
 // Night glows add light; on a bright day they would wash out, so switch them to
 // normal blending with deeper colours and a stronger shadow.
 export function setTheme(L) {
-  dayLook = L.day;
   const a = assets(), blend = L.day ? THREE.NormalBlending : THREE.AdditiveBlending;
   const set = (m, o) => (Object.assign(m, o), (m.needsUpdate = true));
   a.shadowMat.map = L.day ? a.dayShadow : a.blobShadow;
@@ -80,28 +72,52 @@ export function setTheme(L) {
   a.cometGlowMat.color.set(L.day ? '#3aa8ff' : '#9fe8ff');
   set(a.trailMat, { blending: blend });
   a.trailRgb = L.day ? [0.15, 0.5, 1] : [0.4, 0.85, 1];
-  set(a.gemMat, { opacity: L.day ? 1 : 0.78, transparent: !L.day });
-  a.gemMat.color.set(L.day ? '#ff3fa6' : '#ff5ad2');
-  a.gemMat.emissive.set(L.day ? '#d01a80' : '#c0208f');
-  a.ringMat.color.set(L.day ? '#1fa8f0' : '#7cf3ff');
   set(a.streakMat, { blending: blend });
   streakRgb = L.day ? [1, 0.97, 0.88] : [0.7, 0.85, 1];
   set(a.boxGlowMat, { blending: blend });
   set(a.padMat, { blending: blend });
-  a.boxGlowMat.color.set(L.day ? '#ff5cc0' : '#ff7be0');
-  a.padMat.color.set(L.day ? '#ff5cc0' : '#ff7be0');
+  a.boxGlowMat.color.set(L.day ? '#ffb02e' : '#ffd36b');
+  a.padMat.color.set(L.day ? '#ffa31a' : '#ffd36b');
   a.padMat.opacity = L.day ? 0.5 : 0.55;
   a.boxGlowMat.userData.base = L.day ? 0.45 : 1;
 }
 // Scale for the gem halo's pulsing opacity (set by setTheme).
 export const haloBase = () => assets().boxGlowMat.userData.base ?? 1;
 
+// One soft shadow as its own mesh (the animals use this one; karts use the pool below).
 export const makeShadow = () => {
   const a = assets(), m = new THREE.Mesh(a.shadowGeo, a.shadowMat);
   m.position.y = 0.05;
   m.renderOrder = 3;
   return m;
 };
+
+// Every kart's soft shadow in one instanced mesh (one draw call for the whole field).
+export function makeShadowPool(scene, cap = 16) {
+  const a = assets(), mesh = new THREE.InstancedMesh(a.shadowGeo, a.shadowMat, cap), o = new THREE.Object3D();
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  mesh.renderOrder = 3;
+  scene.add(mesh);
+  let n = 0;
+  return {
+    begin() { n = 0; },
+    add(x, y, z, yaw, sc) {
+      if (n >= cap) return;
+      o.position.set(x, y, z);
+      o.rotation.set(0, yaw, 0);
+      o.scale.setScalar(sc);
+      o.updateMatrix();
+      mesh.setMatrixAt(n++, o.matrix);
+    },
+    end() {
+      mesh.count = n;
+      mesh.visible = n > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose() { scene.remove(mesh); mesh.dispose(); },
+  };
+}
 
 // Dust and leaves: one pool of soft round points for the whole scene. Each has a
 // colour, a size-fixed sprite and a fading alpha; `emit` reuses the oldest slot.
@@ -224,17 +240,13 @@ export function makeTag(name, color) {
   return s;
 }
 
-// Floating crystal with a spark inside and a ring that orbits it.
+// The item box: a gift crate (see fxBox.js) with a soft glow behind it.
 export function makeBox() {
-  const a = assets(), g = new THREE.Group(), inner = new THREE.Group(), spark = new THREE.Mesh(a.sparkGeo, a.sparkMat);
-  spark.visible = !dayLook; // by day the gem is opaque and hides it
-  inner.add(new THREE.Mesh(a.gemGeo, a.gemMat), new THREE.LineSegments(a.gemEdges, a.edgeMat), spark);
-  const ring = new THREE.Mesh(a.ringGeo, a.ringMat);
-  ring.rotation.x = Math.PI / 2.4;
-  const halo = new THREE.Sprite(a.boxGlowMat.clone()); // its own material: each halo pulses on its own
-  halo.scale.setScalar(3.4);
-  g.add(inner, ring, halo);
-  g.userData = { inner, ring, halo, sc: 0, vel: 0 };
+  const g = makeCrate();
+  const halo = new THREE.Sprite(assets().boxGlowMat.clone()); // its own material: each halo pulses on its own
+  halo.scale.setScalar(3.6);
+  g.add(halo);
+  g.userData.halo = halo;
   return g;
 }
 
@@ -377,10 +389,10 @@ const profile = (m, sc) => {
   return g;
 };
 const HELD = {
-  boost: () => profile(new THREE.Mesh(propGeo('boost', () => rocketGeo("#f4f1ea", "#ee3b3b", "#ee3b3b")), props().mat), 1.3),
+  boost: () => profile(new THREE.Mesh(propGeo('boost', () => rocketGeo("#f4f1ea", "#ee3b3b", "#ee3b3b")), props().mat), 1.15),
   mega: () => {
     const m = new THREE.Mesh(propGeo('mega', () => rocketGeo('#ffb11f', '#e2231f', '#e2231f')), props().mat);
-    return profile(m, 1.75);
+    return profile(m, 1.4);
   },
   bubble: () => {
     const m = new THREE.Mesh(assets().bubbleGeo, assets().bubbleMat);
@@ -424,12 +436,19 @@ const HELD = {
   },
 };
 
-// A holder trailing behind and above the kart; call update(itemId|null, t, dt).
+const HOLD_Y = 3.15; // metres over the ground: above a driver's head
+// A holder hovering above the kart; call update(itemId|null, t, dt).
 export function makeHolder() {
   const root = new THREE.Group(), built = new Map();
-  root.position.set(0, 1.4, -2.7);
+  // Held items hover above the driver's head, a little behind, with a soft light disc behind them so they
+  // read against any background, and they pop in with a little overshoot.
+  root.position.set(0, HOLD_Y, -0.5);
   root.visible = false;
-  let cur = null, sc = 0;
+  const back = new THREE.Sprite(new THREE.SpriteMaterial({ map: assets().glow, color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false }));
+  back.scale.setScalar(2.4);
+  back.position.z = -0.1;
+  root.add(back);
+  let cur = null, sc = 0, vel = 0;
   return {
     root,
     update(id, t, dt) {
@@ -441,11 +460,12 @@ export function makeHolder() {
           built.get(id).visible = true;
         }
       }
-      sc += ((id && HELD[id] ? 1 : 0) - sc) * Math.min(1, dt * 12);
+      vel += (((id && HELD[id] ? 1 : 0) - sc) * 220 - vel * 13) * dt; // a spring with a little overshoot
+      sc = Math.max(0, sc + vel * dt);
       root.visible = sc > 0.03;
-      root.scale.setScalar(Math.max(0.01, sc) * 1.25);
-      root.position.y = 1.4 + Math.sin(t * 5) * 0.12;
-      root.rotation.z = Math.sin(t * 3.1) * 0.12;
+      root.scale.setScalar(Math.max(0.01, sc));
+      root.position.y = HOLD_Y + Math.sin(t * 5) * 0.1;
+      root.rotation.z = Math.sin(t * 3.1) * 0.1;
       const o = id && built.get(id);
       if (o?.userData.tick) o.userData.tick(t);
     },

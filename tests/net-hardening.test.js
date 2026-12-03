@@ -147,6 +147,9 @@ test('validSnap accepts real snapshots and rejects malformed ones', () => {
   assert.ok(!bad((m) => { m.k[1][KART_FIELDS.indexOf('x')] = NaN; }));
   assert.ok(!bad((m) => { m.k[1][KART_FIELDS.indexOf('x')] = null; }));
   assert.ok(!bad((m) => { m.k[1][KART_FIELDS.indexOf('v')] = '5'; }));
+  assert.ok(!bad((m) => { m.k[1][KART_FIELDS.indexOf('slide')] = '1'; }));
+  assert.ok(!bad((m) => { m.k[1][KART_FIELDS.indexOf('charge')] = null; }));
+  assert.ok(!bad((m) => { m.k[1][KART_FIELDS.indexOf('charge')] = Infinity; }));
   assert.ok(!bad((m) => { m.k[1].pop(); }));
   assert.ok(!bad((m) => { m.T = 'now'; }));
   assert.ok(!bad((m) => { m.b = 5; }));

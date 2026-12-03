@@ -137,6 +137,14 @@ export const CROSSING = {
   },
 };
 
+// Corner slides. A kart going at least `minSpeed` of its top speed through a
+// bend slides: a guided kart when the road bends at least `curv` (1/metres), a
+// free-steering kart when its wheel is turned at least `steer`. While it slides
+// a charge builds (faster, by `inside`, when a guided player leans to the inside
+// of the bend). When the slide ends, a charge past `levels[i]` seconds pays out
+// `boosts[i]` seconds of boost. `grace` seconds of straight road do not end it.
+export const SLIDE = { minSpeed: 0.7, curv: 0.02, steer: 0.6, inside: 1.6, levels: [0.6, 1.5], boosts: [0.4, 0.8], grace: 0.25 };
+
 export const START_BOOST = { window: 0.5, time: 2 };
 // Slipstream: stay within `dist` metres behind another kart, no more than
 // `width` metres to either side, for `build` seconds and the kart gains

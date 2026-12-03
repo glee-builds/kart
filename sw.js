@@ -3,7 +3,7 @@
 // Strategy: network-first (about 3 s), fall back to the saved copy. See docs/offline.md.
 
 // STAMP:BEGIN
-const VERSION = '8ec83d80ec';
+const VERSION = '66891ae110';
 const FILES = [
   './assets/apple-touch-icon.png',
   './assets/favicon-32.png',
@@ -26,6 +26,11 @@ const FILES = [
   './src/render/camera.js',
   './src/render/effects.js',
   './src/render/fruit.js',
+  './src/render/fxBox.js',
+  './src/render/fxEdge.js',
+  './src/render/fxMath.js',
+  './src/render/fxParticles.js',
+  './src/render/kartColor.js',
   './src/render/models.js',
   './src/render/preview.js',
   './src/render/renderer.js',
@@ -34,6 +39,8 @@ const FILES = [
   './src/render/textures.js',
   './src/render/trackMesh.js',
   './src/render/tunnels.js',
+  './src/render/worldlife.js',
+  './src/render/worldscape.js',
   './src/sim/assist.js',
   './src/sim/bot.js',
   './src/sim/crossing.js',

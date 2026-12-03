@@ -132,7 +132,7 @@ test('a worst-case snapshot of the whole field is under half the relay limit', (
     hazards: Array.from({ length: 32 }, (_, i) => ({ id: 100000 + i, type: 'banana', x: -1234.5678, z: -1234.5678, owner: 'bot12345678' })),
   };
   // 32 live hazards is well past what 8 karts drop; 24 events is a snapshot after a long frame with many hits and pickups.
-  const events = Array.from({ length: 24 }, (_, i) => ({ type: 'spill', id: 'bot12345678', n: i, x: -1234.5678, z: -1234.5678 }));
+  const events = Array.from({ length: 24 }, (_, i) => i % 3 === 0 ? { type: 'mini', id: 'bot12345678', level: 2 } : i % 3 === 1 ? { type: 'slide', id: 'bot12345678' } : { type: 'spill', id: 'bot12345678', n: i, x: -1234.5678, z: -1234.5678 });
   const acks = { p1: 1700000000000, p2: 1700000000000, p3: 1700000000000, p0: 1700000000000 };
   const size = JSON.stringify(encodeSnap(race, events, acks)).length;
   assert.ok(size < MAX_BYTES / 2, `worst case is ${size} bytes`);
@@ -140,12 +140,14 @@ test('a worst-case snapshot of the whole field is under half the relay limit', (
 
 // ---- 2. fruit and trick on the wire ----
 
-test('fruit and trick are the last two wire fields, and travel in a snapshot', () => {
-  assert.deepEqual(KART_FIELDS.slice(-2), ['fruit', 'trick']);
+test('fruit, trick, slide and charge are the last four wire fields, and travel in a snapshot', () => {
+  assert.deepEqual(KART_FIELDS.slice(-4), ['fruit', 'trick', 'slide', 'charge']);
   const race = createRace(track0(), twoPlayers.map((p) => ({ ...p, isBot: false })), { seed: 1 });
   while (race.phase === 'countdown') stepRace(race, {}, 1 / 60);
   race.karts[0].fruit = 7;
   race.karts[1].trick = 1;
+  race.karts[0].slide = -1;
+  race.karts[0].charge = 0.875;
   race.fruit[0].active = false;
   const m = JSON.parse(JSON.stringify(encodeSnap(race, [], {})));
   assert.equal(m.f.length, race.fruit.length);
@@ -155,6 +157,8 @@ test('fruit and trick are the last two wire fields, and travel in a snapshot', (
   const s = decodeSnap(m, ['p0', 'p1']);
   assert.equal(s.karts[0].fruit, 7);
   assert.equal(s.karts[1].trick, 1);
+  assert.equal(s.karts[0].slide, -1);
+  assert.equal(s.karts[0].charge, 0.875);
   assert.equal(s.fruit, m.f);
 });
 
@@ -202,13 +206,13 @@ test('a guest builds the fruit itself, flips it from f, and ignores an f of the 
   assert.equal(g.link, 'ok');
 });
 
-test('fruit, spill and trick events reach guests like the others', async (t) => {
+test('fruit, spill, trick, slide and mini events reach guests like the others', async (t) => {
   const { g, send } = await fakeHost(t);
   const got = [];
   g.on('event', (e) => got.push(e));
   await send({ t: 'start', trackId: TRACKS[0].id, laps: 1, players: twoPlayers });
   const race = createRace(track0(), twoPlayers.map((p) => ({ ...p, isBot: false })), { seed: 1 });
-  const events = [{ type: 'fruit', id: 'p1', n: 4 }, { type: 'spill', id: 'p0', n: 2 }, { type: 'trick', id: 'p1' }, { type: 'jump', id: 'p1' }];
+  const events = [{ type: 'fruit', id: 'p1', n: 4 }, { type: 'spill', id: 'p0', n: 2 }, { type: 'trick', id: 'p1' }, { type: 'jump', id: 'p1' }, { type: 'slide', id: 'p0' }, { type: 'mini', id: 'p0', level: 2 }];
   await send(JSON.parse(JSON.stringify(encodeSnap(race, events, {}))));
   assert.deepEqual(got, events);
 });

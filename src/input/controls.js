@@ -112,6 +112,8 @@ export function createControls(root) {
       itemCap.textContent = icon ? (holding ? 'Holding' : 'Hold') : '';
       itemBtn.classList.toggle('has', !!icon); itemBtn.classList.toggle('holding', !!icon && !!holding);
     },
+    // A quick flash on the Item button when the item is used.
+    flashItem() { itemBtn.classList.remove('flash'); void itemBtn.offsetWidth; itemBtn.classList.add('flash'); },
     // A short prompt above the Brake button (or the Gas button when gas is not automatic); null clears it.
     // Returns true when it is showing, false when there are no touch buttons to hang it on.
     setCoach(text, which = 'brake') {

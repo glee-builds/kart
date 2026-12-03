@@ -20,10 +20,10 @@ for (const def of TRACKS) {
   test(`${def.id} has ramps, a secret path and a theme`, () => {
     assert.ok(def.ramps?.length >= 1);
     assert.ok(def.shortcuts?.length >= 1);
-    // The track format: colours and mood are strings; the fog range is in metres.
-    const FOG = ['fogNear', 'fogFar'];
+    // The track format: colours and mood are strings; the fog range is in metres and light strengths (sunI, skyI) are numbers.
+    const isNumber = (k) => /^(fogNear|fogFar|[a-z]+I)$/.test(k); // the fog range in metres, light strengths such as sunI
     for (const [k, v] of Object.entries(def.theme)) {
-      if (FOG.includes(k)) assert.ok(Number.isFinite(v), `${k} is a finite number`);
+      if (isNumber(k)) assert.ok(Number.isFinite(v), `${k} is a finite number`);
       else assert.equal(typeof v, 'string', `${k} is a string`);
     }
   });
