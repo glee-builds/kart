@@ -2,6 +2,7 @@
 // kart's centre, about 2.4 m long. Add a racer or kart shape by adding a builder below.
 import * as THREE from 'three';
 import { RACERS, KARTS } from '../config.js';
+import { mix, lighten, darken, shadeRgb, headScale } from './kartColor.js';
 
 const mats = new Map();
 // Materials are shared by colour, so many karts cost few materials.
@@ -28,35 +29,51 @@ function part(parent, geo, material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1
   return m;
 }
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const ball = (r, seg = 12) => new THREE.SphereGeometry(r, seg, Math.max(6, seg >> 1));
+const ball = (r, seg = 12) => new THREE.SphereGeometry(r, seg, Math.max(4, (seg * 0.5) | 0));
 const cone = (r, h, seg = 6) => new THREE.ConeGeometry(r, h, seg);
 const cyl = (r1, r2, h, seg = 12) => new THREE.CylinderGeometry(r1, r2, h, seg);
 const rot = (m, x = 0, y = 0, z = 0) => (m.rotation.set(x, y, z), m);
 
 // ---------------------------------------------------------------- wheels
-// Styles: tyre colour, hub colour. Each wheel is steer pivot > roll group.
+// Styles: tyre colour, hub colour. Each wheel is steer pivot > roll group. The hub and the spokes are
+// painted in the racer's team colour, so the wheels are part of the team look. Tyres are fat and round
+// (a lathe with rounded shoulders), and every wheel has a bright hub cap so the spin reads.
 const WHEEL = {
-  leaf: { tyre: '#4a3322', hub: '#a8d65a', spoke: '#6f8f2e' },
-  log: { tyre: '#8a5a35', hub: '#e2bd87', spoke: '#a8794a' },
-  sled: { tyre: '#d6f0ff', hub: '#ffffff', spoke: '#8fc4e8' }, // small icy rollers
-  banana: { tyre: '#4a3a1c', hub: '#f6e27a', spoke: '#c9a92a' },
-  coconut: { tyre: '#4e3320', hub: '#efe3c4', spoke: '#a88a5a' },
-  jeep: { tyre: '#2a2a30', hub: '#d4d9e2', spoke: '#8d939e' },
+  leaf: { tyre: '#3a2a1e', hub: '#a8d65a' },
+  log: { tyre: '#6e4528', hub: '#e2bd87' },
+  sled: { tyre: '#bfe3f7', hub: '#ffffff' }, // small icy rollers
+  banana: { tyre: '#3a2e18', hub: '#f6e27a' },
+  coconut: { tyre: '#3e281a', hub: '#efe3c4' },
+  jeep: { tyre: '#26262e', hub: '#d4d9e2' },
 };
-function wheel(parent, r, w, x, y, z, steers, info, style) {
+const FAT = 1.2, WIDE = 1.35; // today's wheel sizes grow by these
+function tyreGeo(r, w) { // profile in (radius, axis); rounded shoulders; axis turned to x
+  const h = w / 2, e = Math.min(h * 0.9, r * 0.3), pts = [];
+  pts.push(new THREE.Vector2(r * 0.52, -h));
+  for (let i = 0; i <= 3; i++) { const a = (i / 3) * (Math.PI / 2); pts.push(new THREE.Vector2(r - e + Math.sin(a) * e, -h + e - Math.cos(a) * e)); }
+  for (let i = 0; i <= 3; i++) { const a = (i / 3) * (Math.PI / 2); pts.push(new THREE.Vector2(r - e + Math.cos(a) * e, h - e + Math.sin(a) * e)); }
+  pts.push(new THREE.Vector2(r * 0.52, h));
+  return new THREE.LatheGeometry(pts, 11).rotateZ(Math.PI / 2);
+}
+function wheel(parent, r, w, x, y, z, steers, info, style, c) {
+  r *= FAT; w *= WIDE; y = r;
   const pivot = new THREE.Group(); // turns with the steering
   pivot.position.set(x, y, z);
   const roll = new THREE.Group(); // spins with speed
   pivot.add(roll);
-  part(roll, cyl(r, r, w, 10).rotateZ(Math.PI / 2), mat(style.tyre));
-  part(roll, cyl(r * 0.62, r * 0.62, w + 0.05, 10).rotateZ(Math.PI / 2), mat(style.hub));
-  part(roll, box(w + 0.08, r * 1.1, r * 0.2), mat(style.spoke)); // spokes show the rolling
-  part(roll, box(w + 0.08, r * 0.2, r * 1.1), mat(style.spoke));
+  const team = c.color, rim = lighten(team, 0.5);
+  part(roll, tyreGeo(r, w), mat(style.tyre));
+  part(roll, cyl(r * 0.64, r * 0.64, w + 0.04, 8).rotateZ(Math.PI / 2), mat(rim)); // bright rim
+  part(roll, cyl(r * 0.5, r * 0.5, w + 0.07, 8).rotateZ(Math.PI / 2), mat(style.hub)); // pale inner disc
+  part(roll, box(w + 0.1, r * 1.04, r * 0.2), mat(team)); // spokes in the team colour show the rolling
+  part(roll, box(w + 0.1, r * 0.2, r * 1.04), mat(team));
+  for (const s of [-1, 1]) part(roll, new THREE.SphereGeometry(r * 0.26, 6, 3), mat(darken(team, 0.12)), s * (w / 2 + 0.03), 0, 0, 0.5, 1, 1); // hub cap
   parent.add(pivot);
   info.wheels.push({ pivot, roll, r, steers });
 }
-const wheels4 = (g, info, style, spec) => {
-  for (const [x, z, r, w] of spec) for (const s of [-1, 1]) wheel(g, r, w, s * x, r, z, z > 0, info, style);
+const wheels4 = (g, info, style, spec, c) => {
+  info.wheelSpec = spec.map(([x, z, r, w]) => [x + 0.04 + w * 0.12, z, r * FAT, w * WIDE]);
+  for (const [x, z, r, w] of spec) for (const s of [-1, 1]) wheel(g, r, w, s * (x + 0.04 + w * 0.12), r, z, z > 0, info, style, c);
 };
 
 // A little team flag on a twig, seen from behind. Shared by all karts.
@@ -73,7 +90,7 @@ function flag(g, c, x, y, z, pole = '#7a5a3a') {
 const BODIES = {
   // Leaf Buggy: a curled leaf, a twig bumper, acorns for tail lights.
   leaf(g, c, info) {
-    const G = '#5fbf4a', GL = '#8fe06a', GD = '#3f8f3a', W = '#7a5230';
+    const G = mix('#5fbf4a', c.color, 0.9), GL = lighten(G, 0.32), GD = darken(G, 0.22), W = '#7a5230';
     const sh = new THREE.Shape(); // leaf outline, nose at +y
     sh.moveTo(0, 1.25);
     sh.bezierCurveTo(0.95, 0.7, 0.95, -0.7, 0, -1.0);
@@ -100,13 +117,13 @@ const BODIES = {
     }
     part(g, box(0.55, 0.06, 0.4), mat('#fff6c8'), 0, 0.56, 0.95); // pale seed-pod hood patch
     flag(g, c, 0.4, 0.62, -1.0);
-    wheels4(g, info, WHEEL.leaf, [[0.85, 0.82, 0.38, 0.32], [0.85, -0.8, 0.4, 0.34]]);
-    return { seat: [0, 0.52, -0.15], exhaust: [0, 0.55, -1.6] };
+    wheels4(g, info, WHEEL.leaf, [[0.85, 0.82, 0.38, 0.32], [0.85, -0.8, 0.4, 0.34]], c);
+    return { seat: [0, 0.52, -0.15], exhaust: [0, 0.55, -1.6], bump: false, hl: [[0.0, 0.66, 0.35, 0.32, 0.05, 0.9]] };
   },
 
   // Log Racer: a hollowed log with bark, pale cut ends and chunky wooden wheels.
   log(g, c, info) {
-    const BARK = '#8a5a35', BARK2 = '#6e4528', PALE = '#e2bd87', DARK = '#3d2616';
+    const BARK = mix('#8a5a35', c.color, 0.85), BARK2 = darken(BARK, 0.25), PALE = '#f0d9a8', DARK = '#3d2616', BAND = lighten(c.color, 0.4);
     part(g, cyl(0.52, 0.52, 2.1, 12).rotateX(Math.PI / 2), mat(BARK), 0, 0.62, 0);
     for (const s of [-1, 1]) { // cut ends with growth rings
       part(g, cyl(0.5, 0.5, 0.04, 12).rotateX(Math.PI / 2), mat(PALE), 0, 0.62, s * 1.06);
@@ -115,19 +132,19 @@ const BODIES = {
     }
     part(g, ball(1, 12), mat(DARK), 0, 1.1, -0.1, 0.4, 0.1, 0.7); // hollow cockpit
     part(g, new THREE.TorusGeometry(0.42, 0.07, 6, 14).rotateX(Math.PI / 2), mat(BARK2), 0, 1.12, -0.1, 1, 1, 1.7); // rim
-    for (const z of [-0.6, 0.55]) part(g, new THREE.TorusGeometry(0.535, 0.045, 5, 14), mat(c.color), 0, 0.62, z); // team bands
+    for (const z of [-0.6, 0.55]) part(g, new THREE.TorusGeometry(0.535, 0.05, 6, 16), mat(BAND), 0, 0.62, z); // team bands
     rot(part(g, cyl(0.1, 0.12, 0.2, 7), mat(BARK2), 0.5, 0.95, 0.5), 0, 0, -1.0); // branch stump
     rot(part(g, ball(0.1, 6), mat('#6fc05a'), 0.62, 1.05, 0.5, 1.5, 0.4, 1), 0, 0, 0.5); // with a leaf
     part(g, box(0.5, 0.1, 0.2), mat(PALE), 0, 0.5, 1.15); // pale nose block
     for (const s of [-1, 1]) part(g, cyl(0.06, 0.06, 0.35, 6).rotateX(Math.PI / 2), mat('#9a8a78'), s * 0.3, 0.55, -1.15); // exhaust pipes
     flag(g, c, 0.38, 1.0, -0.85);
-    wheels4(g, info, WHEEL.log, [[0.88, 0.8, 0.4, 0.4], [0.9, -0.8, 0.44, 0.44]]);
-    return { seat: [0, 0.78, -0.1], exhaust: [0, 0.55, -1.3] };
+    wheels4(g, info, WHEEL.log, [[0.88, 0.8, 0.4, 0.4], [0.9, -0.8, 0.44, 0.44]], c);
+    return { seat: [0, 0.78, -0.1], exhaust: [0, 0.55, -1.3], hl: [[0.0, 1.12, 0.65, 0.18, 0.05, 0.9]] };
   },
 
   // Ice Sled: a pale ice block with snowy trim and small icy rollers.
   sled(g, c, info) {
-    const ICE = '#a9dcff', ICE2 = '#d2f0ff', SNOW = '#ffffff';
+    const ICE = mix('#a9dcff', c.color, 0.88), ICE2 = lighten(ICE, 0.4), SNOW = '#ffffff';
     part(g, box(1.5, 0.42, 2.1), mat(ICE), 0, 0.5, 0);
     part(g, box(1.3, 0.2, 1.8), mat(ICE2), 0, 0.78, -0.05); // upper step
     rot(part(g, box(1.4, 0.08, 0.6), mat(ICE2), 0, 0.62, 1.3), -0.5, 0, 0); // sloped nose
@@ -141,13 +158,13 @@ const BODIES = {
     part(g, ball(0.3, 8), mat(SNOW), 0, 0.88, -0.2, 1.3, 0.5, 1.1); // snow cushion seat
     for (const s of [-1, 1]) part(g, cyl(0.08, 0.1, 0.3, 6).rotateX(Math.PI / 2), mat('#9ac4e0'), s * 0.3, 0.55, -1.2);
     flag(g, c, 0.45, 0.88, -0.85, '#9ac4e0');
-    wheels4(g, info, WHEEL.sled, [[0.84, 0.8, 0.32, 0.28], [0.84, -0.8, 0.32, 0.28]]);
-    return { seat: [0, 0.8, -0.15], exhaust: [0, 0.55, -1.3] };
+    wheels4(g, info, WHEEL.sled, [[0.84, 0.8, 0.32, 0.28], [0.84, -0.8, 0.32, 0.28]], c);
+    return { seat: [0, 0.8, -0.15], exhaust: [0, 0.55, -1.3], hl: [[-0.3, 0.9, 0.25, 0.08, 0.04, 0.8]] };
   },
 
   // Banana Boat: a curved banana hull with a brown stem, a dark tip and a cut-out cockpit.
   banana(g, c, info) {
-    const Y = '#ffd83a', YL = '#fff08a', BR = '#7a5a2a', K = '#3a2a1a';
+    const Y = mix('#ffd83a', c.color, 0.78), YL = lighten(Y, 0.45), BR = '#7a5a2a', K = '#3a2a1a';
     const pts = [];
     for (let i = 0; i <= 8; i++) { const z = -1.25 + (i / 8) * 2.5; pts.push(new THREE.Vector3(0, 0.62 + 0.55 * (z / 1.25) ** 2, z)); }
     const curve = new THREE.CatmullRomCurve3(pts), TS = 14;
@@ -169,13 +186,13 @@ const BODIES = {
     part(g, ball(0.1, 6), mat('#4a3a1c'), 0, 1.62, -1.55);
     for (const s of [-1, 1]) for (const z of [-0.3, 0.45]) part(g, ball(0.06, 5), mat('#b88a14'), s * 0.62, 0.8 + 0.5 * (z / 1.25) ** 2, z, 1, 1, 1.6); // freckles
     flag(g, c, 0.45, 1.0, -0.85);
-    wheels4(g, info, WHEEL.banana, [[0.88, 0.85, 0.4, 0.34], [0.88, -0.85, 0.42, 0.36]]);
-    return { seat: [0, 0.72, -0.12], exhaust: [0, 0.95, -1.4] };
+    wheels4(g, info, WHEEL.banana, [[0.88, 0.85, 0.4, 0.34], [0.88, -0.85, 0.42, 0.36]], c);
+    return { seat: [0, 0.72, -0.12], exhaust: [0, 0.95, -1.4], hl: [[0.38, 1.04, 0.4, 0.07, 0.05, 0.75]] };
   },
 
   // Coconut Cruiser: a round hairy brown shell, cut open to show white flesh.
   coconut(g, c, info) {
-    const B = '#7a4a2a', BD = '#5a3520', W = '#fffaf0';
+    const B = mix('#7a4a2a', c.color, 0.8), BD = darken(B, 0.3), W = '#fffaf0';
     const shell = (r) => new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 1.0, Math.PI - 1.0);
     part(g, shell(1), matD(B), 0, 0.62, 0, 0.74, 0.7, 1.2);
     part(g, shell(1), matD(W), 0, 0.62, 0, 0.7, 0.66, 1.15); // white flesh inside
@@ -191,13 +208,13 @@ const BODIES = {
     for (const [a, y] of [[-0.9, 1.4], [0, 1.5], [0.9, 1.4]]) rot(part(g, ball(0.18, 6), mat('#4fb84a'), Math.sin(a) * 0.22, y, -1.28, 1.4, 0.25, 0.7), 0, 0, -a * 0.6);
     part(g, ball(0.09, 6), mat('#ff5a4a'), 0.28, 0.72, -1.17); part(g, ball(0.09, 6), mat('#ff5a4a'), -0.28, 0.72, -1.17);
     flag(g, c, 0.45, 0.85, -0.7);
-    wheels4(g, info, WHEEL.coconut, [[0.92, 0.82, 0.38, 0.34], [0.92, -0.82, 0.4, 0.36]]);
-    return { seat: [0, 0.58, -0.1], exhaust: [0, 0.62, -1.3] };
+    wheels4(g, info, WHEEL.coconut, [[0.92, 0.82, 0.38, 0.34], [0.92, -0.82, 0.4, 0.36]], c);
+    return { seat: [0, 0.58, -0.1], exhaust: [0, 0.62, -1.3], hl: [[-0.45, 1.0, 0.3, 0.08, 0.05, 0.7]] };
   },
 
   // Safari Jeep: boxy khaki body, windscreen, roll bar and a spare wheel on the back.
   jeep(g, c, info) {
-    const KH = '#d8b968', KD = '#a88a45', DK = '#4a3a22', GL = '#bfe6f5', CH = '#c9ced8';
+    const KH = mix('#d8b968', c.color, 0.9), KD = darken(KH, 0.2), DK = '#4a3a22', GL = '#bfe6f5', CH = '#c9ced8';
     part(g, box(1.5, 0.35, 2.2), mat(KH), 0, 0.55, 0); // chassis
     part(g, box(1.3, 0.3, 0.85), mat(KH), 0, 0.88, 0.7); // hood
     part(g, box(0.4, 0.04, 0.8), mat(c.color), 0, 1.04, 0.7); // team stripe on the hood
@@ -222,8 +239,8 @@ const BODIES = {
     part(g, cyl(0.42, 0.42, 0.24, 10).rotateX(Math.PI / 2), mat('#2a2a30'), 0, 1.02, -1.22);
     part(g, cyl(0.22, 0.22, 0.28, 10).rotateX(Math.PI / 2), mat(c.color), 0, 1.02, -1.22);
     for (const s of [-1, 1]) part(g, cyl(0.06, 0.06, 0.4, 6).rotateX(Math.PI / 2), mat('#9a8a78'), s * 0.5, 0.52, -1.28); // exhaust pipes
-    wheels4(g, info, WHEEL.jeep, [[0.9, 0.8, 0.42, 0.36], [0.9, -0.8, 0.44, 0.38]]);
-    return { seat: [0, 0.74, -0.25], exhaust: [0, 0.52, -1.45] };
+    wheels4(g, info, WHEEL.jeep, [[0.9, 0.8, 0.42, 0.36], [0.9, -0.8, 0.44, 0.38]], c);
+    return { seat: [0, 0.74, -0.25], exhaust: [0, 0.52, -1.45], hl: [[-0.3, 1.06, 0.7, 0.1, 0.02, 0.5]] };
   },
 };
 
@@ -244,8 +261,8 @@ function smile(d, y = HY - 0.15, z = 0.36) {
 }
 // Team scarf: ring at the neck plus a flapping tail that shows from behind.
 function scarf(d, c) {
-  rot(part(d, new THREE.TorusGeometry(0.3, 0.08, 6, 14), mat(c.color), 0, 0.58, 0), Math.PI / 2, 0, 0);
-  rot(part(d, box(0.2, 0.05, 0.62), mat(c.color), 0.14, 0.62, -0.5), -0.35, 0.15, 0);
+  rot(part(d, new THREE.TorusGeometry(0.3, 0.085, 7, 16), mat(c.color), 0, 0.58, 0), Math.PI / 2, 0, 0).userData.keep = true; // stays with the body
+  rot(part(d, box(0.26, 0.06, 0.7), mat(c.color), 0.14, 0.62, -0.5), -0.35, 0.15, 0);
   rot(part(d, box(0.2, 0.05, 0.1), mat(c.accent), 0.14, 0.74, -0.8), -0.35, 0.15, 0); // pale tip
 }
 function arms(d, fur, paw) {
@@ -456,6 +473,27 @@ const DRIVERS = {
   },
 };
 
+// Head shapes for the helmet and the head turn: centre height, forward offset, radius, width scale.
+const HEAD = {
+  giraffe: { y: 1.3, z: 0.1, r: 0.3 },
+  lion: { y: HY - 0.02, z: 0.06, r: 0.37 },
+  hippo: { y: HY + 0.02, z: -0.02, r: 0.4, sx: 1.25 },
+  elephant: { y: HY, z: 0, r: 0.4 },
+};
+const NECK = [0, 0.62, 0.02]; // where the head turns, in driver coordinates
+const HEAD_GROW = 0.3; // the head is this much bigger than the body
+const DRIVER_SCALE = 1.2;
+
+// A team-coloured racing cap over the top and back of the head: the racer reads from behind by it.
+function helmet(d, c, id) {
+  const h = HEAD[id] ?? { y: HY, z: 0, r: 0.38 }, sx = h.sx ?? 1;
+  const cap = new THREE.SphereGeometry(h.r * 1.08, 14, 5, (5 * Math.PI) / 6, (4 * Math.PI) / 3, 0, 1.1);
+  part(d, cap, matD(c.color), 0, h.y, h.z, sx, 0.98, 1);
+  const top = new THREE.SphereGeometry(h.r * 1.1, 10, 2, (7 * Math.PI) / 6, Math.PI, 0.05, 0.4); // lighter patch on top: the painted shine
+  part(d, top, matD(lighten(c.color, 0.5)), 0, h.y + 0.003, h.z - 0.02, sx, 0.98, 1);
+  part(d, ball(0.06, 6), mat(c.accent), 0, h.y + h.r * 1.1, h.z - 0.05, 1.4, 0.8, 1.4); // cap button
+}
+
 function buildDriver(racerId, racer) {
   const d = new THREE.Group();
   (DRIVERS[racerId] ?? ((g, cc) => { // unknown racer: a plain friendly critter
@@ -467,20 +505,32 @@ function buildDriver(racerId, racer) {
     for (const s of [-1, 1]) part(g, ball(0.12, 7), mat('#c9b79a'), s * 0.28, HY + 0.32, 0, 1, 1, 0.6);
     scarf(g, cc);
   }))(d, racer);
-  rot(part(d, new THREE.TorusGeometry(0.16, 0.028, 6, 14), mat('#e9ecff'), 0, 0.42, 0.48), 1.0, 0, 0); // steering wheel
-  d.scale.setScalar(1.22); // toy proportions: big friendly driver
+  helmet(d, racer, racerId);
+  rot(part(d, new THREE.TorusGeometry(0.16, 0.03, 6, 14), mat('#e9ecff'), 0, 0.42, 0.48), 1.0, 0, 0); // steering wheel
+  d.scale.setScalar(DRIVER_SCALE); // toy proportions: big friendly driver
   return d;
 }
+// A part belongs to the head (and turns with it) when it sits above the shoulders, apart from the
+// tail and the scarf at the back, and the end of a trunk at the front.
+const isHeadPart = (m) => {
+  if (m.userData.keep) return false;
+  const p = m.position;
+  if (p.z < -0.25 && p.y < 0.8) return false;
+  return p.y >= 0.46 || (p.z > 0.6 && p.y > 0.25);
+};
 
 // ---------------------------------------------------------------- bake
 // The code above authors many small meshes. Before a kart is used, every part that moves as one
 // rigid piece is merged into a single BufferGeometry with per-vertex colours, and drawn with one
-// shared vertex-colour material. Result: body + driver = 1 draw call, each pair of wheels = 1, flame = 1.
-const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+// shared vertex-colour material. Result: body = 1 draw call, head = 1, each pair of wheels = 1, flame = 1.
+// Glossy toy look, cheaply: smooth normals, a lighter top and darker underside baked into the vertex
+// colours, a painted highlight on the body, and a soft specular from the key light.
+const bodyMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 55, specular: new THREE.Color('#5a5a66') });
+const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
 
 // entries: meshes whose transform is taken relative to `rel` (an Object3D with an up-to-date matrixWorld).
-function mergeMeshes(meshes, rel) {
+// `opts.deform(v)` may move each merged vertex (the bigger head); `opts.shade` turns on the toy shading.
+function mergeMeshes(meshes, rel, opts = {}) {
   const inv = new THREE.Matrix4().copy(rel.matrixWorld).invert();
   const m4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
   const pos = [], nor = [], col = [];
@@ -491,16 +541,20 @@ function mergeMeshes(meshes, rel) {
     m4.multiplyMatrices(inv, mesh.matrixWorld);
     nm.getNormalMatrix(m4);
     const c = mesh.material.color, dbl = mesh.material.side === THREE.DoubleSide;
-    const P = [], N = [];
+    const P = [], N = [], C = [];
     for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(m4); P.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(p, i).applyMatrix4(m4);
+      if (opts.deform) opts.deform(v);
+      P.push(v.x, v.y, v.z);
       v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z);
+      const rgb = opts.shade === false ? [c.r, c.g, c.b] : shadeRgb([c.r, c.g, c.b], v.y);
+      C.push(rgb[0], rgb[1], rgb[2]);
     }
-    for (let i = 0; i < P.length; i += 3) (pos.push(P[i], P[i + 1], P[i + 2]), nor.push(N[i], N[i + 1], N[i + 2]), col.push(c.r, c.g, c.b));
+    for (let i = 0; i < P.length; i += 3) (pos.push(P[i], P[i + 1], P[i + 2]), nor.push(N[i], N[i + 1], N[i + 2]), col.push(C[i], C[i + 1], C[i + 2]));
     if (dbl) { // two-sided shell: add a reversed copy, so it still shows from behind with back-face culling on
       for (let t = 0; t < p.count; t += 3) for (const k of [0, 2, 1]) {
         const i = (t + k) * 3;
-        pos.push(P[i], P[i + 1], P[i + 2]); nor.push(-N[i], -N[i + 1], -N[i + 2]); col.push(c.r, c.g, c.b);
+        pos.push(P[i], P[i + 1], P[i + 2]); nor.push(-N[i], -N[i + 1], -N[i + 2]); col.push(C[i], C[i + 1], C[i + 2]);
       }
     }
     if (g !== mesh.geometry) g.dispose();
@@ -518,6 +572,20 @@ const meshesUnder = (o, skip = new Set()) => {
   return out;
 };
 
+// Chunky extras every kart gets: rounded bumpers and a painted shine mark.
+function finishBody(g, c, info, ret) {
+  const team = c.color;
+  if (ret.bump !== false) {
+    const zf = ret.bumpZ ?? [1.3, -1.3];
+    const bar = (z, col, hw) => part(g, new THREE.CapsuleGeometry(0.1, hw * 2, 4, 8).rotateZ(Math.PI / 2), mat(col), 0, 0.5, z);
+    bar(zf[0], lighten(team, 0.28), 0.62);
+    bar(zf[1], darken(team, 0.05), 0.6);
+  }
+  for (const [x, y, z, sx, sy, sz] of ret.hl ?? []) { // painted highlight: a pale streak on each side of the top
+    for (const s of x === 0 ? [1] : [-1, 1]) part(g, ball(1, 8), mat('#ffffff'), s * x, y, z, sx, sy, sz);
+  }
+}
+
 const templates = new Map(); // racer|kart -> baked geometry and layout
 function bake(racerId, kartId) {
   const racer = RACERS.find((r) => r.id === racerId);
@@ -527,11 +595,17 @@ function bake(racerId, kartId) {
   const root = new THREE.Group(), spinner = new THREE.Group(), tilt = new THREE.Group();
   root.add(spinner);
   spinner.add(tilt);
-  const info = { wheels: [], spinner, tilt };
-  const { seat, exhaust } = body(tilt, c, info);
+  const info = { wheels: [], wheelSpec: [], spinner, tilt };
+  const ret = body(tilt, c, info);
+  const { seat, exhaust } = ret;
+  finishBody(tilt, c, info, ret);
   const driver = buildDriver(racerId, c);
   driver.position.set(...seat);
   tilt.add(driver);
+  const pivot = new THREE.Object3D(); // the neck: the head geometry is built around it
+  pivot.position.set(...NECK);
+  driver.add(pivot);
+  const headMeshes = driver.children.filter((m) => m.isMesh && isHeadPart(m));
   root.updateMatrixWorld(true);
 
   // The left and right wheel of a pair turn together, so they share one pivot and one merged mesh:
@@ -546,21 +620,26 @@ function bake(racerId, kartId) {
   const wheels = [...pairs.values()].map((ws) => {
     const { y, z } = ws[0].pivot.position;
     frame.matrixWorld.makeTranslation(0, y, z);
-    return { x: 0, y, z, r: ws[0].r, steers: ws[0].steers, geo: mergeMeshes(ws.flatMap((w) => meshesUnder(w.roll)), frame) };
+    return { x: 0, y, z, r: ws[0].r, steers: ws[0].steers, geo: mergeMeshes(ws.flatMap((w) => meshesUnder(w.roll)), frame, { shade: false }) };
   });
-  const bodyGeo = mergeMeshes(meshesUnder(tilt, new Set(info.wheels.map((w) => w.pivot))), tilt);
+  const bodyGeo = mergeMeshes(meshesUnder(tilt, new Set([...info.wheels.map((w) => w.pivot), ...headMeshes])), tilt);
+  // Head: built around the neck, with the big-head growth applied smoothly from the shoulders up.
+  const headGeo = mergeMeshes(headMeshes, pivot, { deform: (v) => { const k = headScale(v.y + NECK[1], HEAD_GROW, 0.5, 0.95); v.multiplyScalar(k); } });
 
+  // Exhaust flame: a hot orange outer cone, a yellow middle and a white-hot core, longer than a plain cone.
   const fl = new THREE.Group();
-  const f1 = part(fl, cone(0.24, 1.3, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.65), mat('#ff7a1f'));
-  const f2 = part(fl, cone(0.12, 0.8, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.4), mat('#fff2a8'));
+  const cone3 = (r, h, col, z0) => part(fl, cone(r, h, 10).rotateX(-Math.PI / 2).translate(0, 0, -h / 2 + z0), mat(col));
+  const f1 = cone3(0.42, 2.3, '#ff4d1f', 0), f2 = cone3(0.3, 1.7, '#ffa21f', 0.02), f3 = cone3(0.18, 1.2, '#fff4b0', 0.04), f4 = cone3(0.09, 0.8, '#ffffff', 0.05);
   fl.updateMatrixWorld(true);
-  const flameGeo = mergeMeshes([f1, f2], fl);
-  return { seat, exhaust, bodyGeo, wheels, flameGeo };
+  const flameGeo = mergeMeshes([f1, f2, f3, f4], fl, { shade: false });
+  const rear = info.wheelSpec.reduce((a, b) => (b[1] < a[1] ? b : a));
+  return { seat, exhaust, bodyGeo, headGeo, wheels, flameGeo, rear: { x: rear[0], z: rear[1], r: rear[2] } };
 }
 
 // ---------------------------------------------------------------- public
 // userData: wheels [{pivot, roll, r, steers}], spinner, tilt, flame (group, toggled and scaled by the
-// renderer), outer (the flame's mesh), driver (an empty group at the seat), bodyTop.
+// renderer), outer (the flame's mesh), driver (the seat group), head (the neck pivot, turns into corners),
+// exhaust and rear (where sparks and flames start), bodyTop.
 export function buildKart(racerId, kartId) {
   const key = racerId + '|' + kartId;
   if (!templates.has(key)) templates.set(key, bake(racerId, kartId));
@@ -568,11 +647,15 @@ export function buildKart(racerId, kartId) {
   const root = new THREE.Group(), spinner = new THREE.Group(), tilt = new THREE.Group();
   root.add(spinner);
   spinner.add(tilt);
-  tilt.add(new THREE.Mesh(t.bodyGeo, bodyMat)); // body and driver, merged
+  tilt.add(new THREE.Mesh(t.bodyGeo, bodyMat)); // body and the driver's torso, merged
   const driver = new THREE.Group();
   driver.position.set(...t.seat);
-  driver.scale.setScalar(1.22);
+  driver.scale.setScalar(DRIVER_SCALE);
   tilt.add(driver);
+  const head = new THREE.Group();
+  head.position.set(...NECK);
+  head.add(new THREE.Mesh(t.headGeo, bodyMat));
+  driver.add(head);
   const wheels = t.wheels.map((w) => {
     const pivot = new THREE.Group(), roll = new THREE.Group();
     pivot.position.set(w.x, w.y, w.z);
@@ -587,8 +670,9 @@ export function buildKart(racerId, kartId) {
   const outer = new THREE.Mesh(t.flameGeo, flameMat);
   flame.add(outer);
   flame.position.set(...t.exhaust);
+  flame.rotation.x = -0.3; // the flame lifts a little, so it shows over the road from the chase camera
   flame.visible = false;
   tilt.add(flame);
-  root.userData = { wheels, spinner, tilt, flame, outer, driver, bodyTop: t.seat[1] + 1.2 };
+  root.userData = { wheels, spinner, tilt, flame, outer, driver, head, exhaust: t.exhaust, rear: t.rear, bodyTop: t.seat[1] + 1.2 };
   return root;
 }

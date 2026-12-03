@@ -67,6 +67,11 @@ kart = {
 - Lobby and view carry `speed`; the view carries `fruit: [{ id, x, z, active }]`. On the wire a snapshot's `f` is one 0 or 1 per fruit.
 - A track lists fruit as `fruit: [{ at, lane, n }]`; `node tools/track-check.mjs` checks the placement.
 
+### Look and feel additions
+- Kart: `slide` (-1, 0, 1: sliding through a right or left bend) and `charge` (seconds charged). `slideLevel(charge)` in `sim/kart.js` gives 0, 1 or 2. Numbers in `config.SLIDE`. Events: `slide`, `mini`.
+- Render: pure helpers in `render/fxMath.js` and `render/kartColor.js`; particles in `render/fxParticles.js`; the item crate in `render/fxBox.js`; trackside life in `render/worldlife.js` and the horizon in `render/worldscape.js`.
+- Screens leave room for the notch and home indicator through `--sat`, `--sab`, `--sal`, `--sar` in `styles.css`; a screen that cannot fit scrolls, nothing is clipped.
+
 ### sim/kart.js
 `stepKart(kart, input, track, spec, dt)`: one kart, one step, no other karts. `spec` = `{ ...PHYS scaled by the chosen kart, assist, autoGas }`. Used by the race and by a guest's own-kart prediction, so it must depend only on its arguments.
 

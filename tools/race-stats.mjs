@@ -15,6 +15,7 @@ const { createRace, stepRace } = await load('src/sim/race.js');
 const { buildTrack } = await load('src/sim/track.js');
 const { TRACKS } = await load('src/tracks/index.js');
 const { TICK, RACERS, KARTS, FIELD } = await load('src/config.js');
+const NOSLIDE = !!process.env.NOSLIDE; // NOSLIDE=1 turns the corner slide's payout off, to compare
 const SPEED = process.env.SPEED; // optional speed class id: stroll | gallop | stampede
 const { lapDelta } = await load('src/sim/track.js');
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -52,6 +53,7 @@ function playerRaces(track, style) {
       assist: true, autoGas: true, isBot: i > 0,
     }));
     const race = createRace(track, players, { seed, speed: SPEED });
+    if (NOSLIDE) for (const id in race.specs) race.specs[id].noSlide = true;
     let leader = null, leads = 0, swaps = 0, myPlace = null, gaps = [], n = 0, held = 0;
     while (race.phase !== 'finished' && race.time < 400) {
       const me = race.karts[0];
@@ -70,6 +72,7 @@ function playerRaces(track, style) {
     out.gap.push(mean(gaps)); out.finishGap.push(Math.max(...p) - Math.min(...p));
     out.leads.push(leads); out.swaps.push(swaps); out.place.push(race.karts[0].place); out.time.push(race.karts[0].finishTime || race.time);
   }
+  console.log(`  player's finish time ${fmt(mean(out.time))} s`);
   console.log(`  first-to-last gap, mid-race average ${fmt(mean(out.gap))} m`);
   console.log(`  first-to-last gap when the winner finishes ${fmt(mean(out.finishGap))} m`);
   console.log(`  lead changes per race ${fmt(mean(out.leads))}`);
@@ -86,6 +89,7 @@ function balance(track) {
   for (let seed = 1; seed <= N * 15; seed++) {
     const players = Array.from({ length: FIELD }, (_, i) => ({ id: 'c' + i, name: 'C' + i, racer: pick(RACERS).id, kart: pick(KARTS).id, assist: true, autoGas: true, isBot: true }));
     const race = createRace(track, players, { seed, speed: SPEED });
+    if (NOSLIDE) for (const id in race.specs) race.specs[id].noSlide = true;
     for (const id in race.pace) race.pace[id] = 0.95; // same driver in every seat
     while (race.finishedCount < FIELD && race.time < 400) stepRace(race, {}, TICK);
     race.karts.forEach((k, i) => { note('racer ' + players[i].racer, k.place); note('kart ' + players[i].kart, k.place); });

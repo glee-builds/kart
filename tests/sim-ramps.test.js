@@ -130,7 +130,7 @@ test('on a path, progress only rises and equals the road distance at the exit', 
 });
 
 test('the path saves a little time over staying on the road, and only a little', () => {
-  const c = track.cuts[0], sp = spec({ assist: true, autoGas: true });
+  const c = track.cuts[0], sp = { ...spec({ assist: true, autoGas: true }), noSlide: true }; // the corner slide's boost would blur the comparison
   const goal = (k0) => k0.prog + lapDelta(track, c.to, k0.s) + 40;
   const time = (k, lane) => {
     const g = goal(k); let t = 0;

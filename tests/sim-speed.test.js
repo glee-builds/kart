@@ -5,7 +5,7 @@ import { TRACKS } from '../src/tracks/index.js';
 import base from '../src/tracks/savanna-loop.js';
 import { kartSpec, makeKart, stepKart } from '../src/sim/kart.js';
 import { createRace, stepRace } from '../src/sim/race.js';
-import { PHYS, SPEEDS, DEFAULT_SPEED, ITEMS, SHORTCUT, TICK, speedById } from '../src/config.js';
+import { PHYS, SLIDE, SPEEDS, DEFAULT_SPEED, ITEMS, SHORTCUT, TICK, speedById } from '../src/config.js';
 
 const lone = (extra = {}) => ({ id: 'me', name: 'Me', racer: 'elephant', kart: 'leaf', assist: true, autoGas: true, ...extra });
 const scale = (id) => speedById(id).scale;
@@ -53,7 +53,7 @@ test('createRace takes a speed class, remembers it and gives every kart a spec a
 test('a kart really tops out higher in a faster class', () => {
   const track = buildTrack({ ...base, ramps: [], shortcuts: [], crossings: [] });
   const top = (id) => {
-    const sp = kartSpec({ kart: 'leaf', assist: true }, 3, id), k = makeKart('k', 0, track), p = pointAt(track, 20, 0);
+    const sp = { ...kartSpec({ kart: 'leaf', assist: true }, 3, id), noSlide: true }, k = makeKart('k', 0, track), p = pointAt(track, 20, 0);
     Object.assign(k, { x: p.x, z: p.z, h: p.h, s: 20, lat: 0, hint: p.i, prog: 20 });
     let mx = 0;
     for (let i = 0; i < 60 * 12; i++) { stepKart(k, { gas: 1 }, track, sp, TICK); mx = Math.max(mx, k.v); }
@@ -123,9 +123,10 @@ for (const def of TRACKS) {
       for (const lane of LANES) {
         const race = createRace(track, [lone()], { seed: 11, speed: cls.id });
         const k = race.karts[0];
-        let off = 0, worst = 0;
+        let off = 0, worst = 0, slides = 0, paid = 0;
         while (!k.finished && race.time < 400) {
           stepRace(race, { me: { steer: Math.max(-1, Math.min(1, (k.lane - lane) * 4)), gas: 1, brake: 0, use: 0 } }, TICK);
+          for (const e of race.events) { if (e.type === 'slide') slides++; if (e.type === 'mini') paid++; }
           if (race.time < 0 || k.cut >= 0) continue;
           worst = Math.max(worst, Math.abs(k.lat));
           if (k.offroad) off++;
@@ -134,6 +135,7 @@ for (const def of TRACKS) {
         assert.ok(k.finished, `${def.id} ${cls.id} lane ${lane}: finished`);
         assert.equal(off, 0, `${def.id} ${cls.id} lane ${lane}: ${off} steps off the road (worst ${worst.toFixed(2)} m of ${track.half})`);
         assert.ok(worst < track.half, 'never near the barrier');
+        assert.ok(slides > 0 && paid > 0, `${def.id} ${cls.id} lane ${lane}: corner slides really ran (${slides} slides, ${paid} paid)`); // so the proof covers the boosts
       }
     });
   }
@@ -149,4 +151,20 @@ test('a steady player who never steers also stays on the road at every class', (
     }
     assert.ok(k.finished && off === 0, `${def.id} ${cls.id}: ${off} off-road steps`);
   }
+});
+
+test('the safety proof also holds with a gentler slide setting (fewer bends, shorter boosts)', () => {
+  const saved = { ...SLIDE };
+  try {
+    Object.assign(SLIDE, { curv: 0.02, boosts: [0.4, 0.8] });
+    for (const def of TRACKS) for (const cls of SPEEDS) {
+      const track = buildTrack(def), race = createRace(track, [lone()], { seed: 5, speed: cls.id }), k = race.karts[0];
+      let off = 0;
+      while (!k.finished && race.time < 400) {
+        stepRace(race, { me: { steer: 0, gas: 1 } }, TICK);
+        if (race.time > 0 && k.cut < 0 && k.offroad) off++;
+      }
+      assert.ok(k.finished && off === 0, `${def.id} ${cls.id}: ${off} off-road steps`);
+    }
+  } finally { Object.assign(SLIDE, saved); }
 });

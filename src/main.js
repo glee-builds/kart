@@ -18,6 +18,7 @@ const hud = createHud(ui, {
   onLeave: () => leaveRace(),
   onLobby: () => session?.toLobby(),
   onCoach: (text, which) => controls.setCoach(text, which),
+  onUse: () => controls.flashItem(),
 });
 const controls = createControls(ui);
 

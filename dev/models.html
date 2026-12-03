@@ -3,23 +3,43 @@
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
 <style>html,body{margin:0;background:#9bd4f0}canvas{display:block}</style></head>
 <body><script type="module">
+// One kart: ?r=racer&k=kart&az=200&el=18&d=7.5. A sheet: ?sheet=karts (the six shapes) or ?sheet=racers (the eight racers
+// on one kart) or ?sheet=back (all eight racers from behind, like the chase camera). ?w=&h= set the canvas size.
+// Switches for the life of a kart: ?steer=-1..1 (head and lean), ?squash=0..1 (a landing), ?flame=1 (exhaust), ?night=1.
 import * as THREE from 'three';
 import { buildKart } from '../src/render/models.js';
+import { RACERS, KARTS } from '../src/config.js';
 const q = new URLSearchParams(location.search);
+const W = Number(q.get('w') || 640), H = Number(q.get('h') || 480), night = q.has('night');
 const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-gl.setSize(640, 480); document.body.appendChild(gl.domElement);
-gl.setClearColor('#9bd4f0');
+gl.setSize(W, H); document.body.appendChild(gl.domElement);
+gl.setClearColor(night ? '#2b3a78' : '#9bd4f0');
 const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight('#ffffff', '#8a7a5a', 2.2));
-const sun = new THREE.DirectionalLight('#fff', 2); sun.position.set(-3, 6, 4); scene.add(sun);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#7a9a5a' })); scene.add(ground);
-const k = buildKart(q.get('r') || 'giraffe', q.get('k') || 'jeep'); scene.add(k);
-let n = 0; k.traverse((m) => { if (m.isMesh) n++; }); window.meshCount = n;
-const az = Number(q.get('az') || 200) * Math.PI / 180, el = Number(q.get('el') || 18) * Math.PI / 180, d = Number(q.get('d') || 7.5);
-const cam = new THREE.PerspectiveCamera(32, 640 / 480, 0.1, 50);
+scene.add(new THREE.HemisphereLight(night ? '#b8c4ff' : '#ffffff', night ? '#8a86a8' : '#8a7a5a', night ? 1.6 : 2.2));
+const sun = new THREE.DirectionalLight(night ? '#cfd8ff' : '#fff', night ? 1.4 : 2); sun.position.set(-3, 6, 4); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: night ? '#5a5870' : '#6f8f50' })); scene.add(ground);
+const sheet = q.get('sheet'), karts = [];
+const add = (r, k, x, z, ry) => { const m = buildKart(r, k); m.position.set(x, 0, z); m.rotation.y = ry; scene.add(m); karts.push(m); return m; };
+const steer = Number(q.get('steer') || 0);
+if (sheet === 'karts') KARTS.forEach((k, i) => add(RACERS[i].id, k.id, (i % 3 - 1) * 4.4, i < 3 ? -2.6 : 2.6, 2.6));
+else if (sheet === 'racers' || sheet === 'back') RACERS.forEach((r, i) => add(r.id, q.get('k') || KARTS[i % 6].id, (i % 4 - 1.5) * 3.6, i < 4 ? -3.2 : 3.2, sheet === 'back' ? 0 : 2.6));
+else add(q.get('r') || 'giraffe', q.get('k') || 'jeep', 0, 0, 0);
+for (const m of karts) {
+  const u = m.userData;
+  u.head.rotation.y = -steer * 0.5; u.head.rotation.z = -steer * 0.12;
+  u.tilt.rotation.z = -steer * 0.13;
+  for (const w of u.wheels) if (w.steers) w.pivot.rotation.y = -steer * 0.5;
+  if (q.has('squash')) u.tilt.scale.set(1.08, 1 - 0.2 * Number(q.get('squash')), 1.08);
+  u.flame.visible = q.has('flame'); u.flame.scale.setScalar(1.3);
+}
+let n = 0; scene.traverse((m) => { if (m.isMesh && m !== ground) n++; }); window.meshCount = n / Math.max(1, karts.length);
+const az = Number(q.get('az') || 200) * Math.PI / 180, el = Number(q.get('el') || 18) * Math.PI / 180, d = Number(q.get('d') || (sheet ? 17 : 7.5));
+const cam = new THREE.PerspectiveCamera(32, W / H, 0.1, 80);
+const ty = sheet ? 0.9 : 1.1;
 cam.position.set(Math.sin(az) * d * Math.cos(el), 1.2 + Math.sin(el) * d, Math.cos(az) * d * Math.cos(el));
-cam.lookAt(0, 1.1, 0);
+cam.lookAt(0, ty, 0);
 gl.render(scene, cam);
-window.drawCalls = gl.info.render.calls;
+window.parts = karts.map((m) => { const o = []; m.traverse((x) => { if (x.isMesh) o.push((x.geometry.index ? x.geometry.index.count : x.geometry.attributes.position.count) / 3); }); return o; }); // triangles per mesh: body, head, wheels, flame
+window.drawCalls = gl.info.render.calls; window.tris = gl.info.render.triangles;
 window.ready = true;
 </script></body></html>

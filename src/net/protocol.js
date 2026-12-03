@@ -10,9 +10,9 @@
 // `lobby.locked` (boolean) means the host has closed the door: new players get `locked`, but a returning guest with its token still gets its seat.
 // `lobby.speed` is a SPEEDS id (the race's speed class). `start.speed` carries it into the race; a missing or unknown one means DEFAULT_SPEED.
 // `start.players` is the race roster: up to FIELD racers (people and CPU racers). The lobby list holds only people, up to MAX_PLAYERS.
-// A snapshot has `k` (one array per kart, in KART_FIELDS order, which ends with `fruit` and `trick`),
+// A snapshot has `k` (one array per kart, in KART_FIELDS order, which ends with `fruit`, `trick`, `slide` and `charge`),
 // `b` (a 0/1 string, one per item box), `f` (a 0/1 string, one per fruit; the guest ignores it if its length is wrong),
-// `h` (hazards), `a` (input acks) and `e` (events, if any: pickup, jump, fruit, spill, trick and the rest are passed on as they come).
+// `h` (hazards), `a` (input acks) and `e` (events, if any: pickup, jump, fruit, spill, trick, slide, mini and the rest are passed on as they come).
 // Every message is a plain JSON object with its kind in `t`.
 import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED } from '../config.js';
 import { trackById, TRACKS } from '../tracks/index.js';
@@ -61,7 +61,7 @@ export function cleanInput(i = {}, into = {}) {
 
 // Kart state travels as a flat array in this order (smaller than keyed objects).
 export const KART_FIELDS = ['x', 'z', 'h', 'v', 'steer', 's', 'lat', 'hint', 'prog', 'lap', 'place',
-  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'draft', 'lane', 'pad', 'air', 'cut', 'cutT', 'dodge', 'back', 'fruit', 'trick'];
+  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'draft', 'lane', 'pad', 'air', 'cut', 'cutT', 'dodge', 'back', 'fruit', 'trick', 'slide', 'charge'];
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const pack = (v) => (typeof v === 'number' ? r3(v) : v);

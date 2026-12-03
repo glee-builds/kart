@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { PHYS } from '../config.js';
 import { pointAt } from '../sim/track.js';
 import * as tex from './textures.js';
+import { horizon, extras } from './worldscape.js';
 
 // Everything that differs between a day and a night track, with defaults.
 // Tracks override any of it from their theme.
@@ -18,11 +19,11 @@ export function look(T) {
     fogFar: T.fogFar ?? (day ? 1000 : 700),
     skyLight: T.skyLight ?? (day ? '#cfe6ff' : '#a7b4ff'),
     groundLight: T.groundLight ?? (day ? '#e8c070' : '#4a2f78'),
-    skyI: day ? 0.8 : 1.5,
+    skyI: T.skyI ?? (day ? 0.8 : 1.5),
     sunColor: T.sunColor ?? (day ? '#fff0cc' : '#cfd9ff'),
-    sunI: day ? 1.25 : 2.1,
-    fillColor: day ? '#ffc890' : '#ff7ad9',
-    fillI: day ? 0.3 : 0.9,
+    sunI: T.sunI ?? (day ? 1.25 : 2.1),
+    fillColor: T.fillColor ?? (day ? '#ffc890' : '#ff7ad9'),
+    fillI: T.fillI ?? (day ? 0.4 : 0.9),
     fillPos: day ? [50, 30, -60] : [50, 20, -60],
     sunDir: new THREE.Vector3(...(T.sunDir ?? (day ? [-0.5, 0.62, 0.6] : [-40, 80, 50]))).normalize(),
     stars: !day,
@@ -79,7 +80,7 @@ function skyDome(T, L, sun) {
     fragmentShader: `uniform vec3 top, bottom, glow, sunDir; uniform float horizon, sunAmt; varying vec3 d;
       void main(){
         float h = max(d.y, 0.0);
-        vec3 c = mix(bottom, top, pow(h, 0.5));
+        vec3 c = mix(bottom, top, pow(h, 0.36));
         c += glow * horizon * exp(-abs(d.y) * 9.0);
         float s = max(dot(d, sunDir), 0.0);
         c += vec3(1.0, 0.82, 0.5) * sunAmt * (0.3 * pow(s, 6.0) + 0.45 * pow(s, 60.0));
@@ -113,8 +114,8 @@ function stars(rand) {
 // camera, so they read like sprites), sharing one material and one draw call.
 function clouds(rand) {
   const pos = [], uv = [], idx = [], o = new THREE.Object3D(), q = new THREE.PlaneGeometry(1, 1);
-  for (let i = 0; i < 12; i++) {
-    const az = (i / 12) * Math.PI * 2 + rand() * 0.4, el = 0.1 + rand() * 0.38, sc = 120 + rand() * 150;
+  for (let i = 0; i < 16; i++) {
+    const az = (i / 16) * Math.PI * 2 + rand() * 0.4, el = 0.08 + rand() * 0.42, sc = 150 + rand() * 190;
     o.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(880);
     o.scale.set(sc * 2, sc, 1);
     o.up.set(0, 1, 0);
@@ -474,7 +475,7 @@ function waterfall(S, hint, group) {
 // close ones. Pale under moonlight.
 function dunes(S, hint, rand, group, T, L) {
   const ground = new THREE.Color(T.ground), moon = L.day ? new THREE.Color('#ffffff') : new THREE.Color('#aab6ff');
-  const crest = ground.clone().lerp(new THREE.Color('#ffffff'), 0.4).lerp(moon, L.day ? 0 : 0.25), foot = ground.clone().multiplyScalar(L.day ? 0.85 : 0.62).lerp(moon, L.day ? 0 : 0.2);
+  const crest = ground.clone().lerp(new THREE.Color('#ffffff'), L.day ? 0.4 : 0.15).lerp(moon, L.day ? 0 : 0.2), foot = ground.clone().multiplyScalar(L.day ? 0.85 : 0.62).lerp(moon, L.day ? 0 : 0.2);
   const hill = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
   // Horizon ring: two layers, the far one hazier.
   const far = new THREE.Group(), haze = new THREE.Color(T.skyBottom);
@@ -492,7 +493,7 @@ function dunes(S, hint, rand, group, T, L) {
   const geo = mergeShaded([[hill.clone().scale(1, 0.26, 0.75), new THREE.Matrix4(), foot, crest]]);
   const list = S.place(22, { s0: 14, s1: 30, r: 0.95, min: 26, max: 150, big: true, near: 0.7 });
   list.forEach((d) => (d.y = -0.25, d.lean = 0));
-  S.inst(geo, list, new THREE.MeshBasicMaterial({ vertexColors: true, color: L.day ? '#ffffff' : '#dcdcf0' })); // unlit, like the floor it sits on
+  S.inst(geo, list, new THREE.MeshBasicMaterial({ vertexColors: true, color: L.day ? '#ffffff' : '#a4a2d2' })); // unlit, like the floor it sits on
   return far;
 }
 
@@ -593,7 +594,7 @@ export function buildScenery(track) {
     t.repeat.set(6144 / tile, 6144 / tile);
     snap = tile;
     // The floor is unlit, so a night floor is tinted to moonlight by hand.
-    floor = new THREE.Mesh(new THREE.PlaneGeometry(6144, 6144).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: L.day ? '#ffffff' : '#dcdcf0' }));
+    floor = new THREE.Mesh(new THREE.PlaneGeometry(6144, 6144).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: L.day ? '#ffffff' : '#a4a2d2' }));
     floor.position.y = -0.12;
     if (has('savanna')) far.add(hills(rand, L));
     else if (has('jungle')) far.add(hills(rand, L, ['#2f7a3a', '#3b8a40', '#2a6a35', '#46964a'], '#4d7a4a'));
@@ -608,12 +609,17 @@ export function buildScenery(track) {
     S = makeScatter(track, rand, group);
     const hint = (t) => hints.find((h) => h.type === t);
     S.block.push(...tunnelKeepOut(track));
+    // The start: grandstands and the crowd stand there.
+    for (const side of [1, -1]) for (const d of [-14, 2, 18, 34]) { const p = pointAt(track, (d + track.length) % track.length, side * (S.wallLat + 10)); S.block.push({ x: p.x, z: p.z, r: 14 }); }
     // A track with a tunnel pours its waterfall over the tunnel mouth instead (tunnels.js).
     if (hint('waterfall') && !(track.tunnels ?? []).length) anims.push(...waterfall(S, hint('waterfall'), group)); // first, so it reserves its ground
     if (hint('savanna')) savanna(S, hint('savanna'));
     if (hint('jungle')) jungle(S, hint('jungle'));
     if (hint('dunes')) far.add(dunes(S, hint('dunes'), rand, group, T, L));
     if (hint('cactus')) anims.push(cactus(S, hint('cactus'), rand, group, L));
+    const kind = hint('jungle') ? 'jungle' : hint('dunes') || hint('cactus') ? 'dunes' : 'savanna';
+    extras(kind, S, T, L, rand);
+    far.add(horizon(kind, T, L, rand));
   }
 
   return {
@@ -622,7 +628,7 @@ export function buildScenery(track) {
     setQuality(level) {
       q = SCENERY_Q[level] ?? SCENERY_Q.high;
       for (const m of S?.lowHide ?? []) m.visible = level !== 'low';
-      cloudRing?.geometry.setDrawRange(0, level === 'low' ? 6 * 6 : Infinity); // half the clouds: less sky overdraw
+      cloudRing?.geometry.setDrawRange(0, level === 'low' ? 8 * 6 : Infinity); // half the clouds: less sky overdraw
       for (const c of S?.chunks ?? []) c.shown = -1;
     },
     update(camPos, time) {

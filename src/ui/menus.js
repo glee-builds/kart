@@ -60,7 +60,15 @@ const faceSvg = (id, color) => `<svg class="face" viewBox="0 0 40 40" aria-hidde
 const TROPHY_FILL = { gold: '#ffc61a', silver: '#c9d3da', bronze: '#d98b45' };
 const trophySvg = (kind, place, cls = 'trophy') => `<svg class="${cls}" viewBox="0 0 24 24" role="img" aria-label="${kind} trophy"><path d="M3.8 5H7v2.2C7 9.6 5.4 10.6 4 10.4 2.8 9 3 6.8 3.8 5ZM20.2 5H17v2.2c0 2.4 1.6 3.4 3 3.2 1.2-1.4 1-3.6.2-5.4Z" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.5 2.5h11v6.2a5.5 5.5 0 0 1-11 0Z" fill="${TROPHY_FILL[kind]}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 14.2v3.6M8 21.5h8l-.8-3.7H8.8Z" fill="${TROPHY_FILL[kind]}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>${place | 0 ? `<text x="12" y="9.6" text-anchor="middle" font-size="7.5" font-weight="900" fill="${INK}" font-family="sans-serif">${place | 0}</text>` : '<path d="m12 3.6 1.1 2.3 2.5.3-1.8 1.7.5 2.5L12 9.2l-2.3 1.2.5-2.5-1.8-1.7 2.5-.3Z" fill="#fff4d6" stroke="#3a2410" stroke-width=".8" stroke-linejoin="round"/>'}</svg>`;
 const LOCK = (open) => `<svg class="lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="${open ? 'M8 11V7.5a4 4 0 0 1 7.6-1.7' : 'M8 11V7.5a4 4 0 0 1 8 0V11'}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+const popOn = (el) => { if (!el) return; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); };
+const CROWN = '<svg class="crown" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 14 1 4l6 5 5-7 5 7 6-5-1 10Z" fill="#ffc61a" stroke="#3a2410" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+// A burst of paper pieces for a top-three finish; it falls once and is hidden by reduced motion.
+const CONFETTI_COLORS = ['#ff4a3d', '#ffc61a', '#34c24a', '#2aa8ff', '#ff4f8b', '#ff8a1f'];
+const confetti = () => h('div', { class: 'confetti', 'aria-hidden': 'true' }, Array.from({ length: 18 }, (_, i) => h('i', { style: `--x:${(i * 37) % 100};--d:${(i * 83) % 700};--k:${CONFETTI_COLORS[i % CONFETTI_COLORS.length]}` })));
 const svgNode = (html) => { const e = h('span', { style: 'display:contents' }); e.innerHTML = html; return e; };
+
+// A face for a results row; the leader's has a small crown on it (a shape as well as a colour).
+const faceWrap = (r, crown) => h('span', { class: 'fw' }, crown ? svgNode(CROWN) : null, svgNode(faceSvg(r.id, r.color)));
 
 const load = () => {
   let saved = {};
@@ -90,14 +98,15 @@ function pickers(state, onChange) {
   const kartRow = h('div', { class: 'chips karts', role: 'group', 'aria-label': 'Kart' });
   // One line under each grid says what the current pick is good at.
   const racerNote = h('p', { class: 'note' }), kartNote = h('p', { class: 'note' });
-  const refresh = () => {
+  const refresh = (popKart) => {
     for (const b of racerRow.querySelectorAll('.chip')) b.setAttribute('aria-pressed', String(b.dataset.id === state.racer));
     const r = racerOf(state.racer), c = r.color;
     racerNote.replaceChildren(h('b', {}, r.name), ` ${r.strength}`);
     const kart = KARTS.find((k) => k.id === state.kart) || KARTS[0];
     kartNote.replaceChildren(h('b', {}, kart.name), ` ${kartTraits(kart)}`);
     kartRow.replaceChildren(kartNote, ...KARTS.map((k) => {
-      const b = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(k.id === state.kart), style: `--c:${c}`, onclick: () => { state.kart = k.id; onChange('kart'); refresh(); } });
+      const b = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(k.id === state.kart), style: `--c:${c}`, onclick: () => { state.kart = k.id; onChange('kart'); refresh(true); } });
+      if (popKart && k.id === state.kart) b.classList.add('pop');
       b.append(svgNode(kartSvg(k.shape, c)), h('span', { class: 'nm' }, k.name));
       return b;
     }));
@@ -105,7 +114,7 @@ function pickers(state, onChange) {
   racerRow.replaceChildren(racerNote, ...RACERS.map((r) => {
     const b = h('button', {
       class: 'chip', type: 'button', 'data-id': r.id, style: `--c:${r.color}`, 'aria-label': `${r.name}, ${r.animal}`,
-      onclick: () => { state.racer = r.id; onChange('racer'); refresh(); },
+      onclick: (e) => { state.racer = r.id; onChange('racer'); refresh(); popOn(e.currentTarget); },
     }, svgNode(faceSvg(r.id, r.color)), h('span', { class: 'who' }, h('b', {}, r.name), h('small', {}, r.animal)));
     return b;
   }));
@@ -140,7 +149,7 @@ function trackPicker(session, speed, onPick) {
     const rec = records.get(t.id, speed), n = cup?.order?.indexOf(t.id) ?? -1, kind = rec && trophyFor(rec.place);
     const card = h(pick ? 'button' : 'div', {
       class: 'tcard', 'data-id': t.id, type: pick ? 'button' : false, 'aria-pressed': String(t.id === cur),
-      onclick: pick ? () => onPick(t.id) : false,
+      onclick: pick ? (e) => { popOn(e.currentTarget); onPick(t.id); } : false,
     }, svgNode(trackSvg(t)), h('span', { class: 'nm' }, t.name),
     n >= 0 ? h('i', { class: 'ord' }, String(n + 1)) : null,
     rec?.time != null ? h('span', { class: 'rec' }, kind ? svgNode(trophySvg(kind, rec.place)) : null, fmtTime(rec.time)) : null);
@@ -155,7 +164,7 @@ const speedIcon = (i) => `<svg class="spd" viewBox="0 0 24 14" aria-hidden="true
 function speedPicker(session, speed, onPick) {
   const pick = session.isHost && !session.lobby.cup?.done ? true : false;
   return h('div', { class: 'speeds', role: 'group', 'aria-label': 'Speed' }, SPEEDS.map((x, i) => h(pick ? 'button' : 'div', {
-    class: 'scard', 'data-id': x.id, type: pick ? 'button' : false, 'aria-pressed': String(x.id === speed), onclick: pick ? () => onPick(x.id) : false,
+    class: 'scard', 'data-id': x.id, type: pick ? 'button' : false, 'aria-pressed': String(x.id === speed), onclick: pick ? (e) => { popOn(e.currentTarget); onPick(x.id); } : false,
   }, svgNode(speedIcon(i)), h('b', {}, x.name), h('small', {}, x.note))));
 }
 
@@ -237,7 +246,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
 
     const el = h('div', { class: 'screen title' },
       h('div', { class: 'left' },
-        h('div', { class: 'logo', role: 'img', 'aria-label': 'Safari Sprint' }, h('span', { class: 'a' }, 'Safari'), h('span', { class: 'b' }, 'Sprint')),
+        h('div', { class: 'logo', role: 'img', 'aria-label': 'Safari Sprint' }, h('span', { class: 'a', 'aria-hidden': 'true' }, [...'Safari'].map((c, i) => h('span', { class: 'ch', style: `--i:${i}` }, c))), h('span', { class: 'b' }, 'Sprint')),
         message ? h('div', { class: 'notice', role: 'status' }, message) : null,
         previewBox),
       h('div', { class: 'right panel' },
@@ -267,6 +276,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     mount(h('div', { class: 'screen lobby' }));
     token = my;
     const el = screen;
+    let finalDrawn = false;
     // The host (a solo player too) starts on the track they chose last time.
     if (session.isHost && !saved.has(session)) {
       saved.add(session);
@@ -278,9 +288,10 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     const render = () => {
       if (token !== my) return;
       const lobby = session.lobby;
-      if (!lobby.cup?.done) finalSeen = false;
+      if (!lobby.cup?.done) { finalSeen = false; finalDrawn = false; }
       if (lobby.cup?.done && !finalSeen) {
         el.className = 'screen results';
+        el.classList.toggle('still', finalDrawn); finalDrawn = true;
         return el.replaceChildren(finalCard(lobby.cup, lobby.players, session.myId, () => { finalSeen = true; render(); }));
       }
       el.className = 'screen lobby';
@@ -356,10 +367,10 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
   };
   // A person's row has a heavy bar on its left and a bold name; a CPU racer's row is flatter and says CPU. So colour is never the only difference.
   const tag = (r) => (r.isBot ? h('span', { class: 'badge' }, 'CPU') : null);
-  const standRows = (cup, roster, gain) => standings(cup, roster).map((r) => {
-    const rc = racerOf(r.racer);
-    return h('div', { class: `rrow${r.isMe ? ' me' : ''}${r.isBot ? ' cpu' : ' person'}${r.rank === 1 && !gain ? ' win' : ''}`, style: `--c:${rc.color}` },
-      h('span', { class: 'pl' }, ordinal(r.rank)), svgNode(faceSvg(rc.id, rc.color)),
+  const standRows = (cup, roster, gain) => standings(cup, roster).map((r, i) => {
+    const rc = racerOf(r.racer), win = r.rank === 1 && !gain;
+    return h('div', { class: `rrow${r.isMe ? ' me' : ''}${r.isBot ? ' cpu' : ' person'}${win ? ' win' : ''}`, style: `--c:${rc.color};--i:${i}` },
+      h('span', { class: 'pl' }, ordinal(r.rank)), faceWrap(rc, win),
       h('span', { class: 'nm' }, (r.name ?? '?') + (r.isMe ? ' (you)' : '')), tag(r),
       gain && cup.last ? h('span', { class: 'gain' }, `+${r.gained}`) : null,
       h('span', { class: 'tm' }, `${r.points} pts`));
@@ -369,9 +380,9 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
   function finalCard(cup, players, myId, onDone) {
     const roster = rosterFor(players, myId, cup), top = standings(cup, roster)[0];
     const you = top?.id === myId;
-    return h('div', { class: 'card panel final many' },
+    return h('div', { class: 'card panel final many' }, you ? confetti() : null,
       h('h2', {}, 'Cup complete!'),
-      h('div', { class: 'winner' }, svgNode(trophySvg('gold', 0, 'trophy big')),
+      h('div', { class: 'winner' }, h('span', { class: 'cupwrap' }, svgNode(trophySvg('gold', 0, 'trophy big'))),
         h('div', {}, h('b', {}, you ? 'You win the cup!' : `${top?.name ?? '?'} wins the cup!`),
           you && records.cups ? h('small', {}, `Cups won on this device: ${records.cups}`) : null)),
       h('div', { class: 'rows' }, standRows(cup, roster, false)),
@@ -385,21 +396,22 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     token = my;
     const el = screen;
     lastRoster = view.karts.map((k) => ({ id: k.id, name: k.name, racer: k.racer, isMe: !!k.isMe, isBot: !!k.isBot }));
+    let drawn = false;
     const karts = [...view.karts].sort((a, b) => (a.place ?? 9) - (b.place ?? 9));
     const render = () => {
       if (token !== my) return;
       const cup = session.lobby?.cup, inCup = !!cup && !cup.done;
-      const rows = inCup ? standRows(cup, rosterFor(session.lobby.players, session.myId, cup), true) : karts.map((k) => {
-        const r = racerOf(k.racer);
-        return h('div', { class: `rrow${k.isMe ? ' me' : ''}${k.isBot ? ' cpu' : ' person'}`, style: `--c:${r.color}` },
-          h('span', { class: 'pl' }, ordinal(k.place)), svgNode(faceSvg(r.id, r.color)), h('span', { class: 'nm' }, k.name + (k.isMe ? ' (you)' : '')), tag(k),
+      const rows = inCup ? standRows(cup, rosterFor(session.lobby.players, session.myId, cup), true) : karts.map((k, i) => {
+        const r = racerOf(k.racer), first = i === 0;
+        return h('div', { class: `rrow${k.isMe ? ' me' : ''}${k.isBot ? ' cpu' : ' person'}${first ? ' first' : ''}`, style: `--c:${r.color};--i:${i}` },
+          h('span', { class: 'pl' }, ordinal(k.place)), faceWrap(r, first), h('span', { class: 'nm' }, k.name + (k.isMe ? ' (you)' : '')), tag(k),
           h('span', { class: 'line' }, WARM[Math.min((k.place ?? 4) - 1, 3)]),
           h('span', { class: 'tm' }, k.finished ? fmtTime(k.finishTime) : '--:--.-'));
       });
       // This player's own race: trophy, time, best lap, and one modest "new best" note.
       const kind = info.finished ? trophyFor(info.place) : null, beat = info.beat ?? {};
       const sum = info.finished ? h('div', { class: 'sum' },
-        kind ? h('div', { class: 'tro' }, svgNode(trophySvg(kind, info.place, 'trophy big')), h('small', {}, kind)) : null,
+        kind ? h('div', { class: 'tro' }, h('span', { class: 'cupwrap' }, svgNode(trophySvg(kind, info.place, 'trophy big'))), h('small', {}, kind)) : null,
         h('div', { class: 'stat' }, h('small', {}, 'Your time'), h('b', {}, fmtTime(info.time))),
         h('div', { class: 'stat' }, h('small', {}, 'Best lap'), h('b', {}, fmtTime(info.lap))),
         beat.time || beat.lap ? h('div', { class: 'newbest', role: 'status' }, beat.time ? 'New best time!' : 'New best lap!') : null) : null;
@@ -408,8 +420,9 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
       else if (inCup) next = h('button', { class: 'btn go', type: 'button', onclick: () => session.next?.() }, cup.round + 1 >= cup.of ? 'See the cup winner' : 'Next race');
       else next = h('button', { class: 'btn go', type: 'button', onclick: () => session.toLobby() }, 'Race again');
       const x = speedById(view.speed ?? session.lobby?.speed);
-      el.replaceChildren(h('div', { class: `card panel${rows.length > 4 ? ' many' : ''}` },
-        h('h2', {}, inCup ? `Cup race ${cup.round + 1} of ${cup.of}` : 'Race complete', h('small', { class: 'cls' }, `${x.name} class`)), sum, h('div', { class: 'rows' }, rows), h('div', { class: 'foot' }, next)));
+      el.replaceChildren(...[info.finished && info.place <= 3 && !inCup && !drawn ? confetti() : null, h('div', { class: `card panel${rows.length > 4 ? ' many' : ''}` },
+        h('h2', {}, inCup ? `Cup race ${cup.round + 1} of ${cup.of}` : 'Race complete', h('small', { class: 'cls' }, `${x.name} class`)), sum, h('div', { class: 'rows' }, rows), h('div', { class: 'foot' }, next))].filter(Boolean));
+      el.classList.toggle('still', drawn); drawn = true; // a redraw (cup points arriving) does not replay the reveal
     };
     render();
     session.on?.('lobby', render); // cup points arrive with the lobby

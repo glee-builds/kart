@@ -417,6 +417,8 @@ async function joinSession({ code, profile, net }) {
     kart.h += angleDiff(s.h, kart.h) * BLEND;
     kart.v += (s.v - kart.v) * BLEND;
     kart.prog += (s.prog + s.v * lead - kart.prog) * BLEND;
+    // Slide and charge are predicted here like trick: only the charge is nudged toward the host's, and only while both agree on the slide.
+    if (s.slide === kart.slide && s.slide !== 0) kart.charge += (s.charge - kart.charge) * BLEND;
     // The host decides everything that is not driving.
     kart.lap = s.lap; kart.place = s.place; kart.item = s.item; kart.rolling = s.rolling; kart.holding = s.holding; kart.help = s.help; kart.draft = s.draft; kart.fruit = s.fruit;
     kart.finished = s.finished; kart.finishTime = s.finishTime; kart.isBot = s.isBot;

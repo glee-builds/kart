@@ -14,16 +14,16 @@ const HI = 10.5; // inside height at the middle: the chase camera (up to ~8 m in
 
 const STYLES = {
   rock: { // savanna kopje
-    inner: '#6a5038', rib: '#9a7448', hill: '#a08a68', top: '#86a244', boulders: ['#9a8868', '#b09c76', '#867660', '#a89472'],
-    Wo: 27, Ho: 16, lamp: '#ffd27a', lampGlow: 1, cap: '#7f9c3c', ribGap: 14,
+    inner: '#7a4a2a', rib: '#e08a3a', hill: '#d9873c', top: '#86c22a', boulders: ['#d08a4a', '#e0a060', '#b87440', '#c89258'],
+    Wo: 27, Ho: 16, lamp: '#ffd27a', lampGlow: 1, cap: '#6fc22a', ribGap: 14,
   },
   falls: { // jungle cliff and waterfall
-    inner: '#3a4a38', rib: '#5a7a4a', hill: '#80806e', top: '#3f8a3a', boulders: ['#7d786a', '#6c675c', '#8a8372', '#625d54'],
+    inner: '#2a5a40', rib: '#6ab05a', hill: '#5a8a6a', top: '#2fc040', boulders: ['#6a8a70', '#587a62', '#7a9a78', '#4e6e58'],
     Wo: 29, Ho: 25, lamp: '#ffe08a', lampGlow: 0.8, cap: '#3d9440', ribGap: 14,
   },
   cave: { // moonlit sandstone
-    inner: '#4a3d58', rib: '#8a6a7a', hill: '#b48a68', top: '#c8a47c', boulders: ['#c29470', '#aa7e5e', '#d4aa80', '#9c7458'],
-    Wo: 27, Ho: 16, lamp: '#ffb347', lampGlow: 1.1, cap: '#d8b88a', ribGap: 13,
+    inner: '#4a3478', rib: '#c060e0', hill: '#7a52b8', top: '#a07ae0', boulders: ['#8a60c8', '#6a44a8', '#a078d8', '#5a3a98'],
+    Wo: 27, Ho: 16, lamp: '#ffb347', lampGlow: 1.3, cap: '#a07ae0', ribGap: 13,
   },
 };
 const CRYSTALS = ['#7de8ff', '#ff8ae8', '#b79bff', '#8affc0'];
@@ -71,11 +71,11 @@ function sweep(track, rings, pts, col, closeEnds = null) {
 function curtainTexture() {
   return tex.canvasTexture(128, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h);
-    g.fillStyle = 'rgba(120,205,240,0.30)';
+    g.fillStyle = 'rgba(70,200,255,0.2)';
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 46; i++) {
       const x = Math.random() * w, y = Math.random() * h, l = 40 + Math.random() * 110;
-      g.strokeStyle = Math.random() < 0.7 ? 'rgba(255,255,255,0.7)' : 'rgba(60,150,220,0.5)';
+      g.strokeStyle = Math.random() < 0.7 ? 'rgba(255,255,255,0.55)' : 'rgba(60,150,220,0.4)';
       g.lineWidth = 2 + Math.random() * 6;
       for (const dy of [-h, 0, h]) { g.beginPath(); g.moveTo(x, y + dy); g.lineTo(x + (Math.random() - 0.5) * 3, y + dy + l); g.stroke(); }
     }
@@ -189,6 +189,12 @@ function buildOne(track, u, group, anims, lowHide, id) {
     parts.push([ico, st.boulders[(rand() * 4) | 0], xf(x, Math.max(0, y) + sc * 0.05, z, sc * 1.2, sc * 0.9, sc, rand(), rand() * 6, rand())]);
     if (i > 3 && i < M - 3 && rand() < 0.6 && !night) parts.push([dome, st.cap, xf(x, y + sc * 0.45, z, sc * 0.9, sc * 0.28, sc * 0.8)]);
   }
+  // A painted portal: bold blocks in the kerb colours around each mouth, and a string of lights along it.
+  const kc = [C(T.kerbA), C(T.kerbB)], portal = [];
+  for (const s of [u.s0, u.s1]) for (let i = 1; i < M; i++) {
+    const [lat, y] = inside(Wi, HI, i), q = pointAt(track, s + (s === u.s0 ? -0.5 : 0.5), lat * 1.04);
+    portal.push([new THREE.BoxGeometry(1.5, 1.5, 1.2), kc[i % 2], xf(q.x, y * 1.02 + 0.2, q.z, 1, 1, 1, 0, q.h, 0)]);
+  }
   for (const s of [u.s0, u.s1]) { // a stone lip around the mouth, and rocks on the face
     for (let i = 1; i < M; i++) {
       const [lat, y] = inside(Wi, HI, i), p = pointAt(track, s + (s === u.s0 ? -0.2 : 0.2), lat), out = s === u.s0 ? -0.9 : 0.9;
@@ -212,7 +218,14 @@ function buildOne(track, u, group, anims, lowHide, id) {
       parts.push([new THREE.CylinderGeometry(0.07, 0.07, l, 4), '#4a8f3a', xf(q.x, Math.min(y, Hs(u.s0)) - l / 2 - 1.5, q.z)]);
     }
   }
+  parts.push(...portal);
   group.add(new THREE.Mesh(mergeParts(parts), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  const bulbs = [], bulbCols = ['#ffe27a', '#ff7ad9', '#7ae8ff', '#8aff7a'];
+  for (const s of [u.s0, u.s1]) for (let i = 1; i < M; i++) {
+    const [lat, y] = inside(Wi, HI, i), q = pointAt(track, s + (s === u.s0 ? -1.3 : 1.3), lat * 0.98);
+    bulbs.push([new THREE.SphereGeometry(0.26, 6, 4), bulbCols[i % 4], xf(q.x, y - 0.5, q.z)]);
+  }
+  group.add(new THREE.Mesh(mergeParts(bulbs), new THREE.MeshBasicMaterial({ vertexColors: true })));
 
   // Lanterns (and crystals): bright, unlit, merged into one mesh.
   const glow = [];
@@ -230,7 +243,7 @@ function buildOne(track, u, group, anims, lowHide, id) {
   if (style === 'falls') {
     const wt = curtainTexture();
     wt.repeat.set(4, 3);
-    const H = Hs(u.s0) + 1, W = Wi * 1.9, pa = pointAt(track, u.s0 - 1.5, 0), mat = new THREE.MeshBasicMaterial({ map: wt, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.85 });
+    const H = Hs(u.s0) + 1, W = Wi * 1.9, pa = pointAt(track, u.s0 - 1.5, 0), mat = new THREE.MeshBasicMaterial({ map: wt, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.6 });
     const veil = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
     veil.position.set(pa.x, H / 2 - 0.1, pa.z);
     veil.rotation.y = pa.h + Math.PI;

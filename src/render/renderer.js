@@ -1,6 +1,6 @@
 // Draws a race view. Reads only; never changes race state.
 import * as THREE from 'three';
-import { RACERS, RAMP, FRUIT, PHYS } from '../config.js';
+import { RACERS, RAMP, FRUIT, PHYS, SLIDE } from '../config.js';
 import { buildTrackMesh } from './trackMesh.js';
 import { buildScenery, look } from './scenery.js';
 import { buildTunnels } from './tunnels.js';
@@ -10,6 +10,10 @@ import { createCamera } from './camera.js';
 import { spinStep, trickStep } from './spin.js';
 import { makeFruit } from './fruit.js';
 import * as fx from './effects.js';
+import { makeParticles, makeMarks, SHAPE } from './fxParticles.js';
+import { makeEdgeStreaks, makeGroundMarks } from './fxEdge.js';
+import { slideLevel, slideLook, squash, stretch, wobble, orbit, edgeStrength, POP_TIME, popPose } from './fxMath.js';
+import { lighten } from './kartColor.js';
 import * as tex from './textures.js';
 
 const TAU = Math.PI * 2;
@@ -40,6 +44,7 @@ export function createRenderer(canvas) {
   const scene = new THREE.Scene();
   const cam = createCamera();
   const dust = fx.makeDust(scene), fruit = makeFruit(scene);
+  const sparks = makeParticles(scene), marks = makeMarks(scene), edge = makeEdgeStreaks(scene), stripes = makeGroundMarks(scene), shadows = fx.makeShadowPool(scene);
   let dustCols = ['#d8c08a'];
 
   // Sky/ground light, a key light (sun or moon) and a coloured fill; set per track in setTrack.
@@ -48,7 +53,7 @@ export function createRenderer(canvas) {
 
   let track = null, trackMesh = null, scenery = null, tunnels = null, crossings = null;
   const karts = new Map(), boxes = new Map(), hazards = new Map();
-  let clock = 0, w = 0, h = 0;
+  let clock = 0, w = 0, h = 0, meId = null;
 
   function resize() {
     const cw = canvas.clientWidth || canvas.width, ch = canvas.clientHeight || canvas.height;
@@ -62,6 +67,8 @@ export function createRenderer(canvas) {
 
   const streaks = fx.makeStreaks(scene), pads = fx.makePadPool(scene);
   dust.setShare(preset.parts);
+  sparks.setShare(Math.max(0.35, preset.parts));
+  edge.setShare(preset.streak);
   tex.setAnisotropy(preset.aniso);
 
   function setLevel(next) {
@@ -69,6 +76,8 @@ export function createRenderer(canvas) {
     level = next;
     preset = PRESET[level];
     dust.setShare(preset.parts);
+    sparks.setShare(Math.max(0.35, preset.parts));
+    edge.setShare(preset.streak);
     tex.setAnisotropy(preset.aniso);
     scenery?.setQuality(level);
     tunnels?.setQuality(level);
@@ -133,6 +142,8 @@ export function createRenderer(canvas) {
     fill.intensity = L.fillI;
     fill.position.set(...L.fillPos);
     fx.setTheme(L);
+    edge.setTheme(L.day);
+    stripes.setTheme(L.day);
     fruit.setTheme(L);
     for (const g of boxes.values()) fx.restyleBox(g);
     // Dust on a secret path: leaves and earth by day, pale sand under the moon.
@@ -143,14 +154,16 @@ export function createRenderer(canvas) {
   // ------------------------------------------------------------- karts
   function makeRig(k) {
     const root = buildKart(k.racer, k.kartId);
-    const shadow = fx.makeShadow(), bubble = fx.makeBubble();
-    root.add(shadow, bubble);
+    const bubble = fx.makeBubble();
+    root.add(bubble);
     scene.add(root);
     const color = RACERS.find((r) => r.id === k.racer)?.color ?? '#ffffff';
     const holder = fx.makeHolder(), cloud = fx.makeSlowCloud();
     root.add(holder.root, cloud);
-    return { root, shadow, bubble, holder, cloud, flameSc: 1, comet: fx.makeComet(scene, root), tag: null, tagName: null, color, racer: k.racer, kartId: k.kartId,
-      roll: 0, pitch: 0, trickAngle: 0, hadTrick: 0, bigFlame: 0, wobble: 0, safe: 0, wasAir: 0, puff: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0 };
+    return { root, bubble, holder, cloud, flameSc: 1, comet: fx.makeComet(scene, root), tag: null, tagName: null, color, racer: k.racer, kartId: k.kartId,
+      roll: 0, pitch: 0, trickAngle: 0, hadTrick: 0, bigFlame: 0, wobble: 0, safe: 0, wasAir: 0, puff: 0, spinAngle: 0, wheel: 0, phase: Math.random() * 6, bubbleSc: 0, seen: 0,
+      // life and effects: head turn, slide, squash, hit, boost, finish
+      headYaw: 0, headRoll: 0, slideYaw: 0, slideRoll: 0, landT: 9, landPow: 1, hitT: 9, wasSpin: 0, miniT: 9, wasBoost: 0, boostT: 9, slideSeen: -9, sparkAcc: 0, lastLevel: 0, groundW: 0, flameT: 0, finishedFx: false, wave: 0, puffAcc: 0, bounce: 0, bounceV: 0, lastBoost: 0, lastLevelSeen: 0, hitStamp: -9 };
   }
   function dropRig(r) {
     scene.remove(r.root);
@@ -172,7 +185,7 @@ export function createRenderer(canvas) {
     const fx0 = Math.sin(k.h), fz0 = Math.cos(k.h);
     if (air > 0 && !r.wasAir) burst(k, fx0, fz0, 6, 2.5);
     if (k.trick > 0 && air > 0) r.hadTrick = 1;
-    if (!(air > 0) && r.wasAir) (burst(k, fx0, fz0, 14, 4), (r.bigFlame = r.hadTrick), (r.hadTrick = 0)); // a trick earns the longer boost: a bigger flame
+    if (!(air > 0) && r.wasAir) (burst(k, fx0, fz0, 14, 4), (r.bigFlame = r.hadTrick), (r.hadTrick = 0), (r.landT = 0), (r.landPow = 1), (r.bounceV = -9)); // a trick earns the longer boost: a bigger flame
     r.wasAir = air > 0 ? 1 : 0;
     if (k.cut >= 0 && Math.abs(k.v) > 2) {
       r.puff += dt * 36 * preset.parts;
@@ -213,20 +226,115 @@ export function createRenderer(canvas) {
     else if (e.type === 'fruit') sparkle(r, 8, 2.6, 2.2, gold, 0.55); // a small quick pop of gold at the kart
     else if (e.type === 'spill') fruit.spill(p.x, p.y, p.z, r.root.rotation.y, FRUIT.spill);
     else if (e.type === 'trick') sparkle(r, 12, 5.5, 3, ['#ffffff', '#fff1a0', '#ffd23f'], 0.7); // a short star burst
+    else if (e.type === 'mini') (onMini({ x: p.x, z: p.z, h: r.root.rotation.y }, r, e.level, e.id === meId), (r.lastLevelSeen = 0));
+    else if (e.type === 'hit' && !e.blocked) onHit({ x: p.x, z: p.z }, r, e.id === meId);
+    else if (e.type === 'finish' && e.id === meId && !r.finishedFx) onFinish({ x: p.x, z: p.z, h: r.root.rotation.y }, r);
+  }
+
+  // ------------------------------------------------------------- effects around a kart
+  const FLAME = ['#ff7a1f', '#ffb52e', '#ffe27a', '#fff4c2'];
+  const ONE = (a) => a[(Math.random() * a.length) | 0];
+  const wob = (n) => Math.max(1, Math.round(n * Math.max(0.35, preset.parts)));
+  // A point in the kart's own frame (x to its left, z ahead) as a world position.
+  function local(k, yaw, px, pz) {
+    const fx0 = Math.sin(yaw), fz0 = Math.cos(yaw);
+    return [k.x + fz0 * px + fx0 * pz, k.z - fx0 * px + fz0 * pz, fx0, fz0];
+  }
+  function exhaustAt(k, r) {
+    const e = r.root.userData.exhaust;
+    const [x, z, fx0, fz0] = local(k, k.h, e[0], e[2]);
+    return [x, r.root.position.y + e[1], z, fx0, fz0];
+  }
+  // A quick burst out of the exhaust: used at the start of a boost (flame colours) and for a mini boost (the slide's colours).
+  function exhaustBurst(k, r, n, cols, shape, size, speed) {
+    const [x, y, z, fx0, fz0] = exhaustAt(k, r);
+    for (let i = 0; i < wob(n); i++) {
+      const sp = speed * (0.6 + Math.random() * 0.8), sx = (Math.random() - 0.5) * 3, up = Math.random() * 1.8;
+      sparks.emit({ x, y, z, vx: -fx0 * sp + fz0 * sx, vy: up, vz: -fz0 * sp - fx0 * sx, color: ONE(cols), size: size * (0.7 + Math.random() * 0.6), life: 0.3 + Math.random() * 0.25, shape, gravity: 3, drag: 2, spin: (Math.random() - 0.5) * 12 });
+    }
+  }
+  const rearWheel = (k, r, side, yaw) => {
+    const w = r.root.userData.rear, [x, z, fx0, fz0] = local(k, yaw, side * w.x, w.z);
+    return [x, r.root.position.y + 0.14, z, fx0, fz0];
+  };
+  // Sparks from both rear wheels while a corner slide lasts. The look steps up at charge level 1 and 2:
+  // small warm dots, then cyan slivers, then big pink and orange sparkles with a white-hot flash.
+  function slideSparks(k, r, dt, yaw, level) {
+    const look = slideLook(level);
+    r.sparkAcc += look.rate * dt * Math.max(0.4, preset.parts);
+    if (look.glow) for (const side of [-1, 1]) { // a hot glow where the tyre meets the road
+      const [x, y, z] = rearWheel(k, r, side, yaw);
+      sparks.emit({ x, y: 0.4, z, color: look.colors[0], size: look.glow * 1.1, life: 0.11, alpha: 0.55, shape: SHAPE.dot, gravity: 0, drag: 5, grow: -0.3 });
+    }
+    for (; r.sparkAcc >= 1; r.sparkAcc -= 1) {
+      for (const side of [-1, 1]) {
+        const [x, y, z, fx0, fz0] = rearWheel(k, r, side, yaw), sp = 1.5 + Math.random() * 3 * look.spread, lat = side * (0.4 + Math.random() * look.spread) - (k.slide || 0) * (0.6 + Math.random());
+        sparks.emit({ x, y, z, vx: -fx0 * sp * 0.6 + fz0 * lat + fx0 * Math.abs(k.v) * 0.3, vy: 1 + Math.random() * 2.2, vz: -fz0 * sp * 0.6 - fx0 * lat + fz0 * Math.abs(k.v) * 0.3, color: ONE(look.colors), size: look.size * (0.7 + Math.random() * 0.6), life: look.life * (0.7 + Math.random() * 0.6), shape: look.shape, gravity: 8, drag: 1.1, spin: (Math.random() - 0.5) * 14 });
+      }
+    }
+  }
+  // The charge just reached a new level: a ring of sparkles at each rear wheel in that level's colours.
+  function levelPing(k, r, yaw, level) {
+    const look = slideLook(level);
+    for (const side of [-1, 1]) {
+      const [x, y, z] = rearWheel(k, r, side, yaw);
+      for (let i = 0; i < wob(9); i++) {
+        const a = (i / 9) * TAU + Math.random() * 0.4, sp = 2.5 + level * 1.2;
+        sparks.emit({ x, y: y + 0.1, z, vx: Math.cos(a) * sp, vy: 1.2 + Math.random(), vz: Math.sin(a) * sp, color: ONE(look.colors), size: look.size * 1.9, life: 0.38, shape: SHAPE.sparkle, gravity: 4, drag: 3, spin: 6 });
+      }
+    }
+  }
+  function onMini(k, r, level, isMe) {
+    if (r.miniT < 0.4) return; // already shown for this one
+    r.miniT = 0;
+    const look = slideLook(level || 1);
+    exhaustBurst(k, r, 18, [...look.colors, ...FLAME], SHAPE.spark, 0.3, 9);
+    if (isMe) cam.kick(0.7);
+  }
+  function onBoostStart(k, r, isMe) {
+    r.boostT = 0;
+    exhaustBurst(k, r, 12, FLAME, SHAPE.dot, 0.42, 6);
+    if (isMe) cam.kick(k.boost > 1.8 ? 1.25 : 1);
+  }
+  const hitCols = ['#ffd23f', '#6fdc4e', '#fff1a0', '#3fc24a'];
+  function onHit(k, r, isMe) {
+    if (clock - r.hitStamp < 0.5) return; // the event and the view both report the same hit
+    r.hitStamp = clock;
+    r.hitT = 0;
+    const p = r.root.position;
+    for (let i = 0; i < wob(10); i++) {
+      const a = Math.random() * TAU, sp = 2 + Math.random() * 3;
+      sparks.emit({ x: p.x, y: p.y + 1.2, z: p.z, vx: Math.cos(a) * sp, vy: 2.5 + Math.random() * 2.5, vz: Math.sin(a) * sp, color: ONE(hitCols), size: 0.3, life: 0.7, shape: i % 2 ? SHAPE.leaf : SHAPE.sparkle, gravity: 6, drag: 1, spin: (Math.random() - 0.5) * 12 });
+    }
+    if (isMe) cam.bump();
+  }
+  const party = ['#ff5d8f', '#ffd23f', '#37e6ff', '#7ee04a', '#ffffff', '#9b6bff', '#ff9a2a'];
+  function confetti(x, y, z, fx0, fz0, n, spread, up, life) {
+    for (let i = 0; i < wob(n); i++) {
+      const a = Math.random() * TAU, sp = Math.random() * spread, ahead = Math.random() * 8;
+      sparks.emit({ x: x + fx0 * ahead + Math.cos(a) * 2, y: y + 1 + Math.random() * 2, z: z + fz0 * ahead + Math.sin(a) * 2, vx: Math.cos(a) * sp + fx0 * 4, vy: up * (0.6 + Math.random() * 0.7), vz: Math.sin(a) * sp + fz0 * 4,
+        color: ONE(party), size: 0.34 + Math.random() * 0.2, life: life * (0.75 + Math.random() * 0.5), shape: i % 3 ? SHAPE.confetti : SHAPE.leaf, gravity: 5, drag: 1.4, spin: (Math.random() - 0.5) * 16, grow: -0.1 });
+    }
+  }
+  function onFinish(k, r) {
+    r.finishedFx = true;
+    r.wave = 0.35;
+    const p = r.root.position;
+    confetti(p.x, p.y, p.z, Math.sin(k.h), Math.cos(k.h), 70, 7, 9, 2.4);
   }
 
   // Name tags in a field of eight: people always get one; a CPU racer only while it is close to you
   // (with a gap between on and off so the tag does not flicker), so the view is never a wall of labels.
   const TAG_ON = 20, TAG_OFF = 26;
+  const ease = (rate, dt) => Math.min(1, dt * rate);
   function updateKart(k, r, dt, ref) {
-    const u = r.root.userData, speed = Math.abs(k.v);
+    const u = r.root.userData, speed = Math.abs(k.v), isMe = !!ref && ref.id === k.id;
     // After a ramp: a hop along a parabola, nose up then nose down; the shadow stays on the
     // ground and shrinks a little. Whoever is carried along a secret path kicks up dust.
     const air = k.air > 0 ? k.air : 0, hop = air > 0 ? Math.min(1, Math.max(0, 1 - air / RAMP.air)) : 0, lift = RAMP.height * 4 * hop * (1 - hop);
     r.root.position.set(k.x, lift, k.z);
     r.root.rotation.y = k.h;
-    r.shadow.position.y = 0.05 - lift;
-    r.shadow.scale.setScalar(1 - 0.28 * 4 * hop * (1 - hop));
+    shadows.add(k.x, 0.05, k.z, k.h, 1 - 0.28 * 4 * hop * (1 - hop));
     r.pitch += ((air > 0 ? -0.24 * Math.cos(Math.PI * hop) : 0) - r.pitch) * Math.min(1, dt * 14);
     kicks(k, r, dt, air);
 
@@ -238,27 +346,80 @@ export function createRenderer(canvas) {
     r.safe = k.safe || 0;
     if (bumped) animalBump(k, r);
     r.wobble = Math.max(0, r.wobble - dt);
-    const wob = r.wobble > 0 ? Math.sin(r.wobble * 22) * r.wobble * 0.22 : 0;
+    const wobA = r.wobble > 0 ? Math.sin(r.wobble * 22) * r.wobble * 0.22 : 0;
     // Air trick: one barrel roll that ends level by landing (see trickStep). Only while the kart is up.
     r.trickAngle = trickStep(r.trickAngle, k.trick > 0 && air > 0, air, dt);
-    u.tilt.rotation.z = r.roll + wob + r.trickAngle;
+
+    // Corner slide: the kart yaws into the bend and leans a little more, sparks fly from the rear wheels.
+    const sl = k.slide > 0 ? 1 : k.slide < 0 ? -1 : 0, sliding = sl !== 0 && speed > 4 && !(air > 0);
+    if (sliding) r.slideSeen = clock;
+    r.slideYaw += ((sliding ? sl * 0.36 : 0) - r.slideYaw) * ease(9, dt);
+    r.slideRoll += ((sliding ? -sl * 0.09 : 0) - r.slideRoll) * ease(9, dt);
+    const level = sliding ? slideLevel(k.charge, SLIDE.levels) : 0;
+    if (sliding) {
+      slideSparks(k, r, dt, k.h + r.slideYaw, level);
+      if (level > r.lastLevel) levelPing(k, r, k.h + r.slideYaw, level);
+      r.lastLevel = level;
+    } else {
+      if (r.lastLevel) r.lastLevelSeen = r.lastLevel;
+      r.lastLevel = 0;
+      r.sparkAcc = 0;
+    }
+
+    // Landing squash, hit wobble, mini stretch.
+    r.landT += dt; r.miniT += dt; r.boostT += dt;
+    const spinning = k.spin > 0;
+    if (spinning && !r.wasSpin) onHit(k, r, isMe);
+    if (spinning) r.hitT = 0; else r.hitT += dt;
+    r.wasSpin = spinning ? 1 : 0;
+    const sy = squash(r.landT, r.landPow), sxz = 1 + (1 - sy) * 0.7, stre = stretch(r.miniT);
+    u.tilt.scale.set(sxz * (1 - 0.06 * stre), sy * (1 - 0.04 * stre), sxz * (1 + 0.2 * stre));
+    u.tilt.rotation.z = r.roll + r.slideRoll + wobA + wobble(r.hitT) + r.trickAngle;
     u.tilt.rotation.x = r.pitch;
     u.tilt.position.y = speed > 0.5 ? Math.abs(Math.sin(clock * hz + r.phase)) * shake : 0;
 
+    // The head turns into corners and the slide, and bounces when the kart lands.
+    const lookAt = -k.steer * 0.55 + r.slideYaw * 0.6;
+    r.headYaw += (lookAt - r.headYaw) * ease(7, dt);
+    r.headRoll += (-k.steer * 0.14 - r.headRoll) * ease(6, dt);
+    r.bounceV += (-r.bounce * 230 - r.bounceV * 15) * dt;
+    r.bounce += r.bounceV * dt;
+    u.head.rotation.y = r.headYaw;
+    u.head.rotation.z = r.headRoll;
+    u.head.position.y = 0.62 + r.bounce * 0.1 + Math.sin(clock * 3.1 + r.phase) * 0.006;
+
     r.spinAngle = spinStep(r.spinAngle, k.spin > 0, dt);
-    u.spinner.rotation.y = r.spinAngle;
+    u.spinner.rotation.y = r.spinAngle + r.slideYaw;
 
     for (const wl of u.wheels) {
       wl.roll.rotation.x += (k.v * dt) / wl.r;
-      if (wl.steers) wl.pivot.rotation.y = -k.steer * 0.5;
+      if (wl.steers) wl.pivot.rotation.y = -k.steer * 0.5 - r.slideYaw * 0.7;
     }
 
-    u.flame.visible = k.boost > 0;
-    // Mega Rocket (a long boost) burns bigger.
-    // A boost earned by an air trick burns a little bigger too.
-    if (!(k.boost > 0)) r.bigFlame = 0;
-    r.flameSc += ((k.boost > 1.8 ? 1.9 : r.bigFlame ? 1.45 : 1) - r.flameSc) * Math.min(1, dt * 10);
-    if (u.flame.visible) u.flame.scale.set(r.flameSc, r.flameSc, (0.8 + 0.5 * Math.abs(Math.sin(clock * 40 + r.phase))) * (0.6 + 0.4 * r.flameSc));
+    // Boost: a burst when it starts, a flame with a bright core that pops and then settles, a few flame
+    // puffs, and a stripe on the road under and behind the kart.
+    const boosting = k.boost > 0;
+    if (boosting && (!r.wasBoost || k.boost > r.lastBoost + 0.3)) {
+      if (clock - r.slideSeen < 0.35 && r.lastLevelSeen) (onMini(k, r, r.lastLevelSeen, isMe), (r.lastLevelSeen = 0));
+      onBoostStart(k, r, isMe);
+    }
+    r.wasBoost = boosting ? 1 : 0;
+    r.lastBoost = k.boost || 0;
+    u.flame.visible = boosting;
+    if (!boosting) r.bigFlame = 0;
+    const flameTarget = k.boost > 1.8 ? 1.9 : r.bigFlame ? 1.5 : 1.15;
+    r.flameSc += (flameTarget - r.flameSc) * ease(10, dt);
+    if (boosting) {
+      const pop = 1 + 0.7 * Math.exp(-r.boostT * 9), flick = 0.85 + 0.3 * Math.abs(Math.sin(clock * 40 + r.phase)), fs = r.flameSc * pop;
+      u.flame.scale.set(fs * 1.05, fs * (0.95 + 0.1 * Math.sin(clock * 33 + r.phase)), fs * flick);
+      r.puffAcc += dt * 34 * Math.max(0.4, preset.parts);
+      for (; r.puffAcc >= 1; r.puffAcc -= 1) {
+        const [x, y, z, fx0, fz0] = exhaustAt(k, r), sp = 4 + Math.random() * 4;
+        sparks.emit({ x: x - fx0 * 1.3, y, z: z - fz0 * 1.3, vx: -fx0 * sp + (Math.random() - 0.5), vy: Math.random() * 0.8, vz: -fz0 * sp + (Math.random() - 0.5), color: ONE(FLAME), size: 0.3 + Math.random() * 0.2, life: 0.28 + Math.random() * 0.15, shape: SHAPE.dot, gravity: 0, drag: 2.5, grow: -0.7 });
+      }
+    } else r.puffAcc = 0;
+    r.groundW += ((boosting && !(air > 0) ? 1 : 0) - r.groundW) * ease(boosting ? 14 : 8, dt);
+    if (r.groundW > 0.02) stripes.add(k.x + Math.sin(k.h) * 0.9, k.z + Math.cos(k.h) * 0.9, k.h, r.groundW * (0.85 + 0.15 * Math.sin(clock * 30 + r.phase)), 5.5 * (0.6 + 0.4 * r.groundW), lighten(r.color, 0.45));
 
     r.holder.update(k.holding && k.item ? k.item : null, clock + r.phase, dt);
     fx.updateSlowCloud(r.cloud, k.slow > 0, clock + r.phase, dt);
@@ -269,12 +430,24 @@ export function createRenderer(canvas) {
 
     r.comet.update(dt, k.x, k.z, k.comet > 0, preset.parts);
 
-    if (k.isMe) (r.tag && (r.tag.visible = false));
+    // Dizzy marks over a kart that was just hit: stars and leaves circle above its head, then fade.
+    if (spinning || r.hitT < 1.1) {
+      const fade = spinning ? 1 : Math.max(0, 1 - r.hitT / 1.1), list = [];
+      for (let i = 0; i < 4; i++) list.push(orbit(i, 4, clock, 5.5, 0.8));
+      marks.add(k.x, lift + u.bodyTop + 1.0, k.z, list, clock, fade);
+    }
+
+    // The player finishes: a burst of confetti and leaves, and a second wave a moment later.
+    if (isMe && k.finished && !r.finishedFx) onFinish(k, r);
+    if (!k.finished) r.finishedFx = false;
+    if (r.wave > 0 && (r.wave -= dt) <= 0) confetti(k.x, 0, k.z, Math.sin(k.h), Math.cos(k.h), 45, 6, 8, 2.2);
+
+    if (isMe) (r.tag && (r.tag.visible = false));
     else {
       if (r.tagName !== k.name) {
         if (r.tag) r.root.remove(r.tag);
         r.tag = fx.makeTag(k.name ?? '', r.color);
-        r.tag.position.y = 2.7;
+        r.tag.position.y = 2.9;
         r.root.add(r.tag);
         r.tagName = k.name;
       }
@@ -286,22 +459,50 @@ export function createRenderer(canvas) {
     }
   }
 
+  // The item box bobs and turns. When a kart takes it, the lid pops off, the crate squashes and bursts
+  // into confetti, then it grows back with a little overshoot when it returns.
+  const boxCols = ['#ff9420', '#12c4b4', '#fff4d6', '#ffd23f', '#7af0e0'];
+  function popBurst(x, y, z) {
+    for (let i = 0; i < wob(22); i++) {
+      const a = Math.random() * TAU, sp = 2.5 + Math.random() * 4;
+      sparks.emit({ x, y, z, vx: Math.cos(a) * sp, vy: 3 + Math.random() * 4, vz: Math.sin(a) * sp, color: boxCols[i % boxCols.length], size: 0.3 + Math.random() * 0.16, life: 0.8 + Math.random() * 0.4, shape: [SHAPE.confetti, SHAPE.sparkle, SHAPE.leaf][i % 3], gravity: 9, drag: 1.2, spin: (Math.random() - 0.5) * 14, grow: -0.2 });
+    }
+  }
   function updateBoxes(list, dt) {
     for (const r of boxes.values()) r.seen = 0;
     pads.begin();
     for (const b of list) {
       let g = boxes.get(b.id);
-      if (!g) (g = fx.makeBox()), boxes.set(b.id, g), scene.add(g);
-      const d = g.userData;
+      if (!g) (g = fx.makeBox()), (g.userData.was = b.active), boxes.set(b.id, g), scene.add(g);
+      const d = g.userData, by = 1.5 + Math.sin(clock * 2.2 + b.x) * 0.18;
       d.seen = 1;
+      if (d.was && !b.active && g.visible) (d.pop = POP_TIME), popBurst(b.x, by, b.z);
+      d.was = b.active;
+      const popping = d.pop > 0;
+      if (popping) d.pop -= dt;
       // A spring with a little overshoot gives the pop when a box returns.
-      d.vel += ((b.active ? 1 : 0) - d.sc) * 160 * dt - d.vel * 9 * dt;
+      d.vel += ((b.active || popping ? 1 : 0) - d.sc) * 160 * dt - d.vel * 9 * dt;
       d.sc = Math.max(0, d.sc + d.vel * dt);
       g.visible = d.sc > 0.02;
       g.scale.setScalar(d.sc);
-      g.position.set(b.x, 1.5 + Math.sin(clock * 2.2 + b.x) * 0.18, b.z);
+      g.position.set(b.x, by, b.z);
       d.inner.rotation.y = clock * 1.8 + b.z;
-      d.ring.rotation.z = clock * 2.4;
+      if (popping) {
+        const p = popPose(POP_TIME - d.pop);
+        d.crate.scale.set(p.sxz * p.crateSc, p.sy * p.crateSc, p.sxz * p.crateSc);
+        d.lid.position.y = p.lidUp;
+        d.lid.rotation.set(0, p.lidSpin, 0.4 * Math.sin(p.lidSpin));
+        d.lid.scale.setScalar(Math.max(0.01, p.lidSc));
+        d.halo.scale.setScalar(3.6 + 2 * (1 - d.pop / POP_TIME));
+      } else {
+        // At rest the lid gives a little hop now and then, so the crate looks alive.
+        const hopT = (clock * 0.45 + b.x * 0.13) % 1, hopK = hopT < 0.14 ? Math.sin((hopT / 0.14) * Math.PI) : 0;
+        d.crate.scale.set(1, 1, 1);
+        d.lid.position.y = hopK * 0.16;
+        d.lid.rotation.set(0, 0, 0);
+        d.lid.scale.setScalar(1);
+        d.halo.scale.setScalar(3.6);
+      }
       d.halo.material.opacity = fx.haloBase() * (0.65 + 0.2 * Math.sin(clock * 4 + b.z));
       if (g.visible) pads.add(b.x, b.z, d.sc);
     }
@@ -363,6 +564,10 @@ export function createRenderer(canvas) {
     const list = view.karts ?? [];
     const ref = view.me ? (typeof view.me === 'object' ? view.me : list.find((k) => k.id === view.me)) ?? null : null;
     for (const r of karts.values()) r.seen = 0;
+    meId = ref ? ref.id : null;
+    shadows.begin();
+    stripes.begin();
+    marks.begin();
     for (const k of list) {
       let r = karts.get(k.id);
       if (r && (r.racer !== k.racer || r.kartId !== k.kartId)) (dropRig(r), karts.delete(k.id), (r = null));
@@ -371,8 +576,12 @@ export function createRenderer(canvas) {
       updateKart(k, r, dt, ref);
     }
     for (const [id, r] of karts) if (!r.seen) (dropRig(r), karts.delete(id));
+    shadows.end();
+    stripes.end();
+    marks.end();
 
     dust.update(dt);
+    sparks.update(dt);
     updateBoxes(view.boxes ?? [], dt);
     fruit.update(view.fruit, clock, dt, cam.camera.position);
     updateHazards(view.hazards ?? [], dt);
@@ -380,6 +589,10 @@ export function createRenderer(canvas) {
     const me = ref;
     cam.update(view, me, track, dt, clock);
     streaks.update(me, cam.camera.position, clock, dt, preset.streak, me ? rush(me.v) : 0);
+    edge.update(me ? edgeStrength(me.boost, rush(me.v)) : 0, clock, dt);
+    const px = h * gl.getPixelRatio();
+    sparks.setView(px, cam.camera.fov);
+    marks.setView(px, cam.camera.fov);
     trackMesh.update(clock);
     scenery.update(cam.camera.position, clock);
     tunnels.update(clock);
@@ -394,6 +607,11 @@ export function createRenderer(canvas) {
     boxes.clear();
     for (const o of [trackMesh, scenery, tunnels, crossings]) o?.dispose();
     dust.dispose();
+    sparks.dispose();
+    marks.dispose();
+    edge.dispose();
+    stripes.dispose();
+    shadows.dispose();
     fruit.dispose();
     streaks.dispose();
     pads.dispose();

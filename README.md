@@ -7,6 +7,7 @@ A small, original kart racer that runs in the browser. Up to four players on the
 - **Items** come from the item boxes on the track: Rocket, Mega Rocket, Bubble, Puddle, Melon, Bees, Rain Cloud and Comet. Hold the Item button to keep an item, let go to use it. Nothing stops a kart for more than about a second.
 - **Eight karts in every race:** up to four people, and computer racers fill the rest of the grid.
 - **Fruit:** lines of mangoes lie on the road. Each one you carry (up to 10) makes the kart a little faster; a hit shakes two loose.
+- **Corner slides:** taking a bend at speed makes the kart slide and throw sparks. The sparks change twice as a boost charges up; when the slide ends the kart gets a short boost. Leaning into the bend charges it faster.
 - **Air trick:** in the air off a ramp, the Brake button turns into a Trick button. Tap it and the kart rolls and lands with a longer boost.
 - **Speed classes:** the host picks Stroll (gentle), Gallop (the usual speed) or Stampede (fast) in the lobby. Best times are kept for each class.
 - **Three tracks:** Savanna Loop (sunny and wide), Jungle Falls and Moonlit Dunes. The host (or a player racing alone) picks one in the lobby; guests see the choice change live.
