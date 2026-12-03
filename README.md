@@ -1,10 +1,14 @@
 # Safari Sprint
 
-A small, original kart racer that runs in the browser. Up to four players on their own phones, tablets or laptops join one race with a four-letter room code. Empty seats are filled by easy computer racers.
+A small, original kart racer that runs in the browser. Up to four players on their own phones, tablets or laptops join one race with a four-letter room code. Easy computer racers fill the grid up to eight karts.
 
 - **Steer** by tilting the phone or tablet like a steering wheel (held sideways or upright; both layouts work), or with on-screen buttons, or the arrow keys. The small Exit button in the top corner (or Escape) opens "Leave the race?".
 - **Guided steering** (on by default) keeps the kart on the road; the player only picks a lane. **Auto accelerate** (on by default) means there is nothing to hold down.
 - **Items** come from the item boxes on the track: Rocket, Mega Rocket, Bubble, Puddle, Melon, Bees, Rain Cloud and Comet. Hold the Item button to keep an item, let go to use it. Nothing stops a kart for more than about a second.
+- **Eight karts in every race:** up to four people, and computer racers fill the rest of the grid.
+- **Fruit:** lines of mangoes lie on the road. Each one you carry (up to 10) makes the kart a little faster; a hit shakes two loose.
+- **Air trick:** in the air off a ramp, the Brake button turns into a Trick button. Tap it and the kart rolls and lands with a longer boost.
+- **Speed classes:** the host picks Stroll (gentle), Gallop (the usual speed) or Stampede (fast) in the lobby. Best times are kept for each class.
 - **Three tracks:** Savanna Loop (sunny and wide), Jungle Falls and Moonlit Dunes. The host (or a player racing alone) picks one in the lobby; guests see the choice change live.
 - **Ramps and secret paths:** drive over a ramp to fly for a moment and land with a boost. Drive in the outer part of the road at a hidden path's entrance and the kart is carried along a shortcut. To add a track, copy a file in `src/tracks/` and read the header comment at the top of `savanna-loop.js`.
 - Race as one of eight animal racers (Dash the cheetah cub, Peanut the baby elephant and Waddles the penguin are three) in one of six karts (such as the Leaf Buggy, Ice Sled or Safari Jeep). Each racer and kart has its own small strength. Computer racers take the name of the animal they drive.
@@ -13,7 +17,7 @@ A small, original kart racer that runs in the browser. Up to four players on the
 
 - **Rocket start:** while the numbers count down, hold Brake (the on-screen Brake button, or Down on a keyboard) and let go just after GO for a burst of speed. With Auto accelerate off, press Gas just after GO instead. Let go too early or too late and the kart simply starts normally. A short hint shows during the countdown until you have done three rocket starts.
 - **Slipstream:** drive close behind another kart, in its path, and a small meter near your place fills. When it is full the kart gets a little extra speed until you pull out or pass.
-- **Cup:** the host switches on "Cup: all tracks" in the lobby. The group races every track in the order shown on the track cards. Points go by finishing place (10, 7, 5, 3), CPU racers included. The host taps "Next race" after each one; after the last race the final standings show a winner and a cup.
+- **Cup:** the host switches on "Cup: all tracks" in the lobby. The group races every track in the order shown on the track cards. Points go by finishing place (10, 8, 6, 5, 4, 3, 2, 1), CPU racers included. The host taps "Next race" after each one; after the last race the final standings show a winner and a cup.
 - **Lock room:** once everyone is in, the host taps "Room open" in the lobby to close the door. Nobody new can join that room until it is opened again; a guest whose connection dropped can still come back. Guests see a small "Room locked" note.
 - **Best times and trophies:** your best race time and best lap on each track, and a gold, silver or bronze trophy for your best finish (1st, 2nd or 3rd), show on the track cards. They are saved on this device only and are never sent anywhere.
 

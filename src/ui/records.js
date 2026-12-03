@@ -1,40 +1,52 @@
 // Best times, trophies and cups won, kept on this device only (localStorage).
 // Safe when storage is missing or full: the numbers then last until the page closes.
 // Only the local player's own finished races are recorded; the caller passes those.
+// Best times never mix speed classes. What was saved before classes existed is the 'gallop' set
+// (`tracks`, kept as it was); the other classes live under `speeds`.
+import { SPEEDS, DEFAULT_SPEED } from '../config.js';
 
 const KEY = 'safarisprint.records.v1';
 export const TROPHY = ['gold', 'silver', 'bronze']; // 1st, 2nd, 3rd place
 export const trophyFor = (place) => TROPHY[place - 1] ?? null;
 
+const known = (id) => (SPEEDS.some((x) => x.id === id) ? id : DEFAULT_SPEED);
 const good = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
 function defaultStorage() { try { return globalThis.localStorage ?? null; } catch { return null; } }
 
 // storage: anything with getItem / setItem (tests pass a stub).
 export function createRecords(storage = defaultStorage()) {
-  let data = { tracks: {}, cups: 0 };
+  let data = { tracks: {}, speeds: {}, cups: 0 };
+  const clean = (src) => {
+    const out = {};
+    for (const [id, t] of Object.entries(src ?? {})) {
+      if (!t || typeof t !== 'object') continue;
+      out[id] = { time: good(t.time) ? t.time : null, lap: good(t.lap) ? t.lap : null, place: Number.isInteger(t.place) && t.place >= 1 ? t.place : null };
+    }
+    return out;
+  };
   try {
     const saved = JSON.parse(storage?.getItem(KEY));
     if (saved && typeof saved === 'object') {
       data.cups = Number.isInteger(saved.cups) && saved.cups > 0 ? saved.cups : 0;
-      for (const [id, t] of Object.entries(saved.tracks ?? {})) {
-        if (!t || typeof t !== 'object') continue;
-        data.tracks[id] = { time: good(t.time) ? t.time : null, lap: good(t.lap) ? t.lap : null, place: Number.isInteger(t.place) && t.place >= 1 ? t.place : null };
-      }
+      data.tracks = clean(saved.tracks);
+      for (const x of SPEEDS) if (x.id !== DEFAULT_SPEED && saved.speeds?.[x.id]) data.speeds[x.id] = clean(saved.speeds[x.id].tracks ?? saved.speeds[x.id]);
     }
   } catch { /* no storage, or bad data: start empty */ }
-  const save = () => { try { storage?.setItem(KEY, JSON.stringify(data)); } catch { /* ignore */ } };
+  // the records of one class: the old `tracks` object for the default class, `speeds[id]` for the others
+  const setOf = (speed) => { const id = known(speed); return id === DEFAULT_SPEED ? data.tracks : (data.speeds[id] ??= {}); };
+  const save = () => { try { storage?.setItem(KEY, JSON.stringify({ tracks: data.tracks, cups: data.cups, speeds: Object.fromEntries(Object.entries(data.speeds).map(([id, tracks]) => [id, { tracks }])) })); } catch { /* ignore */ } };
 
   return {
-    // { time, lap, place } with null for anything not set yet, or null when the track has no record
-    get(trackId) { const t = data.tracks[trackId]; return t ? { ...t } : null; },
+    // { time, lap, place } with null for anything not set yet, or null when the track has no record in that class
+    get(trackId, speed = DEFAULT_SPEED) { const t = setOf(speed)[trackId]; return t ? { ...t } : null; },
     get cups() { return data.cups; },
-    // result: { trackId, finished, time, lap, place }. Returns what was newly beaten:
+    // result: { trackId, speed, finished, time, lap, place } (a missing or unknown speed counts as the default class). Returns what was newly beaten:
     // { time, lap, place } booleans. A first finish on a track counts as beating it.
-    record({ trackId, finished, time, lap, place } = {}) {
+    record({ trackId, speed, finished, time, lap, place } = {}) {
       const none = { time: false, lap: false, place: false };
       if (!finished || !trackId || !good(time)) return none;
-      const t = data.tracks[trackId] ??= { time: null, lap: null, place: null };
+      const t = setOf(speed)[trackId] ??= { time: null, lap: null, place: null };
       const beat = {
         time: t.time == null || time < t.time,
         lap: good(lap) && (t.lap == null || lap < t.lap),

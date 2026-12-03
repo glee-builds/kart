@@ -593,8 +593,9 @@ export function makeStreaks(scene) {
   scene.add(mesh);
   let cur = 0;
   return {
-    update(me, camPos, t, dt, share = 1) {
-      const d = me && me.draft > 0.3 ? Math.min(1, me.draft) : 0;
+    update(me, camPos, t, dt, share = 1, fast = 0) {
+      // Streaks come from a slipstream and, fainter, from plain speed above the road top speed (Stampede, rockets).
+      const d = Math.max(me && me.draft > 0.3 ? Math.min(1, me.draft) : 0, fast > 0.1 ? 0.3 + 0.35 * fast : 0);
       cur += ((d ? 0.25 + 0.75 * ((d - 0.3) / 0.7) : 0) - cur) * Math.min(1, dt * 6);
       if (cur < 0.03) return (mesh.visible = false);
       const n = Math.max(1, Math.round(N * share * (0.45 + 0.55 * cur))), fx = Math.sin(me.h), fz = Math.cos(me.h), lx = fz, lz = -fx, [r, gr, b] = streakRgb;

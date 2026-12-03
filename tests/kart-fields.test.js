@@ -34,3 +34,11 @@ test('every timer starts at 0 and counts down to 0 in stepKart', () => {
   // Landing from the air grants a boost, so that one is the only timer allowed to be topped up again.
   for (const t of TIMER_KEYS.filter((k) => k !== 'boost')) assert.equal(kart[t], 0, `${t} counted down`);
 });
+
+test('fruit and trick are on the wire, as the last two fields, and start at 0', () => {
+  assert.deepEqual(KART_FIELDS.slice(-2), ['fruit', 'trick']);
+  const kart = makeKart('a', 0, track);
+  assert.equal(kart.fruit, 0);
+  assert.equal(kart.trick, 0);
+  assert.ok(!KART_FIELDS.includes('bk'), 'the brake memory stays on the host');
+});

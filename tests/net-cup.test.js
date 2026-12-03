@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../src/net/session.js';
 import { makeRoomCode } from '../src/net/protocol.js';
-import { CUP } from '../src/config.js';
+import { CUP, FIELD } from '../src/config.js';
 import { TRACKS } from '../src/tracks/index.js';
 
 const wait = () => new Promise((r) => setTimeout(r, 0));
@@ -47,7 +47,7 @@ test('a cup runs one race on every track, scores by place, and ends in the lobby
     trackSeq.push(host.lobby.trackId);
     const places = host.update(w.now).karts.map((k) => [k.id, k.place]);
     const last = host.lobby.cup.last;
-    assert.equal(Object.keys(last).length, 4, 'CPU racers score too');
+    assert.equal(Object.keys(last).length, FIELD, 'CPU racers score too');
     for (const [id, place] of places) {
       assert.equal(last[id], CUP.points[place - 1]);
       totals[id] = (totals[id] || 0) + last[id];

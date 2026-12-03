@@ -1,14 +1,15 @@
 // Guided steering. The kart follows the road by itself; the player's steer
 // only slides a target lane left or right. Lane uses the same convention as
 // the boost pads: -1 is the right edge, +1 the left edge.
-import { PHYS, ASSIST } from '../config.js';
+import { PHYS, ASSIST, FRUIT } from '../config.js';
 import { pointAt } from './track.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Returns the input to feed stepKart. Mutates only kart.lane.
-export function guide(kart, input, track, dt) {
+// `spec` is the kart's spec: its pace (speed class) scales the corner speed.
+export function guide(kart, input, track, dt, spec = {}) {
   // Steering right (+1) moves the lane right, which is a smaller lane value.
   const rate = kart.isBot ? ASSIST.laneRate : ASSIST.playerLaneRate;
   kart.lane = clamp(kart.lane - input.steer * rate * dt, -ASSIST.laneLimit, ASSIST.laneLimit);
@@ -35,7 +36,8 @@ export function guide(kart, input, track, dt) {
   if (brake) gas = 0;
   if (!(kart.boost > 0 || kart.comet > 0 || kart.air > 0)) {
     const bend = Math.max(Math.abs(aim.curv), Math.abs(pointAt(track, kart.s + look * 2, 0).curv));
-    const target = PHYS.maxSpeed * (1 - (1 - ASSIST.cornerSlow) * clamp(bend / 0.03, 0, 1));
+    // Fruit raises the ceiling too, or a guided kart could never use what it picked up.
+    const target = PHYS.maxSpeed * (spec.pace ?? 1) * (1 + FRUIT.speed * (kart.fruit || 0) / FRUIT.max) * (1 - (1 - ASSIST.cornerSlow) * clamp(bend / 0.03, 0, 1));
     if (v > target + 0.5) gas = 0;
     if (v > target + 5) brake = 1;
   }

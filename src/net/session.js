@@ -2,15 +2,16 @@
 // The host runs the sim and sends snapshots; guests send input, draw other karts a
 // moment in the past, and predict their own kart so the wheel feels instant.
 // Message kinds are listed in protocol.js.
-import { TICK, SNAP_HZ, MAX_PLAYERS, COUNTDOWN, RACERS, KARTS, CUP } from '../config.js';
+import { TICK, SNAP_HZ, MAX_PLAYERS, FIELD, COUNTDOWN, RACERS, KARTS, CUP, SPEEDS, DEFAULT_SPEED } from '../config.js';
 import { buildTrack } from '../sim/track.js';
 import { createRace, stepRace } from '../sim/race.js';
 import { createBoxes } from '../sim/items.js';
+import { createFruit } from '../sim/fruit.js';
 import { kartSpec, makeKart, stepKart, TIMER_KEYS } from '../sim/kart.js';
 import { trackById, TRACKS } from '../tracks/index.js';
 import { openHost, openGuest } from './transport.js';
 import { newCup as makeCup, restartCup, seatCup, awardCup as scoreCup, advanceCup, cupTrackId } from './cup.js';
-import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, cleanText, cleanLobby, validStart, validSnap, encodeSnap, decodeSnap, KART_FIELDS } from './protocol.js';
+import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, cleanText, cleanLobby, cleanSpeed, validStart, validSnap, encodeSnap, decodeSnap, KART_FIELDS } from './protocol.js';
 
 const MAX_CATCHUP = 0.25; // seconds of sim a single frame may run (a hidden tab must not spiral)
 const INTERP_DELAY = 0.1; // other karts are drawn this far in the past
@@ -83,7 +84,7 @@ async function hostSession({ solo, code, profile, net }) {
   const first = trackById();
   const lobby = {
     players: [{ id: myId, ...cleanProfile(profile), isHost: true, isBot: false }],
-    trackId: first.id, laps: first.laps || 3, bots: true, cup: null, locked: false,
+    trackId: first.id, laps: first.laps || 3, speed: DEFAULT_SPEED, bots: true, cup: null, locked: false,
   };
   let phase = 'lobby', closed = false;
   let race = null, roster = [], meKart = null;
@@ -97,7 +98,7 @@ async function hostSession({ solo, code, profile, net }) {
   const inputs = { [myId]: cleanInput() };
   const acks = {}; // player id -> timestamp of its newest input
   const snapEvery = Math.max(1, Math.round(1 / (TICK * SNAP_HZ))); // sim ticks per snapshot
-  const view = { phase, time: 0, laps: lobby.laps, track: trackFor(lobby.trackId), karts: [], me: null, boxes: [], hazards: [] };
+  const view = { phase, time: 0, laps: lobby.laps, track: trackFor(lobby.trackId), karts: [], me: null, boxes: [], fruit: [], hazards: [], speed: lobby.speed };
 
   const say = (msg) => transport && transport.broadcast(msg);
   const humans = () => lobby.players.filter((p) => !p.isBot);
@@ -106,17 +107,19 @@ async function hostSession({ solo, code, profile, net }) {
 
   function addBots(players) {
     const usedR = new Set(players.map((p) => p.racer)), usedK = new Set(players.map((p) => p.kart));
-    for (let i = 0; players.length < MAX_PLAYERS; i++) {
+    for (let i = 0; players.length < FIELD; i++) {
       let n = 1;
       while (players.some((p) => p.id === 'bot' + n)) n++;
       const racer = (RACERS.find((r) => !usedR.has(r.id)) || RACERS[i % RACERS.length]).id;
       const kart = (KARTS.find((k) => !usedK.has(k.id)) || KARTS[i % KARTS.length]).id;
       usedR.add(racer); usedK.add(kart);
+      if (usedK.size >= KARTS.length) usedK.clear(); // every kart is out (there are more racers than karts): hand them round again
       players.push({ id: 'bot' + n, name: RACERS.find((r) => r.id === racer).name, racer, kart, assist: true, autoGas: true, isBot: true });
     }
   }
 
-  const startMsg = () => ({ t: 'start', trackId: lobby.trackId, laps: race.laps, players: roster });
+  // The speed is the lobby's: it cannot change between the start and the end of a race (setOptions is lobby only).
+  const startMsg = () => ({ t: 'start', trackId: lobby.trackId, laps: race.laps, speed: lobby.speed, players: roster });
 
   function setTrack(id) {
     const def = trackById(id);
@@ -140,16 +143,16 @@ async function hostSession({ solo, code, profile, net }) {
     const track = trackFor(lobby.trackId);
     roster = lobby.players.map(({ id, name, racer, kart, assist, autoGas }) => ({ id, name, racer, kart, assist, autoGas, isBot: false }));
     if (lobby.bots) {
-      if (cup && cupBots) roster.push(...cupBots.slice(0, MAX_PLAYERS - roster.length).map((b) => ({ ...b }))); // the same CPU racers all cup
+      if (cup && cupBots) roster.push(...cupBots.slice(0, FIELD - roster.length).map((b) => ({ ...b }))); // the same CPU racers all cup
       addBots(roster);
       if (cup) cupBots = roster.filter((p) => p.isBot).map((b) => ({ ...b }));
     }
     if (cup) Object.assign(cup, seatCup(cup, roster.map((p) => p.id)));
     scored = false;
-    race = createRace(track, roster, { laps: lobby.laps, seed: (Math.random() * 2 ** 32) >>> 0 });
+    race = createRace(track, roster, { laps: lobby.laps, seed: (Math.random() * 2 ** 32) >>> 0, speed: lobby.speed });
     race.karts.forEach((k, i) => decorate(k, roster[i], myId));
     meKart = race.karts.find((k) => k.id === myId) || null;
-    Object.assign(view, { time: race.time, laps: race.laps, track, karts: race.karts, me: meKart, boxes: race.boxes, hazards: race.hazards });
+    Object.assign(view, { time: race.time, laps: race.laps, track, karts: race.karts, me: meKart, boxes: race.boxes, fruit: race.fruit || [], hazards: race.hazards, speed: lobby.speed });
     for (const id of held.keys()) takeOver(id); // a guest still away starts the race with a CPU driver
     acc = 0; lastNow = null; ticks = 0; pending = [];
     say(startMsg());
@@ -184,7 +187,7 @@ async function hostSession({ solo, code, profile, net }) {
   function toLobby() {
     if (phase === 'lobby' || closed) return;
     race = null; meKart = null; roster = [];
-    Object.assign(view, { time: 0, karts: [], me: null, boxes: [], hazards: [] });
+    Object.assign(view, { time: 0, karts: [], me: null, boxes: [], fruit: [], hazards: [] });
     say({ t: 'toLobby' });
     setPhase('lobby');
     changed();
@@ -195,14 +198,14 @@ async function hostSession({ solo, code, profile, net }) {
     const kart = race && race.karts.find((k) => k.id === id);
     if (!kart) return;
     kart.isBot = true;
-    if (!kart.finished) race.specs[id] = kartSpec({ ...roster.find((p) => p.id === id), isBot: true }, race.laps);
+    if (!kart.finished) race.specs[id] = kartSpec({ ...roster.find((p) => p.id === id), isBot: true }, race.laps, lobby.speed);
   }
 
   function giveBack(id) {
     const kart = race && race.karts.find((k) => k.id === id);
     if (!kart) return;
     kart.isBot = false;
-    if (!kart.finished) race.specs[id] = kartSpec(roster.find((p) => p.id === id), race.laps);
+    if (!kart.finished) race.specs[id] = kartSpec(roster.find((p) => p.id === id), race.laps, lobby.speed);
   }
 
   function dropPlayer(id) {
@@ -333,6 +336,7 @@ async function hostSession({ solo, code, profile, net }) {
       }
       if (patch.trackId !== undefined && !lobby.cup) setTrack(patch.trackId);
       if (patch.laps !== undefined) lobby.laps = Math.max(1, Math.min(9, Math.round(+patch.laps) || lobby.laps));
+      if (SPEEDS.some((x) => x.id === patch.speed)) { lobby.speed = patch.speed; view.speed = patch.speed; }
       if (typeof patch.bots === 'boolean') lobby.bots = patch.bots;
       if (typeof patch.locked === 'boolean') lobby.locked = patch.locked;
       changed();
@@ -357,7 +361,7 @@ async function hostSession({ solo, code, profile, net }) {
 async function joinSession({ code, profile, net }) {
   let conn = await openGuest(code, net);
   const bus = emitter();
-  let myId = null, lobby = { players: [], trackId: trackById().id, laps: 3, bots: true, cup: null, locked: false };
+  let myId = null, lobby = { players: [], trackId: trackById().id, laps: 3, speed: DEFAULT_SPEED, bots: true, cup: null, locked: false };
   let phase = 'lobby', closed = false;
   let linkState = 'ok'; // 'ok' | 'stalled' (the host went quiet) | 'reconnecting' (our connection dropped)
   let heard = null, lost = 0, resuming = false; // when we last heard the host; seconds of view time held back while frozen
@@ -372,22 +376,22 @@ async function joinSession({ code, profile, net }) {
   let predicting = false, oneWay = 0.05; // oneWay: estimated seconds from host to us
   const input = { steer: 0, gas: 0, brake: 0, use: 0 };
   let useLatch = 0; // a tap between two sends must still reach the host (its press, then its release)
-  const view = { phase, time: 0, laps: 0, track: trackFor(lobby.trackId), karts: [], me: null, boxes: [], hazards };
+  const view = { phase, time: 0, laps: 0, track: trackFor(lobby.trackId), karts: [], me: null, boxes: [], fruit: [], hazards, speed: DEFAULT_SPEED };
 
   const setPhase = (p) => { if (p !== phase) { phase = p; view.phase = p; bus.emit('phase', p); } };
   const setLink = (s) => { if (s !== linkState) { linkState = s; bus.emit('link', s); } };
 
   // Names and kit come from another device: keep known values only, and the laps in the host's range.
-  const safeStart = (m) => ({ ...m, laps: Math.max(1, Math.min(9, Math.round(m.laps))), players: m.players.map((p) => ({ id: p.id, ...cleanProfile(p), isBot: p.isBot === true })) });
+  const safeStart = (m) => ({ ...m, laps: Math.max(1, Math.min(9, Math.round(m.laps))), speed: cleanSpeed(m.speed), players: m.players.map((p) => ({ id: p.id, ...cleanProfile(p), isBot: p.isBot === true })) });
 
   function begin(m) {
     const track = trackFor(m.trackId);
     const ids = m.players.map((p) => p.id);
     const meIdx = ids.indexOf(myId);
     const karts = m.players.map((p, i) => decorate(Object.assign(makeKart(p.id, i, track), { isBot: !!p.isBot }), p, myId));
-    race = { track, laps: m.laps, ids, meIdx, karts, boxes: createBoxes(track), spec: meIdx >= 0 ? kartSpec(m.players[meIdx], m.laps) : null };
+    race = { track, laps: m.laps, speed: m.speed, ids, meIdx, karts, boxes: createBoxes(track), fruit: createFruit(track), spec: meIdx >= 0 ? kartSpec(m.players[meIdx], m.laps, m.speed) : null };
     snaps = []; hazards = []; offset = null; lastNow = null; lastSent = -Infinity; acc = 0; predicting = false; lost = 0; heard = null;
-    Object.assign(view, { time: -COUNTDOWN, laps: m.laps, track, karts, me: karts[meIdx] || null, boxes: race.boxes, hazards });
+    Object.assign(view, { time: -COUNTDOWN, laps: m.laps, track, karts, me: karts[meIdx] || null, boxes: race.boxes, fruit: race.fruit, hazards, speed: m.speed });
     // Back in a race under way: stay in the phase we were in until the next snapshot says.
     if (!(resuming && (phase === 'countdown' || phase === 'racing'))) setPhase('countdown');
     resuming = false;
@@ -414,7 +418,7 @@ async function joinSession({ code, profile, net }) {
     kart.v += (s.v - kart.v) * BLEND;
     kart.prog += (s.prog + s.v * lead - kart.prog) * BLEND;
     // The host decides everything that is not driving.
-    kart.lap = s.lap; kart.place = s.place; kart.item = s.item; kart.rolling = s.rolling; kart.holding = s.holding; kart.help = s.help; kart.draft = s.draft;
+    kart.lap = s.lap; kart.place = s.place; kart.item = s.item; kart.rolling = s.rolling; kart.holding = s.holding; kart.help = s.help; kart.draft = s.draft; kart.fruit = s.fruit;
     kart.finished = s.finished; kart.finishTime = s.finishTime; kart.isBot = s.isBot;
     for (const f of TIMERS) kart[f] = Math.max(0, s[f] - lead);
   }
@@ -431,6 +435,8 @@ async function joinSession({ code, profile, net }) {
       if (sent !== undefined && lastNow >= sent && lastNow - sent < 2000) oneWay += ((lastNow - sent) / 2000 - oneWay) * 0.2;
     }
     for (let i = 0; i < race.boxes.length; i++) race.boxes[i].active = s.boxes[i] === '1';
+    // A count that does not match this track means a confused host: keep what we have.
+    if (typeof s.fruit === 'string' && s.fruit.length === race.fruit.length) for (let i = 0; i < race.fruit.length; i++) race.fruit[i].active = s.fruit[i] === '1';
     hazards = s.hazards;
     view.hazards = hazards;
     if (predicting) reconcile(race.karts[race.meIdx], s.karts[race.meIdx]);
@@ -452,7 +458,7 @@ async function joinSession({ code, profile, net }) {
       case 'lobby': { const next = cleanLobby(m.lobby, lobby); if (!next) break; lobby = next; bus.emit('lobby', cleanText(m.note, 80)); break; }
       case 'start': if (validStart(m)) begin(safeStart(m)); break;
       case 'snap': if (race && validSnap(m, race.karts.length)) onSnap(m); break;
-      case 'toLobby': resuming = false; race = null; Object.assign(view, { karts: [], me: null, boxes: [], hazards: [] }); setPhase('lobby'); break;
+      case 'toLobby': resuming = false; race = null; Object.assign(view, { karts: [], me: null, boxes: [], fruit: [], hazards: [] }); setPhase('lobby'); break;
       case 'closed': end(cleanText(m.reason, 80)); break;
     }
   }
@@ -486,7 +492,7 @@ async function joinSession({ code, profile, net }) {
           if (closed) return c.close();
           const back = m.id === myId;
           if (myId !== null && !back) { // a new seat: whatever we were watching is over
-            race = null; Object.assign(view, { karts: [], me: null, boxes: [], hazards: [] }); setPhase('lobby');
+            race = null; Object.assign(view, { karts: [], me: null, boxes: [], fruit: [], hazards: [] }); setPhase('lobby');
           }
           resuming = back;
           myId = m.id; lobby = next; conn = c;

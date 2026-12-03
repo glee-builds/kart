@@ -3,7 +3,7 @@
 // A "player" drives with guided steering and auto gas, either holding a
 // lane, weaving the way a young driver does, or playing for skill (rocket
 // start, then following the lane of a kart ahead to catch its slipstream); CPU racers fill the
-// other seats. Then every racer and kart is raced by equal CPU drivers to
+// other seats (a full field of config.FIELD karts; SPEED=stampede picks a speed class). Then every racer and kart is raced by equal CPU drivers to
 // show that no pick is far better or worse than another.
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -14,7 +14,8 @@ const load = (p) => import(pathToFileURL(resolve(root, p)).href);
 const { createRace, stepRace } = await load('src/sim/race.js');
 const { buildTrack } = await load('src/sim/track.js');
 const { TRACKS } = await load('src/tracks/index.js');
-const { TICK, RACERS, KARTS } = await load('src/config.js');
+const { TICK, RACERS, KARTS, FIELD } = await load('src/config.js');
+const SPEED = process.env.SPEED; // optional speed class id: stroll | gallop | stampede
 const { lapDelta } = await load('src/sim/track.js');
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -46,11 +47,11 @@ function drive(style, race, seed, held) {
 function playerRaces(track, style) {
   const out = { gap: [], finishGap: [], leads: [], swaps: [], place: [], time: [] };
   for (let seed = 1; seed <= N; seed++) {
-    const players = [0, 1, 2, 3].map((i) => ({
+    const players = Array.from({ length: FIELD }, (_, i) => ({
       id: i ? 'cpu' + i : 'me', name: 'P' + i, racer: RACERS[(i + seed) % RACERS.length].id, kart: KARTS[(i + seed) % KARTS.length].id,
       assist: true, autoGas: true, isBot: i > 0,
     }));
-    const race = createRace(track, players, { seed });
+    const race = createRace(track, players, { seed, speed: SPEED });
     let leader = null, leads = 0, swaps = 0, myPlace = null, gaps = [], n = 0, held = 0;
     while (race.phase !== 'finished' && race.time < 400) {
       const me = race.karts[0];
@@ -73,7 +74,7 @@ function playerRaces(track, style) {
   console.log(`  first-to-last gap when the winner finishes ${fmt(mean(out.finishGap))} m`);
   console.log(`  lead changes per race ${fmt(mean(out.leads))}`);
   console.log(`  player's place changes per race ${fmt(mean(out.swaps))}`);
-  console.log(`  player's finishing place: ${[1, 2, 3, 4].map((q) => `${q}: ${out.place.filter((x) => x === q).length}`).join('  ')}`);
+  console.log(`  player's finishing place: ${Array.from({ length: FIELD }, (_, q) => q + 1).map((q) => `${q}: ${out.place.filter((x) => x === q).length}`).join('  ')}`);
 }
 
 // Equal CPU drivers, random racers, karts and grid seats: who wins how often?
@@ -83,19 +84,19 @@ function balance(track) {
   let r = 12345;
   const pick = (list) => list[((r = (Math.imul(r, 1103515245) + 12345) >>> 0) >>> 16) % list.length];
   for (let seed = 1; seed <= N * 15; seed++) {
-    const players = [0, 1, 2, 3].map((i) => ({ id: 'c' + i, name: 'C' + i, racer: pick(RACERS).id, kart: pick(KARTS).id, assist: true, autoGas: true, isBot: true }));
-    const race = createRace(track, players, { seed });
+    const players = Array.from({ length: FIELD }, (_, i) => ({ id: 'c' + i, name: 'C' + i, racer: pick(RACERS).id, kart: pick(KARTS).id, assist: true, autoGas: true, isBot: true }));
+    const race = createRace(track, players, { seed, speed: SPEED });
     for (const id in race.pace) race.pace[id] = 0.95; // same driver in every seat
-    while (race.finishedCount < 4 && race.time < 400) stepRace(race, {}, TICK);
+    while (race.finishedCount < FIELD && race.time < 400) stepRace(race, {}, TICK);
     race.karts.forEach((k, i) => { note('racer ' + players[i].racer, k.place); note('kart ' + players[i].kart, k.place); });
   }
-  console.log(`  equal CPU drivers, ${N * 15} races (an even split is 25% wins, average place 2.50):`);
+  console.log(`  equal CPU drivers, ${N * 15} races (an even split is ${(100 / FIELD).toFixed(1)}% wins, average place ${((FIELD + 1) / 2).toFixed(2)}):`);
   for (const [key, t] of Object.entries(tally).sort()) console.log(`    ${key.padEnd(16)} wins ${(100 * t.wins / t.n).toFixed(0).padStart(3)}%   average place ${(t.sum / t.n).toFixed(2)}`);
 }
 
 for (const def of TRACKS) {
   const track = buildTrack(def);
-  console.log(`${def.name}: ${N} races per driver, lap ${track.length.toFixed(0)} m`);
+  console.log(`${def.name}: ${N} races per driver, ${FIELD} karts${SPEED ? ', ' + SPEED : ''}, lap ${track.length.toFixed(0)} m`);
   console.log(' steady player (holds one lane):');
   playerRaces(track, 'steady');
   console.log(' weaving player (swings from side to side all race):');

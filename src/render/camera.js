@@ -2,7 +2,7 @@
 // arrives in steps (network snapshots) never makes the picture jerk.
 import * as THREE from 'three';
 import { pointAt } from '../sim/track.js';
-import { RAMP } from '../config.js';
+import { RAMP, PHYS } from '../config.js';
 
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -47,7 +47,9 @@ export function createCamera() {
         want.set(me.x - Math.sin(a) * dist, high + lift * 0.55, me.z - Math.cos(a) * dist);
         const ahead = 9 + tall * 1.5;
         aim.set(me.x + Math.sin(heading) * ahead, 1.1 + lift * 0.8, me.z + Math.cos(heading) * ahead);
-        wantFov = 52 + speed * 7 + (boosting ? 7 : 0);
+        // Past the road top speed (a Stampede, a rocket) the view widens a touch more, so fast classes look fast.
+        const rush = clamp01((Math.abs(me.v) - PHYS.maxSpeed) / (PHYS.maxSpeed * 0.5));
+        wantFov = 52 + speed * 7 + (boosting ? 7 : 0) + rush * 4;
         wantFov += tall * 26; // portrait: vertical fov about 78 to 85 degrees
         place(dt, snap || pos.distanceToSquared(want) > 2500, 10);
       } else {

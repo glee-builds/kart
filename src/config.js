@@ -4,7 +4,8 @@
 
 export const TICK = 1 / 60; // sim step, seconds
 export const SNAP_HZ = 20; // host snapshots per second
-export const MAX_PLAYERS = 4;
+export const MAX_PLAYERS = 4; // people in one room
+export const FIELD = 8; // karts in a race: CPU racers fill the seats people leave empty
 // The public relay that lets devices find each other by room code
 // (see docs/multiplayer.md). Empty turns racing together off.
 export const RELAY_URL = 'wss://safari-sprint-relay.glee-builds.workers.dev';
@@ -89,7 +90,23 @@ export const ITEM_RULES = { gapFull: 120, safe: 3 };
 export const ITEM_BOX = { respawn: 4, radius: 2.4, rollTime: 1.2, lanes: [-0.75, -0.25, 0.25, 0.75] }; // lanes: fractions of the half-width
 
 // Ramps: seconds in the air, how high the hop looks, and the boost on landing.
-export const RAMP = { air: 0.9, height: 2.2, boost: 0.7, halfLen: 3 };
+// Air trick: a fresh press of Brake while in the air (Brake does nothing else up
+// there) makes the kart flip, and it lands with `trickBoost` seconds instead.
+export const RAMP = { air: 0.9, height: 2.2, boost: 0.7, trickBoost: 1.6, halfLen: 3 };
+// Fruit lies on the road in short lines (see `fruit` in the track files). Each
+// one a kart carries adds a little top speed, up to `speed` extra at `max`.
+// A hit that lands spills `spill` of them. A picked fruit grows back after
+// `respawn` seconds. `gap` is the metres between fruit in a line.
+export const FRUIT = { max: 10, speed: 0.06, spill: 2, respawn: 8, radius: 2.0, gap: 7 };
+// Speed classes: one for the whole race, chosen in the lobby. `scale` multiplies
+// top speed, boost speed and acceleration; 'gallop' is the game as it always was.
+export const SPEEDS = [
+  { id: 'stroll', name: 'Stroll', note: 'Gentle', scale: 0.85 },
+  { id: 'gallop', name: 'Gallop', note: 'Just right', scale: 1 },
+  { id: 'stampede', name: 'Stampede', note: 'Fast', scale: 1.18 },
+];
+export const DEFAULT_SPEED = 'gallop';
+export const speedById = (id) => SPEEDS.find((x) => x.id === id) ?? SPEEDS.find((x) => x.id === DEFAULT_SPEED);
 // Secret paths. A kart takes one when it passes the entrance within `mouth`
 // metres along the road while driving at least `lane` (a share of the
 // half-width) toward that side. It is then carried along at a pace that
@@ -126,7 +143,7 @@ export const START_BOOST = { window: 0.5, time: 2 };
 // `speed` extra top speed until it pulls out or passes.
 export const DRAFT = { dist: 20, width: 3, build: 0.8, speed: 0.15 };
 // A cup is one race on every track; points by finishing place.
-export const CUP = { points: [10, 7, 5, 3] };
+export const CUP = { points: [10, 8, 6, 5, 4, 3, 2, 1] };
 
 // Help for whoever is behind: a kart gains top speed with its distance to
 // the leader, reaching `speed` extra at `gap` metres back. Small on purpose,
@@ -134,12 +151,13 @@ export const CUP = { points: [10, 7, 5, 3] };
 export const CATCH_UP = { gap: 160, speed: 0.08 };
 
 // CPU racers. Each race deals them these paces (shares of top speed) at
-// random, so the field spreads out: one quick, one middling, one gentle.
+// random, so the field spreads out from quick to gentle.
 // Each pace also swells and fades by `surge` every `surgeEvery` seconds, so
 // the order keeps changing. A CPU racer ahead of every player eases to
 // `leadEase` so young players stay in the race. Each gets a rocket start
-// (see START_BOOST) with probability `rocket`. They line up for a boost
-// pad from `padSight` metres away.
-export const BOT = { paces: [0.98, 0.91, 0.83], surge: 0.05, surgeEvery: 28, leadEase: 0.95, padSight: 45, rocket: 0.35 };
+// (see START_BOOST) with probability `rocket`, and does an air trick off a
+// ramp with probability `trick`. They line up for a boost pad from
+// `padSight` metres away.
+export const BOT = { paces: [0.98, 0.95, 0.92, 0.89, 0.86, 0.83, 0.8], surge: 0.05, surgeEvery: 28, leadEase: 0.95, padSight: 45, rocket: 0.35, trick: 0.4 };
 
 export const DEFAULT_PROFILE = { name: 'Player', racer: 'cheetah', kart: 'leaf', assist: true, autoGas: true };

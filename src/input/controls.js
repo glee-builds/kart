@@ -44,7 +44,10 @@ export function createControls(root) {
   };
   const itemBtn = mk('cb-item', 'use', '<span class="ic">Item</span><span class="cap"></span>');
   const itemIc = itemBtn.querySelector('.ic'), itemCap = itemBtn.querySelector('.cap');
-  const brakeBtn = mk('cb-brake', 'brake', 'Brake');
+  // The Brake button is also the trick button: in the air it reads "Trick!" (the sim treats a fresh Brake press up there as the trick),
+  // so the input it sends never changes. The label sits in its own span so the start prompt (which hangs on this button) is not wiped.
+  const brakeBtn = mk('cb-brake', 'brake', `<span class="lbl">Brake</span><svg class="trk" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.6 6.4L21 9.2l-5 4.4 1.6 6.6L12 16.6 6.4 20.2 8 13.6 3 9.2l6.4-.8z"/></svg>`);
+  const brakeLbl = brakeBtn.querySelector('.lbl');
   const gasBtn = mk('cb-gas', 'gas', 'Gas');
   const coachEl = document.createElement('span'); coachEl.className = 'coach';
   mk('cb-left', 'left', ICON.left);
@@ -118,10 +121,20 @@ export function createControls(root) {
       (which === 'gas' ? gasBtn : brakeBtn).append(coachEl);
       return true;
     },
+    // True while the kart is in the air and has not done its trick yet: the Brake button becomes "Trick!". Same place, same size.
+    setTrick(on) {
+      on = !!on;
+      if (brakeBtn.classList.contains('trick') === on) return;
+      brakeBtn.classList.toggle('trick', on);
+      brakeLbl.textContent = on ? 'Trick!' : 'Brake';
+      brakeBtn.setAttribute('aria-label', on ? 'Trick' : 'Brake');
+    },
+    // Touch buttons are on screen (otherwise the keyboard is in use and the trick key is Down)
+    get touch() { return isTouch(); },
     calibrate() { if (raw != null) { zero = level(raw); tilt = 0; wheel.reset(); } },
     setAutoGas(v) { autoGas = !!v; paint(); },
     show() { el.hidden = !isTouch(); },
-    hide() { el.hidden = true; keys.clear(); },
+    hide() { el.hidden = true; keys.clear(); this.setTrick(false); },
   };
   return api;
 }

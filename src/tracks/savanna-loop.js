@@ -6,6 +6,11 @@
 //          driving toward the second.
 // boosts   speed pads: `at` is the fraction of the lap (0..1), `lane` is
 //          -1 (right edge) .. 1 (left edge).
+// fruit    lines of fruit on the road: `n` fruit (3 to 5) from lap fraction `at`,
+//          FRUIT.gap metres apart, in `lane` (-1 right edge .. 1 left edge; keep
+//          it within +-ASSIST.laneLimit so guided steering can reach it). 5 to 7
+//          lines a lap, alternating sides, at least 12 m along the road from
+//          pads, item rows, ramps and crossings (`tools/track-check.mjs` checks).
 // itemRows rows of item boxes across the road at these lap fractions.
 // ramps    jumps across the whole road: `at` is the lap fraction. A kart
 //          that drives over one flies for a moment and lands with a boost.
@@ -56,6 +61,16 @@ export default {
   ramps: [{ at: 0.05 }, { at: 0.84 }],
   // Cuts across the inside of the S-bend through the middle of the lap.
   shortcuts: [{ from: 0.26, to: 0.43, side: 1 }],
+  // Lines of fruit, alternating sides so the lane you pick matters. All inside the lanes guided steering reaches.
+  fruit: [
+    { at: 0.114, lane: 0.5, n: 4 },
+    { at: 0.191, lane: -0.5, n: 5 },
+    { at: 0.296, lane: 0.5, n: 4 },
+    { at: 0.355, lane: -0.5, n: 3 },
+    { at: 0.572, lane: 0.5, n: 4 },
+    { at: 0.677, lane: -0.5, n: 5 },
+    { at: 0.741, lane: 0.5, n: 4 },
+  ],
   tunnels: [{ from: 0.645, to: 0.73, style: 'rock' }],
   crossings: [{ at: 0.55, animal: 'elephant' }],
   theme: {

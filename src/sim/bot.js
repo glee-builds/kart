@@ -7,6 +7,7 @@ import { rand } from './items.js';
 
 const TAKE_PATH = 1 / 2; // share of passes on which a CPU racer uses a secret path
 const PATH_SIGHT = 60; // metres before the entrance that it moves over
+const FRUIT_SIGHT = 40; // metres ahead that it leans toward a fruit (pads and secret paths win)
 const PATH_LANE = 0.6; // how far toward the side it drives (the entrance needs SHORTCUT.lane)
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -19,6 +20,11 @@ export function botInput(kart, race, track) {
   // Wander slowly across the road so bots do not all drive one line, but
   // line up for a boost pad that is coming.
   let want = 0.45 * Math.sin(race.time * 0.25 + phaseOf(kart.id));
+  let nearest = FRUIT_SIGHT;
+  for (const f of race.fruit || []) {
+    const ahead = lapDelta(track, f.s, kart.s);
+    if (f.active && ahead > 0 && ahead < nearest) { nearest = ahead; want = f.lat / track.half; }
+  }
   for (const pad of track.def.boosts || []) {
     const ahead = lapDelta(track, pad.at * track.length, kart.s);
     if (ahead > 0 && ahead < BOT.padSight) want = pad.lane;
@@ -51,5 +57,7 @@ export function botInput(kart, race, track) {
     else if (race.time < w.at) use = 1;
     else delete race.botWait[kart.id];
   }
-  return { steer, gas, brake: 0, use };
+  // A planned trick: press Brake in the air (stepKart reads the fresh press).
+  const brake = race.trickBots?.[kart.id] && kart.air > 0 ? 1 : 0;
+  return { steer, gas, brake, use };
 }

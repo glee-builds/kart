@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TRACKS } from '../src/tracks/index.js';
 import { buildTrack, pointAt, locate, lapDelta } from '../src/sim/track.js';
-import { PHYS } from '../src/config.js';
+import { PHYS, FRUIT, ASSIST } from '../src/config.js';
 
 const TUNNEL_STYLES = ['rock', 'falls', 'cave'];
 export const LIMITS = {
@@ -23,6 +23,8 @@ export const LIMITS = {
   cutEdge: 12, // end stretches of the path not held to the clearance
   tunnelMin: 30, tunnelMax: 120, // tunnel length
   tunnelClear: 8, // nothing to aim for within this of a tunnel's ends
+  fruitClear: 12, // fruit stays this far (along the lap) from ramps, item rows, pads and crossings
+  fruitLines: [5, 7], fruitN: [3, 5], // lines of fruit per track, and fruit per line
 };
 
 // Radius of the bend at sample i, from the heading change over +-3 samples.
@@ -108,6 +110,25 @@ export function checkTrack(def) {
     }
     if (worstD < clear) err(`${tag} passes ${worstD.toFixed(1)} m from the road centre line (${worstAt.toFixed(0)} m along it), want ${clear} m`);
   });
+  // Fruit: 5 to 7 lines of 3 to 5, in lanes guided steering can reach, clear of the other things on the road.
+  const lines = def.fruit || [];
+  if (lines.length < LIMITS.fruitLines[0] || lines.length > LIMITS.fruitLines[1]) err(`${lines.length} lines of fruit, want ${LIMITS.fruitLines.join(' to ')}`);
+  const fruitAt = [];
+  lines.forEach((f, k) => {
+    if (!(f.n >= LIMITS.fruitN[0] && f.n <= LIMITS.fruitN[1] && Number.isInteger(f.n))) err(`fruit line ${k} has ${f.n} fruit, want ${LIMITS.fruitN.join(' to ')}`);
+    if (!(Math.abs(f.lane) <= ASSIST.laneLimit)) err(`fruit line ${k} is in lane ${f.lane}, guided steering reaches ${ASSIST.laneLimit}`);
+    if (!(f.at >= 0 && f.at < 1)) err(`fruit line ${k} starts at ${f.at}, want 0 up to 1`);
+    for (let i = 0; i < f.n; i++) fruitAt.push({ what: `fruit line ${k} (fruit ${i})`, line: k, s: (f.at * L + i * FRUIT.gap) % L });
+  });
+  for (const f of fruitAt) {
+    for (const t of [...things, { what: 'the start line', s: 0 }]) {
+      const g = lapGap(L, f.s, t.s);
+      if (g < LIMITS.fruitClear) err(`${f.what} is ${g.toFixed(0)} m from ${t.what}, want ${LIMITS.fruitClear} m`);
+    }
+  }
+  for (let a = 0; a < fruitAt.length; a++) for (let b = a + 1; b < fruitAt.length; b++) {
+    if (fruitAt[a].line !== fruitAt[b].line && lapGap(L, fruitAt[a].s, fruitAt[b].s) < FRUIT.gap) err(`${fruitAt[a].what} and ${fruitAt[b].what} are closer than ${FRUIT.gap} m`);
+  }
   // Animal crossings stay clear of secret path ends, so a herd never stands in a mouth.
   (def.crossings || []).forEach((x, k) => {
     for (const c of track.cuts) for (const e of [c.from, c.to]) {

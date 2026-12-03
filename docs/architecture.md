@@ -60,6 +60,13 @@ kart = {
 ```
 `phase` becomes `finished` when every human has finished (or 20 s after the first finisher); unfinished karts are placed by `prog`.
 
+### Round A additions
+- `createRace(track, players, { laps, seed, speed })`: `speed` is an id from `config.SPEEDS`; `race.speed` holds it and `race.fruit` is the fruit on the road (`sim/fruit.js`: `createFruit`, `stepFruit`). A race holds up to `config.FIELD` karts; a room holds up to `MAX_PLAYERS` people.
+- `kartSpec(player, laps, speed)`: `spec.pace` is the class's scale, already applied to every speed in the spec.
+- Kart: `fruit` (0..`FRUIT.max`, adds top speed) and `trick` (1 after a fresh Brake press in the air, until landing). Events: `fruit`, `spill`, `trick`.
+- Lobby and view carry `speed`; the view carries `fruit: [{ id, x, z, active }]`. On the wire a snapshot's `f` is one 0 or 1 per fruit.
+- A track lists fruit as `fruit: [{ at, lane, n }]`; `node tools/track-check.mjs` checks the placement.
+
 ### sim/kart.js
 `stepKart(kart, input, track, spec, dt)`: one kart, one step, no other karts. `spec` = `{ ...PHYS scaled by the chosen kart, assist, autoGas }`. Used by the race and by a guest's own-kart prediction, so it must depend only on its arguments.
 
