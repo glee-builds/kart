@@ -24,6 +24,8 @@ export const LIMITS = {
   tunnelMin: 30, tunnelMax: 120, // tunnel length
   tunnelClear: 8, // nothing to aim for within this of a tunnel's ends
   fruitClear: 12, // fruit stays this far (along the lap) from ramps, item rows, pads and crossings
+  rideLen: [25, 60], rideRadius: 60, rideEdge: 10, // ride: length, minimum road radius, and the margin around it checked
+  rideLane: 2.5, // fruit and item rows keep this lateral gap from a ride's lane
   fruitLines: [5, 7], fruitN: [3, 5], // lines of fruit per track, and fruit per line
 };
 
@@ -39,6 +41,9 @@ function minRadiusOver(track, s0, s1) {
   for (let s = s0; s <= s1; s += 1) r = Math.min(r, radiusAt(track, pointAt(track, s).i));
   return r;
 }
+const tunnelsOf = (def, L) => (def.tunnels || []).flatMap((u, i) => [{ what: `tunnel ${i} start`, s: u.from * L }, { what: `tunnel ${i} end`, s: u.to * L }]);
+// Distance along the lap from the stretch [s0, s0 + len] to s (0 inside it).
+const stretchAway = (L, s0, len, s) => { const d = ((s - s0) % L + L) % L; return d <= len ? 0 : Math.min(d - len, L - d); };
 const lapGap = (L, a, b) => { const d = Math.abs(a - b) % L; return Math.min(d, L - d); };
 
 export function checkTrack(def) {
@@ -129,6 +134,25 @@ export function checkTrack(def) {
   for (let a = 0; a < fruitAt.length; a++) for (let b = a + 1; b < fruitAt.length; b++) {
     if (fruitAt[a].line !== fruitAt[b].line && lapGap(L, fruitAt[a].s, fruitAt[b].s) < FRUIT.gap) err(`${fruitAt[a].what} and ${fruitAt[b].what} are closer than ${FRUIT.gap} m`);
   }
+  // Rides (vines and logs): a sensible lane and length, on a straight, clear of ramps, crossings, tunnels, secret paths and each other,
+  // and no fruit or item row in the ride's own lane while it lasts.
+  const rides = def.rides || [];
+  rides.forEach((r, k) => {
+    const tag = `ride ${k}`, s0 = r.at * L, s1 = s0 + r.len;
+    if (!['vine', 'log'].includes(r.kind)) err(`${tag} has kind ${r.kind}, want vine or log`);
+    if (!(Math.abs(r.lane) <= ASSIST.laneLimit)) err(`${tag} is in lane ${r.lane}, guided steering reaches ${ASSIST.laneLimit}`);
+    if (!(r.len >= LIMITS.rideLen[0] && r.len <= LIMITS.rideLen[1])) err(`${tag} is ${r.len} m long, want ${LIMITS.rideLen.join(' to ')}`);
+    const rad = minRadiusOver(track, s0 - LIMITS.rideEdge, s1 + LIMITS.rideEdge);
+    if (rad < LIMITS.rideRadius) err(`${tag} at ${s0.toFixed(0)} m is on a bend (radius ${rad.toFixed(0)} m, want ${LIMITS.rideRadius}+)`);
+    const away = (s) => stretchAway(L, s0, r.len, s);
+    const marks = [...things.filter((t) => /^(ramp|crossing)/.test(t.what)), { what: 'the start line', s: 0 }, ...tunnelsOf(def, L), ...track.cuts.flatMap((c, i) => [c.from, c.join, c.out].map((s, e) => ({ what: `shortcut ${i} ${['entrance', 'join', 'out'][e]}`, s })))];
+    for (const m of marks) if (away(m.s) < LIMITS.gap) err(`${tag} (${s0.toFixed(0)} m to ${s1.toFixed(0)} m) is within ${LIMITS.gap} m of ${m.what} at ${m.s.toFixed(0)} m`);
+    rides.forEach((o, j) => {
+      if (j > k && Math.min(away(o.at * L), away(o.at * L + o.len), stretchAway(L, o.at * L, o.len, s0), stretchAway(L, o.at * L, o.len, s1)) < LIMITS.gap) err(`${tag} and ride ${j} are within ${LIMITS.gap} m of each other`);
+    });
+    for (const f of fruitAt) if (away(f.s) === 0 && Math.abs(def.fruit[f.line].lane - r.lane) * half < LIMITS.rideLane) err(`${f.what} sits on ${tag}`);
+    (def.itemRows || []).forEach((at, j) => { if (away(at * L) === 0) err(`item row ${j} is inside ${tag}`); });
+  });
   // Animal crossings stay clear of secret path ends, so a herd never stands in a mouth.
   (def.crossings || []).forEach((x, k) => {
     for (const c of track.cuts) for (const e of [c.from, c.join, c.out]) {

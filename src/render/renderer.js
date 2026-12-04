@@ -1,9 +1,12 @@
 // Draws a race view. Reads only; never changes race state.
 import * as THREE from 'three';
-import { RACERS, RAMP, FRUIT, PHYS, SLIDE } from '../config.js';
+import { RACERS, RAMP, FRUIT, PHYS, SLIDE, skyById } from '../config.js';
 import { buildTrackMesh } from './trackMesh.js';
 import { buildScenery, look } from './scenery.js';
 import { buildTunnels } from './tunnels.js';
+import { buildRides, makeVineLines } from './rides.js';
+import { rideLift } from './rideMath.js';
+import { makeRain } from './rain.js';
 import { buildCrossings } from './animals.js';
 import { buildKart } from './models.js';
 import { createCamera } from './camera.js';
@@ -44,14 +47,14 @@ export function createRenderer(canvas) {
   const scene = new THREE.Scene();
   const cam = createCamera();
   const dust = fx.makeDust(scene), fruit = makeFruit(scene);
-  const sparks = makeParticles(scene), marks = makeMarks(scene), edge = makeEdgeStreaks(scene), stripes = makeGroundMarks(scene), shadows = fx.makeShadowPool(scene);
+  const sparks = makeParticles(scene), marks = makeMarks(scene), edge = makeEdgeStreaks(scene), stripes = makeGroundMarks(scene), shadows = fx.makeShadowPool(scene), vines = makeVineLines(scene), rain = makeRain(scene);
   let dustCols = ['#d8c08a'];
 
   // Sky/ground light, a key light (sun or moon) and a coloured fill; set per track in setTrack.
   const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), fill = new THREE.DirectionalLight();
   scene.add(hemi, key, fill);
 
-  let track = null, trackMesh = null, scenery = null, tunnels = null, crossings = null;
+  let track = null, trackMesh = null, scenery = null, tunnels = null, crossings = null, rides = null;
   const karts = new Map(), boxes = new Map(), hazards = new Map();
   let clock = 0, w = 0, h = 0, meId = null;
 
@@ -81,6 +84,7 @@ export function createRenderer(canvas) {
     tex.setAnisotropy(preset.aniso);
     scenery?.setQuality(level);
     tunnels?.setQuality(level);
+    rain.setQuality(level);
     resize(); // the one place the pixel ratio is applied, so the canvas stays sharp and sized right
     if (!pinned) writeSaved(level);
   }
@@ -117,19 +121,22 @@ export function createRenderer(canvas) {
   }
 
   function setTrack(t) {
-    for (const o of [trackMesh, scenery, tunnels, crossings]) if (o) (scene.remove(o.group), o.dispose());
+    for (const o of [trackMesh, scenery, tunnels, crossings, rides]) if (o) (scene.remove(o.group), o.dispose());
     track = t;
     trackMesh = buildTrackMesh(t);
     scenery = buildScenery(t);
     tunnels = buildTunnels(t);
     crossings = buildCrossings(t);
-    scene.add(trackMesh.group, scenery.group, tunnels.group, crossings.group);
+    rides = buildRides(t);
+    scene.add(trackMesh.group, scenery.group, tunnels.group, crossings.group, rides.group);
     scenery.setQuality(level);
     tunnels.setQuality(level);
     trackAt = performance.now();
     resetWindow(trackAt);
     calmMs = 0;
     const L = look(t.def.theme);
+    rain.setQuality(level);
+    rain.setOn(skyById(t.def.sky).rain, L.day); // only the rain sky has rain
     scene.fog = new THREE.Fog(L.fog, L.fogNear, L.fogFar);
     gl.setClearColor(L.fog);
     hemi.color.set(L.skyLight);
@@ -194,6 +201,16 @@ export function createRenderer(canvas) {
         dust.emit(k.x - fx0 * 1.3 + lx * 0.7, 0.25, k.z - fz0 * 1.3 + lz * 0.7, lx * (0.8 + Math.random() * 1.6) - fx0 * 1.5, 0.8 + Math.random() * 1.8, lz * (0.8 + Math.random() * 1.6) - fz0 * 1.5, pick(), 0.6 + Math.random() * 0.6);
       }
     } else r.puff = 0;
+  }
+
+  // Bark dust from the log under a riding kart.
+  const bark = ['#a8794a', '#c9a066', '#8a5a33'];
+  function barkDust(k, r, dt, y) {
+    r.bark = (r.bark || 0) + dt * 14 * preset.parts;
+    for (; r.bark >= 1; r.bark -= 1) {
+      const fx0 = Math.sin(k.h), fz0 = Math.cos(k.h), side = Math.random() < 0.5 ? -1 : 1;
+      dust.emit(k.x - fx0 * 1.2 + fz0 * side * 0.6, y + 0.1, k.z - fz0 * 1.2 - fx0 * side * 0.6, fz0 * side * (0.6 + Math.random()) - fx0 * 1.5, 0.6 + Math.random() * 1.2, -fx0 * side * (0.6 + Math.random()) - fz0 * 1.5, bark[(Math.random() * 3) | 0], 0.4 + Math.random() * 0.4);
+    }
   }
 
   // A soft puff of dust and leaves, and a wobble. Called from a race event or when a bump is seen in the view.
@@ -332,11 +349,13 @@ export function createRenderer(canvas) {
     // After a ramp: a hop along a parabola, nose up then nose down; the shadow stays on the
     // ground and shrinks a little. Whoever is carried along a secret path kicks up dust.
     const air = k.air > 0 ? k.air : 0, hop = air > 0 ? Math.min(1, Math.max(0, 1 - air / RAMP.air)) : 0, lift = RAMP.height * 4 * hop * (1 - hop);
-    r.root.position.set(k.x, lift, k.z);
+    const rl = rideLift(track, k), ride = k.ride >= 0 ? track.rides?.[k.ride] : null;
+    r.root.position.set(k.x, lift + rl, k.z);
     r.root.rotation.y = k.h;
     shadows.add(k.x, 0.05, k.z, k.h, 1 - 0.28 * 4 * hop * (1 - hop));
-    r.pitch += ((air > 0 ? -0.24 * Math.cos(Math.PI * hop) : 0) - r.pitch) * Math.min(1, dt * 14);
+    r.pitch += ((air > 0 ? -0.24 * Math.cos(Math.PI * hop) : ride?.kind === 'vine' ? -0.16 * Math.cos(Math.PI * ((k.rideT || 0) / ride.len)) : 0) - r.pitch) * Math.min(1, dt * 14);
     kicks(k, r, dt, air);
+    if (ride?.kind === 'log' && speed > 2) barkDust(k, r, dt, rl);
 
     // Lean into the turn, bob on the road, shake a little on grass.
     r.roll += (-k.steer * 0.13 * Math.min(1, speed / 14) - r.roll) * Math.min(1, dt * 10);
@@ -595,6 +614,8 @@ export function createRenderer(canvas) {
     marks.setView(px, cam.camera.fov);
     trackMesh.update(clock);
     scenery.update(cam.camera.position, clock);
+    vines.update(track, list);
+    rain.update(cam.camera.position, clock);
     tunnels.update(clock);
     crossings.update(view.time, dt, cam.camera.position);
     gl.render(scene, cam.camera);
@@ -605,7 +626,9 @@ export function createRenderer(canvas) {
     karts.clear();
     for (const g of boxes.values()) fx.disposeBox(g);
     boxes.clear();
-    for (const o of [trackMesh, scenery, tunnels, crossings]) o?.dispose();
+    for (const o of [trackMesh, scenery, tunnels, crossings, rides]) o?.dispose();
+    vines.dispose();
+    rain.dispose();
     dust.dispose();
     sparks.dispose();
     marks.dispose();

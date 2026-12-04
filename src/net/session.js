@@ -2,16 +2,16 @@
 // The host runs the sim and sends snapshots; guests send input, draw other karts a
 // moment in the past, and predict their own kart so the wheel feels instant.
 // Message kinds are listed in protocol.js.
-import { TICK, SNAP_HZ, MAX_PLAYERS, FIELD, COUNTDOWN, RACERS, KARTS, CUP, SPEEDS, DEFAULT_SPEED } from '../config.js';
+import { TICK, SNAP_HZ, MAX_PLAYERS, FIELD, COUNTDOWN, RACERS, KARTS, CUP, SPEEDS, DEFAULT_SPEED, SKIES, DEFAULT_SKY } from '../config.js';
 import { buildTrack } from '../sim/track.js';
 import { createRace, stepRace } from '../sim/race.js';
 import { createBoxes } from '../sim/items.js';
 import { createFruit } from '../sim/fruit.js';
 import { kartSpec, makeKart, stepKart, TIMER_KEYS } from '../sim/kart.js';
-import { trackById, TRACKS } from '../tracks/index.js';
+import { trackById, withSky, TRACKS } from '../tracks/index.js';
 import { openHost, openGuest } from './transport.js';
 import { newCup as makeCup, restartCup, seatCup, awardCup as scoreCup, advanceCup, cupTrackId } from './cup.js';
-import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, cleanText, cleanLobby, cleanSpeed, validStart, validSnap, encodeSnap, decodeSnap, KART_FIELDS } from './protocol.js';
+import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, cleanText, cleanLobby, cleanSpeed, cleanSky, validStart, validSnap, encodeSnap, decodeSnap, KART_FIELDS } from './protocol.js';
 
 const MAX_CATCHUP = 0.25; // seconds of sim a single frame may run (a hidden tab must not spiral)
 const INTERP_DELAY = 0.1; // other karts are drawn this far in the past
@@ -28,10 +28,11 @@ export const TIMERS = TIMER_KEYS.filter((t) => KART_FIELDS.includes(t));
 
 
 const tracks = new Map(); // built tracks are shared and never change
-function trackFor(id) {
-  const def = trackById(id);
-  if (!tracks.has(def.id)) tracks.set(def.id, buildTrack(def));
-  return tracks.get(def.id);
+function trackFor(id, sky = DEFAULT_SKY) {
+  const def = withSky(trackById(id), sky); // the sim ignores the theme; the renderer reads it
+  const key = def.id + ':' + (def.sky || DEFAULT_SKY);
+  if (!tracks.has(key)) tracks.set(key, buildTrack(def));
+  return tracks.get(key);
 }
 
 function emitter() {
@@ -84,7 +85,7 @@ async function hostSession({ solo, code, profile, net }) {
   const first = trackById();
   const lobby = {
     players: [{ id: myId, ...cleanProfile(profile), isHost: true, isBot: false }],
-    trackId: first.id, laps: first.laps || 3, speed: DEFAULT_SPEED, bots: true, cup: null, locked: false,
+    trackId: first.id, laps: first.laps || 3, speed: DEFAULT_SPEED, sky: DEFAULT_SKY, bots: true, cup: null, locked: false,
   };
   let phase = 'lobby', closed = false;
   let race = null, roster = [], meKart = null;
@@ -119,7 +120,7 @@ async function hostSession({ solo, code, profile, net }) {
   }
 
   // The speed is the lobby's: it cannot change between the start and the end of a race (setOptions is lobby only).
-  const startMsg = () => ({ t: 'start', trackId: lobby.trackId, laps: race.laps, speed: lobby.speed, players: roster });
+  const startMsg = () => ({ t: 'start', trackId: lobby.trackId, laps: race.laps, speed: lobby.speed, sky: lobby.sky, players: roster });
 
   function setTrack(id) {
     const def = trackById(id);
@@ -140,7 +141,7 @@ async function hostSession({ solo, code, profile, net }) {
       cupBots = null;
       setTrack(cupTrackId(cup));
     }
-    const track = trackFor(lobby.trackId);
+    const track = trackFor(lobby.trackId, lobby.sky);
     roster = lobby.players.map(({ id, name, racer, kart, assist, autoGas }) => ({ id, name, racer, kart, assist, autoGas, isBot: false }));
     if (lobby.bots) {
       if (cup && cupBots) roster.push(...cupBots.slice(0, FIELD - roster.length).map((b) => ({ ...b }))); // the same CPU racers all cup
@@ -337,6 +338,8 @@ async function hostSession({ solo, code, profile, net }) {
       if (patch.trackId !== undefined && !lobby.cup) setTrack(patch.trackId);
       if (patch.laps !== undefined) lobby.laps = Math.max(1, Math.min(9, Math.round(+patch.laps) || lobby.laps));
       if (SPEEDS.some((x) => x.id === patch.speed)) { lobby.speed = patch.speed; view.speed = patch.speed; }
+      // a cup keeps one sky: it can change before the first race and after the last
+      if (SKIES.some((x) => x.id === patch.sky) && !(lobby.cup && lobby.cup.round > 0 && !lobby.cup.done)) lobby.sky = patch.sky;
       if (typeof patch.bots === 'boolean') lobby.bots = patch.bots;
       if (typeof patch.locked === 'boolean') lobby.locked = patch.locked;
       changed();
@@ -361,7 +364,7 @@ async function hostSession({ solo, code, profile, net }) {
 async function joinSession({ code, profile, net }) {
   let conn = await openGuest(code, net);
   const bus = emitter();
-  let myId = null, lobby = { players: [], trackId: trackById().id, laps: 3, speed: DEFAULT_SPEED, bots: true, cup: null, locked: false };
+  let myId = null, lobby = { players: [], trackId: trackById().id, laps: 3, speed: DEFAULT_SPEED, sky: DEFAULT_SKY, bots: true, cup: null, locked: false };
   let phase = 'lobby', closed = false;
   let linkState = 'ok'; // 'ok' | 'stalled' (the host went quiet) | 'reconnecting' (our connection dropped)
   let heard = null, lost = 0, resuming = false; // when we last heard the host; seconds of view time held back while frozen
@@ -382,10 +385,10 @@ async function joinSession({ code, profile, net }) {
   const setLink = (s) => { if (s !== linkState) { linkState = s; bus.emit('link', s); } };
 
   // Names and kit come from another device: keep known values only, and the laps in the host's range.
-  const safeStart = (m) => ({ ...m, laps: Math.max(1, Math.min(9, Math.round(m.laps))), speed: cleanSpeed(m.speed), players: m.players.map((p) => ({ id: p.id, ...cleanProfile(p), isBot: p.isBot === true })) });
+  const safeStart = (m) => ({ ...m, laps: Math.max(1, Math.min(9, Math.round(m.laps))), speed: cleanSpeed(m.speed), sky: cleanSky(m.sky), players: m.players.map((p) => ({ id: p.id, ...cleanProfile(p), isBot: p.isBot === true })) });
 
   function begin(m) {
-    const track = trackFor(m.trackId);
+    const track = trackFor(m.trackId, m.sky);
     const ids = m.players.map((p) => p.id);
     const meIdx = ids.indexOf(myId);
     const karts = m.players.map((p, i) => decorate(Object.assign(makeKart(p.id, i, track), { isBot: !!p.isBot }), p, myId));

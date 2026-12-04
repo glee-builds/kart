@@ -36,7 +36,7 @@ test('every timer starts at 0 and counts down to 0 in stepKart', () => {
 });
 
 test('fruit and trick are on the wire, then slide and charge as the last two fields, and all start at 0', () => {
-  assert.deepEqual(KART_FIELDS.slice(-4), ['fruit', 'trick', 'slide', 'charge']);
+  assert.deepEqual(KART_FIELDS.slice(-6, -2), ['fruit', 'trick', 'slide', 'charge']); // ride and rideT came after (Round C)
   const kart = makeKart('a', 0, track);
   assert.equal(kart.fruit, 0);
   assert.equal(kart.trick, 0);

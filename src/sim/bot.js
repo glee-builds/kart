@@ -8,6 +8,8 @@ import { rand } from './items.js';
 const TAKE_PATH = 1 / 2; // share of passes on which a CPU racer uses a secret path
 const PATH_SIGHT = 60; // metres before the entrance that it moves over
 const FRUIT_SIGHT = 40; // metres ahead that it leans toward a fruit (pads and secret paths win)
+const TAKE_RIDE = 1 / 2; // share of laps on which a CPU racer takes a ride
+const RIDE_SIGHT = 50; // metres before the start that it moves over
 const PATH_LANE = 0.6; // how far toward the side it drives (the entrance needs SHORTCUT.lane)
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -30,10 +32,14 @@ export function botInput(kart, race, track) {
     if (ahead > 0 && ahead < BOT.padSight) want = pad.lane;
   }
   // Now and then, head for a secret path: decided per racer per lap.
-  const plan = race.plan[kart.id] = race.plan[kart.id]?.lap === kart.lap ? race.plan[kart.id] : { lap: kart.lap, take: track.cuts.map(() => rand(race) < TAKE_PATH) };
+  const plan = race.plan[kart.id] = race.plan[kart.id]?.lap === kart.lap ? race.plan[kart.id] : { lap: kart.lap, take: track.cuts.map(() => rand(race) < TAKE_PATH), ride: track.rides.map(() => rand(race) < TAKE_RIDE) };
   track.cuts.forEach((c, i) => {
     const ahead = lapDelta(track, c.from, kart.s);
     if (plan.take[i] && ahead > -SHORTCUT.mouth && ahead < PATH_SIGHT) want = c.side * PATH_LANE;
+  });
+  track.rides.forEach((r, i) => {
+    const ahead = lapDelta(track, r.s, kart.s);
+    if (plan.ride[i] && ahead > -2 && ahead < RIDE_SIGHT) want = r.lane;
   });
   const steer = clamp((kart.lane - want) * 4, -1, 1); // lane above target: steer right
 

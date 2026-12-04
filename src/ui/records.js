@@ -41,6 +41,11 @@ export function createRecords(storage = defaultStorage()) {
     // { time, lap, place } with null for anything not set yet, or null when the track has no record in that class
     get(trackId, speed = DEFAULT_SPEED) { const t = setOf(speed)[trackId]; return t ? { ...t } : null; },
     get cups() { return data.cups; },
+    // trophies: records (per speed class and track) whose best place is 1st, 2nd or 3rd. Counted from what is stored.
+    trophies() {
+      const sets = [data.tracks, ...Object.values(data.speeds)];
+      return sets.reduce((n, set) => n + Object.values(set).filter((t) => t.place >= 1 && t.place <= 3).length, 0);
+    },
     // result: { trackId, speed, finished, time, lap, place } (a missing or unknown speed counts as the default class). Returns what was newly beaten:
     // { time, lap, place } booleans. A first finish on a track counts as beating it.
     record({ trackId, speed, finished, time, lap, place } = {}) {

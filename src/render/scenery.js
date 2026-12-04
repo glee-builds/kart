@@ -5,6 +5,9 @@ import { PHYS } from '../config.js';
 import { pointAt } from '../sim/track.js';
 import * as tex from './textures.js';
 import { horizon, extras } from './worldscape.js';
+import { rideKeepOut } from './rideMath.js';
+
+const SKY_TINT = { sunset: '#ffd6ae', rain: '#aab8c4' }, CLOUD_TINT = { sunset: '#ffc4a4', rain: '#8a96a4' };
 
 // Everything that differs between a day and a night track, with defaults.
 // Tracks override any of it from their theme.
@@ -112,7 +115,7 @@ function stars(rand) {
 
 // A ring of puffy clouds: one mesh of upright quads that all face the middle (the sky follows the
 // camera, so they read like sprites), sharing one material and one draw call.
-function clouds(rand) {
+function clouds(rand, color = '#ffffff') {
   const pos = [], uv = [], idx = [], o = new THREE.Object3D(), q = new THREE.PlaneGeometry(1, 1);
   for (let i = 0; i < 16; i++) {
     const az = (i / 16) * Math.PI * 2 + rand() * 0.4, el = 0.08 + rand() * 0.42, sc = 150 + rand() * 190;
@@ -130,7 +133,7 @@ function clouds(rand) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex.cloudTexture(), fog: false, depthWrite: false, transparent: true, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex.cloudTexture(), color, fog: false, depthWrite: false, transparent: true, side: THREE.DoubleSide }));
   m.frustumCulled = false;
   return m;
 }
@@ -576,8 +579,10 @@ export function buildScenery(track) {
   sky.add(skyDome(T, L, has('sun')));
   if (L.stars) sky.add(stars(rand));
   let cloudRing = null;
-  if (has('sun')) sky.add((cloudRing = clouds(rand)));
-  if (has('moon')) {
+  // A sky laid over the track (sunset, rain, night on a day track) tints what is unlit: clouds, floor, hills.
+  const tint = SKY_TINT[track.def.sky] ? new THREE.Color(SKY_TINT[track.def.sky]) : null;
+  if (has('sun')) sky.add((cloudRing = clouds(rand, !L.day ? '#6c72b4' : tint ? CLOUD_TINT[track.def.sky] : '#ffffff')));
+  if (!L.day && (has('moon') || has('sun'))) { // night over a day track gets the moon too
     const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.moonTexture(), fog: false, depthWrite: false }));
     moon.position.set(-420, 330, 760).normalize().multiplyScalar(900);
     moon.scale.setScalar(330);
@@ -604,12 +609,13 @@ export function buildScenery(track) {
     floor.position.y = -70;
   }
   group.add(floor);
+  if (tint) floor.material.color.multiply(tint);
   const anims = [];
   let S = null;
   if (ground) {
     S = makeScatter(track, rand, group);
     const hint = (t) => hints.find((h) => h.type === t);
-    S.block.push(...tunnelKeepOut(track));
+    S.block.push(...tunnelKeepOut(track), ...rideKeepOut(track));
     // The start: grandstands and the crowd stand there.
     for (const side of [1, -1]) for (const d of [-14, 2, 18, 34]) { const p = pointAt(track, (d + track.length) % track.length, side * (S.wallLat + 10)); S.block.push({ x: p.x, z: p.z, r: 14 }); }
     // A track with a tunnel pours its waterfall over the tunnel mouth instead (tunnels.js).
@@ -622,6 +628,7 @@ export function buildScenery(track) {
     extras(kind, S, T, L, rand);
     far.add(horizon(kind, T, L, rand));
   }
+  if (tint) far.traverse((m) => m.material?.color?.multiply(tint)); // hills and the horizon are unlit
 
   return {
     group, fogColor, fogNear: L.fogNear, fogFar: L.fogFar,
