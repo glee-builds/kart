@@ -136,10 +136,10 @@ input { -webkit-user-select: text; user-select: text; }
 .preview .fallback i { width: 46%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8, var(--c) 55%); border: 4px solid var(--brown); }
 .title .right { flex: 1 1 60%; max-width: 640px; margin-left: auto; padding: clamp(8px, 1.8vh, 16px); display: flex; flex-direction: column; justify-content: center; align-self: center; max-height: 100%; gap: clamp(6px, 1.6vh, 16px); min-width: 0; }
 .title .row { display: flex; flex-direction: column; gap: 4px; }
-.title .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.actions { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; }
+.title .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.actions { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .actions .btn { padding: 0 8px; font-size: clamp(15px, 2.3vh, 19px); }
-.join { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
+.join { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .codebox { position: relative; display: flex; gap: 8px; }
 .codebox span {
   width: 56px; height: 56px; display: grid; place-items: center; border-radius: 14px; border: 3px solid var(--line); background: #fff9e8;
@@ -173,7 +173,7 @@ div.tcard:active { transform: none; }
   background: var(--deep); color: #fff; font-size: 12px; font-weight: 900; border: 2px solid #fff;
 }
 .lobby .right { flex: 1 1 56%; max-width: 700px; margin-left: auto; align-self: center; max-height: 100%; padding: 12px; display: flex; flex-direction: column; justify-content: center; gap: clamp(8px, 1.8vh, 16px); min-width: 0; }
-.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.slots { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
 .slot { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 10px; border-radius: 14px; background: #fff9e8; border: 3px solid var(--line); min-width: 0; }
 .slot.mine { border-color: var(--deep); background: #fff; box-shadow: 0 0 0 2px var(--deep); }
 .slot.empty { border-style: dashed; color: var(--dim); font-weight: 700; font-size: 13px; }
@@ -184,7 +184,7 @@ div.tcard:active { transform: none; }
 .slot .who small { font-size: 11px; color: var(--dim); }
 .badge { margin-left: auto; flex: none; font-size: 10px; font-weight: 900; letter-spacing: 0.08em; padding: 3px 7px; border-radius: 999px; background: #e9d9a8; color: var(--ink); }
 .badge.you { background: var(--deep); color: #fff7dc; }
-.lobby .btns { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.lobby .btns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
 .waiting { display: grid; place-items: center; font-weight: 800; color: var(--dim); min-height: 56px; border-radius: 16px; border: 3px dashed var(--line); }
 
 /* ---------- Results ---------- */
@@ -286,10 +286,10 @@ div.tcard:active { transform: none; }
   .chip .ico { width: 46px; height: 25px; }
   .chips.racers .chip { padding: 3px 2px; }
   .chip .who b, .chip .nm { font-size: 12px; letter-spacing: 0; }
-  .title .grid2 { grid-template-columns: 1fr 1fr; }
+  .title .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .title .grid2 .toggle { grid-column: 1 / -1; min-height: 56px; }
   .title .hint { display: none; }
-  .actions { grid-template-columns: 1fr 1fr; }
+  .actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .actions .btn:first-child { grid-column: 1 / -1; }
   .actions .btn { font-size: 18px; }
   .code { font-size: clamp(46px, min(16vh, 20vw), 110px); }
@@ -368,7 +368,7 @@ div.tcard:active { transform: none; }
 .link { position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%); width: max-content; max-width: 88%; text-align: center; font-size: 15px; font-weight: 800; color: #fff7dc; background: var(--deep-bg); border: 3px solid #fff7dc; border-radius: 999px; padding: 6px 18px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
 .link[hidden] { display: none; }
 /* Lobby options (Laps, CPU, cup, lock): a 2 by 2 grid sideways; upright, the same. */
-.lobby .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; }
+.lobby .opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 8px; }
 .lobby .opts .stepper { min-height: 48px; }
 .lobby .opts .toggle { min-height: 56px; padding: 4px 8px; gap: 6px; font-size: 13px; line-height: 1.1; }
 .lobby .opts .toggle .st { display: none; }
@@ -456,7 +456,7 @@ div.scard:active { transform: none; }
 .rrow.cpu.me, .rrow.me { background: #fff; }
 .rrow .badge { margin-left: 0; }
 .results h2 .cls { display: block; font-size: 12px; letter-spacing: 0.1em; color: var(--dim); font-weight: 800; }
-.results .card.many .rows { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.results .card.many .rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .results .card.many .rrow { min-height: 40px; }
 .results .card.many .rrow .line { display: none; }
 
@@ -523,7 +523,7 @@ div.scard:active { transform: none; }
   .results .card.many > h2 { flex: 0 0 auto; text-align: left; }
   .results .card.many > .sum { flex: 1 1 0; min-height: 0; }
   .results .card.many > .rows, .results .card.many > .foot { flex: 0 0 100%; }
-  .results .card.many .rows { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, auto); grid-auto-flow: column; column-gap: 8px; }
+  .results .card.many .rows { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(4, auto); grid-auto-flow: column; column-gap: 8px; }
   .results .card.many .rrow .pl { width: 40px; }
   .results .card.many .rrow .tm { min-width: 0; }
 }
@@ -995,4 +995,12 @@ html, body { height: 100%; }
 @media (orientation: landscape) and (max-height: 500px) {
   .title .chips .note { display: none; }
   .title .right { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; max-height: 100%; }
+}
+/* Landscape phones: nothing may grow past the screen. Grid columns above use minmax(0, ...) so long
+   words can never widen a column (Safari sizes `1fr` from content), and each menu panel is capped to
+   the space inside the notch and home bar and scrolls inside itself if it cannot fit. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .title, .lobby { overflow-x: hidden; }
+  .title > *, .lobby > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .title .right, .lobby .right, .lobby .left { max-height: calc(100dvh - var(--sat) - var(--sab) - 12px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 }
