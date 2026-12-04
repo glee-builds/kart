@@ -64,7 +64,13 @@ export const KARTS = [
   { id: 'banana', name: 'Banana Boat', shape: 'banana', speed: 0.99, accel: 1.0, turn: 0.98, boost: 1.04 },
   { id: 'coconut', name: 'Coconut Cruiser', shape: 'coconut', speed: 0.995, accel: 1.08, turn: 1.1 },
   { id: 'jeep', name: 'Safari Jeep', shape: 'jeep', speed: 1.0, accel: 0.95, turn: 0.98, offroad: 1.2 },
+  // Earned with trophies (a 1st, 2nd or 3rd best place on a track in a speed class; see ui/records.js).
+  // `unlock` is how many trophies it takes. Stats stay as close to the others as the first six.
+  { id: 'shell', name: 'Shell Racer', shape: 'shell', speed: 1.0, accel: 1.02, turn: 1.0, unlock: 1 },
+  { id: 'pod', name: 'Seed Pod', shape: 'pod', speed: 1.004, accel: 1.05, turn: 1.02, unlock: 3 },
+  { id: 'drum', name: 'Drum Roller', shape: 'drum', speed: 1.006, accel: 0.98, turn: 1.0, boost: 1.03, unlock: 5 },
 ];
+export const kartUnlocked = (kart, trophies) => !(kart?.unlock > 0) || trophies >= kart.unlock;
 
 // Items are gentle: nothing stops a kart for more than about a second, and a
 // kart that was just hit is safe for `ITEM_RULES.safe` seconds.
@@ -106,6 +112,22 @@ export const SPEEDS = [
   { id: 'stampede', name: 'Stampede', note: 'Fast', scale: 1.18 },
 ];
 export const DEFAULT_SPEED = 'gallop';
+// Sky: one for the whole race, chosen in the lobby like the speed class. 'usual' is the track as
+// designed; the others lay `theme` over the track's own theme (render only: the race is the same).
+// `rain` adds falling rain. A sky that matches the track's own mood (night on a night track) is the usual look.
+export const SKIES = [
+  { id: 'usual', name: 'Usual', note: 'As built', theme: {} },
+  { id: 'sunset', name: 'Sunset', note: 'Golden', theme: { mood: 'day', skyTop: '#ff7a59', skyBottom: '#ffd27a', fog: '#ffc58a', skyLight: '#ffd0a0', groundLight: '#c07850', sunColor: '#ffb36b', sunI: 1.3, skyI: 0.75, fillColor: '#ff6fa8', fillI: 0.55, sunDir: [-0.7, 0.25, 0.65] } },
+  { id: 'night', name: 'Night', note: 'Stars out', theme: { mood: 'night', skyTop: '#0d0b3a', skyBottom: '#3c2a7a', fog: '#2a2360', skyLight: '#8f9cff', groundLight: '#3a2a68', sunColor: '#cfd9ff', sunI: 1.9, skyI: 1.5, fillColor: '#ff7ad9', fillI: 0.9 } },
+  { id: 'rain', name: 'Rain', note: 'Splashy', rain: true, theme: { mood: 'day', skyTop: '#6f8aa6', skyBottom: '#c3d0da', fog: '#a9b8c4', fogNear: 70, fogFar: 520, skyLight: '#d0dcea', groundLight: '#7a8a70', sunColor: '#e8eef5', sunI: 0.9, skyI: 1.0, fillColor: '#b0c8ff', fillI: 0.35 } },
+];
+export const DEFAULT_SKY = 'usual';
+export const skyById = (id) => SKIES.find((x) => x.id === id) ?? SKIES.find((x) => x.id === DEFAULT_SKY);
+// Rides: a vine to swing on over the road, or a fallen log to roll along beside it. A kart that
+// passes a ride's start within `catch` metres of its lane (driving forward, on the ground) is carried
+// along that lane for the ride's length at `speed` times its top speed, out of reach of items and
+// bumps, and let go with `boost` seconds of boost. Height in metres at the top of the swing / on the log.
+export const RIDE = { catch: 1.8, speed: 1.08, boost: 1.2, height: { vine: 2.6, log: 1.0 } };
 export const speedById = (id) => SPEEDS.find((x) => x.id === id) ?? SPEEDS.find((x) => x.id === DEFAULT_SPEED);
 // Secret paths. A kart takes one when it passes the entrance within `mouth`
 // metres along the road while driving at least `lane` (a share of the

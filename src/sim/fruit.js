@@ -27,7 +27,7 @@ export function stepFruit(race, dt) {
   const reach = FRUIT.radius + PHYS.kartRadius * 0.5;
   for (const f of fruit) if (!f.active && (f.timer -= dt) <= 0) f.active = true;
   for (const k of race.karts) {
-    if (k.air > 0 || k.cut >= 0 || k.finished) continue;
+    if (k.air > 0 || k.cut >= 0 || k.ride >= 0 || k.finished) continue;
     for (const f of fruit) {
       if (!f.active || Math.hypot(f.x - k.x, f.z - k.z) >= reach) continue;
       f.active = false;

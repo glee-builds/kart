@@ -9,7 +9,7 @@ import { createControls } from './input/controls.js';
 import { buildTrack } from './sim/track.js';
 import { trackById } from './tracks/index.js';
 import { records, standings } from './ui/records.js';
-import { RELAY_URL, ITEMS, DEFAULT_SPEED } from './config.js';
+import { RELAY_URL, ITEMS, DEFAULT_SPEED, KARTS, kartUnlocked } from './config.js';
 
 const ui = document.getElementById('ui');
 const renderer = createRenderer(document.getElementById('game'));
@@ -52,6 +52,8 @@ function netOptions() {
 
 async function open({ mode, code, profile }) {
   // iOS only grants motion access from inside a tap, and this runs in one.
+  // A kart this device has not unlocked (storage cleared, say) falls back to the first one.
+  if (!kartUnlocked(KARTS.find((k) => k.id === profile.kart), records.trophies())) profile = { ...profile, kart: 'leaf' };
   controls.setAutoGas(profile.autoGas);
   hud.setAutoGas(profile.autoGas);
   hud.setTouch(controls.touch);
@@ -92,7 +94,11 @@ function watchRun(view) {
   if (me.finished && !run.result && me.finishTime > 0) {
     lapDone(me.finishTime);
     const result = { trackId: view.track?.def?.id, speed: view.speed ?? session?.lobby?.speed ?? DEFAULT_SPEED, finished: true, time: me.finishTime, lap: run.best < Infinity ? run.best : undefined, place: me.place };
-    run.result = { ...result, beat: records.record(result) };
+    const before = records.trophies();
+    const beat = records.record(result);
+    // a kart whose trophy count this race reached for the first time (the highest one, if two at once)
+    const unlocked = KARTS.filter((k) => k.unlock > 0 && before < k.unlock && records.trophies() >= k.unlock).pop() ?? null;
+    run.result = { ...result, beat, unlocked };
   }
 }
 

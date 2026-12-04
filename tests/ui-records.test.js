@@ -118,3 +118,17 @@ test('standings list eight racers', () => {
   assert.equal(s.length, 8);
   assert.deepEqual(s.map((r) => r.rank), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
+
+test('trophies counts records with a best place of 1st to 3rd, across speed classes', () => {
+  const r = createRecords(stub());
+  assert.equal(r.trophies(), 0);
+  r.record({ trackId: 'a', finished: true, time: 80, place: 4 });
+  assert.equal(r.trophies(), 0, '4th is not a trophy');
+  r.record({ trackId: 'a', finished: true, time: 79, place: 3 });
+  r.record({ trackId: 'a', finished: true, time: 78, place: 1 });
+  assert.equal(r.trophies(), 1, 'one track, one trophy, however many times');
+  r.record({ trackId: 'b', finished: true, time: 90, place: 2 });
+  r.record({ trackId: 'a', speed: 'stampede', finished: true, time: 70, place: 2 });
+  assert.equal(r.trophies(), 3, 'the same track in another class counts again');
+  assert.equal(createRecords(stub(JSON.stringify({ tracks: { a: { time: 5, place: 1 }, b: { time: 5, place: 9 } }, speeds: { stroll: { tracks: { a: { time: 5, place: 3 } } } } }))).trophies(), 2, 'counted from saved data');
+});

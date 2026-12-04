@@ -1,6 +1,6 @@
 // Title, lobby and results screens. Plain DOM over the 3D canvas.
 // Callbacks get the profile plus `scheme` ('tilt' | 'buttons'): main.js applies it to the controls.
-import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, speedById } from '../config.js';
+import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, speedById, SKIES, skyById, kartUnlocked } from '../config.js';
 import { TRACKS } from '../tracks/index.js';
 import { records, standings, trophyFor } from './records.js';
 
@@ -19,6 +19,8 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 const racerOf = (id) => RACERS.find((r) => r.id === id) ?? RACERS[0];
+// Trophies earned on this device; records may not count them yet.
+const trophyCount = () => records.trophies?.() ?? 0;
 const kartOf = (id) => KARTS.find((k) => k.id === id) ?? KARTS[0];
 const isTouch = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const canTilt = () => isTouch() && typeof DeviceOrientationEvent !== 'undefined';
@@ -39,6 +41,9 @@ const KART_ART = {
   banana: (c) => `<path d="M2 5 C6 17 31 19 38 4 C35 10 28 11 20 11 C12 11 7 10 2 5 Z" fill="#ffd93b" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M6 8 C12 13 26 13 34 7" fill="none" stroke="#e0a800" stroke-width="1.3" stroke-linecap="round"/><circle cx="2.8" cy="5" r="1.6" fill="#7b4519" stroke="${INK}" stroke-width="1"/><circle cx="37.2" cy="4" r="1.6" fill="#7b4519" stroke="${INK}" stroke-width="1"/><rect x="15" y="3" width="10" height="5" rx="2.5" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
   coconut: (c) => `<path d="M4 12 C4 4 36 4 36 12 C36 17 4 17 4 12 Z" fill="#9a6532" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 8 C15 5 25 5 32 8" fill="none" stroke="#c99458" stroke-width="1.3" stroke-linecap="round"/><circle cx="16" cy="12" r="1.2" fill="${INK}"/><circle cx="20" cy="13" r="1.2" fill="${INK}"/><circle cx="24" cy="12" r="1.2" fill="${INK}"/><rect x="15" y="2" width="10" height="5" rx="2.5" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
   jeep: (c) => `<path d="M3 9 H9 L12 5 H26 L29 9 H37 V16 H3 Z" fill="#d7b25a" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M13 6.5 H25 L27 9 H11 Z" fill="#bfe6fa" stroke="${INK}" stroke-width="1"/><path d="M8 4 V9 M32 4 V9" stroke="${INK}" stroke-width="1.4" stroke-linecap="round"/><rect x="15" y="1.5" width="10" height="4.5" rx="2.2" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
+  shell: (c) => `<path d="M3 14 C3 3 37 3 37 14 Z" fill="#6aa86a" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 13 L14 7 H26 L28 13 M20 7 V13 M9 10 L14 7 M31 10 L26 7" fill="none" stroke="#3f7a47" stroke-width="1.2" stroke-linejoin="round"/><rect x="15" y="1.5" width="10" height="4.5" rx="2.2" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
+  pod: (c) => `<path d="M2 9 C10 3 30 3 38 9 C30 17 10 17 2 9 Z" fill="#b98d4e" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 9 C16 6 24 6 32 9" fill="none" stroke="#7b5524" stroke-width="1.3" stroke-linecap="round"/><ellipse cx="20" cy="7.5" rx="6" ry="2.6" fill="#f0d9a8" stroke="${INK}" stroke-width="1.2"/><rect x="15" y="2" width="10" height="4.5" rx="2.2" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
+  drum: (c) => `<rect x="5" y="5" width="30" height="11" rx="4" fill="#d9663a" stroke="${INK}" stroke-width="1.6"/><path d="M8 5 L12 16 L16 5 L20 16 L24 5 L28 16 L32 5" fill="none" stroke="#fff4d6" stroke-width="1.2" stroke-linejoin="round"/><rect x="15" y="1.5" width="10" height="4.5" rx="2.2" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`,
 };
 const kartSvg = (shape, color) => {
   const wheels = shape === 'sled' ? '' : `<circle cx="11" cy="17.5" r="3.6" fill="${WHEEL}" stroke="${RIM}" stroke-width="1.2"/><circle cx="29" cy="17.5" r="3.6" fill="${WHEEL}" stroke="${RIM}" stroke-width="1.2"/>`;
@@ -75,7 +80,9 @@ const load = () => {
   try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* private mode or bad data */ }
   const p = { ...DEFAULT_PROFILE, ...saved, name: String(saved.name ?? '').slice(0, NAME_MAX) };
   if (!RACERS.some((r) => r.id === p.racer)) p.racer = DEFAULT_PROFILE.racer;
-  if (!KARTS.some((k) => k.id === p.kart)) p.kart = DEFAULT_PROFILE.kart;
+  // A kart this device has not unlocked (storage cleared, say) falls back to the first one.
+  const mine = KARTS.find((k) => k.id === p.kart);
+  if (!mine || !kartUnlocked(mine, trophyCount())) p.kart = DEFAULT_PROFILE.kart;
   p.scheme = p.scheme === 'tilt' || p.scheme === 'buttons' ? p.scheme : canTilt() ? 'tilt' : 'buttons';
   return p;
 };
@@ -104,7 +111,16 @@ function pickers(state, onChange) {
     racerNote.replaceChildren(h('b', {}, r.name), ` ${r.strength}`);
     const kart = KARTS.find((k) => k.id === state.kart) || KARTS[0];
     kartNote.replaceChildren(h('b', {}, kart.name), ` ${kartTraits(kart)}`);
+    const have = trophyCount();
     kartRow.replaceChildren(kartNote, ...KARTS.map((k) => {
+      // A locked kart is greyed with a lock and its price in trophies; a tap only says so in the note.
+      if (!kartUnlocked(k, have)) {
+        const need = `${k.unlock} ${k.unlock === 1 ? 'trophy' : 'trophies'}`;
+        const b = h('button', { class: 'chip locked', type: 'button', 'aria-disabled': 'true', 'aria-label': `${k.name}, locked, needs ${need}`, style: `--c:${c}`,
+          onclick: () => kartNote.replaceChildren(h('b', {}, k.name), ` needs ${need}`) });
+        b.append(svgNode(kartSvg(k.shape, c)), svgNode(LOCK(false)), h('span', { class: 'nm' }, need));
+        return b;
+      }
       const b = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(k.id === state.kart), style: `--c:${c}`, onclick: () => { state.kart = k.id; onChange('kart'); refresh(true); } });
       if (popKart && k.id === state.kart) b.classList.add('pop');
       b.append(svgNode(kartSvg(k.shape, c)), h('span', { class: 'nm' }, k.name));
@@ -166,6 +182,22 @@ function speedPicker(session, speed, onPick) {
   return h('div', { class: 'speeds', role: 'group', 'aria-label': 'Speed' }, SPEEDS.map((x, i) => h(pick ? 'button' : 'div', {
     class: 'scard', 'data-id': x.id, type: pick ? 'button' : false, 'aria-pressed': String(x.id === speed), onclick: pick ? (e) => { popOn(e.currentTarget); onPick(x.id); } : false,
   }, svgNode(speedIcon(i)), h('b', {}, x.name), h('small', {}, x.note))));
+}
+
+// The sky: four choices beside the speed. Same pattern: the host taps, guests see the host's pick.
+// Each has a small picture (sun, sunset, moon, rain cloud) so the pick never rests on colour alone.
+const SKY_ART = {
+  usual: '<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  sunset: '<path d="M6.5 16a5.5 5.5 0 0 1 11 0Z" fill="currentColor"/><path d="M2 19.5h20M12 4.5v3M4.5 9l2 2M19.5 9l-2 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  night: '<path d="M18.5 15.5A7.5 7.5 0 0 1 8.5 5.5a7.5 7.5 0 1 0 10 10Z" fill="currentColor"/><path d="M17 3.5v3M15.5 5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  rain: '<path d="M7 14.5a4 4 0 0 1-.4-8A5.5 5.5 0 0 1 17 7a3.8 3.8 0 0 1 .5 7.5Z" fill="currentColor"/><path d="M8 17.5l-1 3M12.5 17.5l-1 3M17 17.5l-1 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+};
+const skyIcon = (id) => `<svg class="spd sky" viewBox="0 0 24 24" aria-hidden="true">${SKY_ART[id] ?? SKY_ART.usual}</svg>`;
+function skyPicker(session, sky, onPick) {
+  const pick = session.isHost && !session.lobby.cup?.done ? true : false;
+  return h('div', { class: 'skies', role: 'group', 'aria-label': 'Sky' }, SKIES.map((x) => h(pick ? 'button' : 'div', {
+    class: 'scard', 'data-id': x.id, type: pick ? 'button' : false, 'aria-pressed': String(x.id === sky), onclick: pick ? (e) => { popOn(e.currentTarget); onPick(x.id); } : false,
+  }, svgNode(skyIcon(x.id)), h('b', {}, x.name), h('small', {}, x.note))));
 }
 
 function toggle(label, value, onChange) {
@@ -336,8 +368,11 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
           lockToggle(!!lobby.locked, (v) => session.setOptions({ locked: v }))));
       }
       const speed = speedById(lobby.speed).id; // a lobby without a speed yet shows the default
-      left.append(h('div', { class: 'speedbox panel' }, h('span', { class: 'label' }, session.isHost ? 'Pick a speed' : 'Speed'),
-        speedPicker(session, speed, (id) => { state.speed = id; save(); session.setOptions({ speed: id }); })));
+      const sky = skyById(lobby.sky).id; // a lobby without a sky yet shows the usual one
+      // Speed and sky share one panel: two short rows, so the lobby keeps fitting on a phone.
+      left.append(h('div', { class: 'speedbox panel' }, h('span', { class: 'label' }, session.isHost ? 'Pick a speed and a sky' : 'Speed and sky'),
+        speedPicker(session, speed, (id) => { state.speed = id; save(); session.setOptions({ speed: id }); }),
+        skyPicker(session, sky, (id) => (session.setSky ? session.setSky(id) : session.setOptions({ sky: id })))));
       if (TRACKS.length > 1) left.append(h('div', { class: 'trackbox panel' }, h('span', { class: 'label' }, session.isHost ? 'Pick a track' : 'Track'),
         trackPicker(session, speed, (id) => { state.track = id; save(); session.setOptions({ trackId: id }); }),
         !session.isHost && lobby.locked ? h('span', { class: 'hint locktag' }, svgNode(LOCK(false)), 'Room locked') : null,
@@ -414,7 +449,8 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         kind ? h('div', { class: 'tro' }, h('span', { class: 'cupwrap' }, svgNode(trophySvg(kind, info.place, 'trophy big'))), h('small', {}, kind)) : null,
         h('div', { class: 'stat' }, h('small', {}, 'Your time'), h('b', {}, fmtTime(info.time))),
         h('div', { class: 'stat' }, h('small', {}, 'Best lap'), h('b', {}, fmtTime(info.lap))),
-        beat.time || beat.lap ? h('div', { class: 'newbest', role: 'status' }, beat.time ? 'New best time!' : 'New best lap!') : null) : null;
+        beat.time || beat.lap ? h('div', { class: 'newbest', role: 'status' }, beat.time ? 'New best time!' : 'New best lap!') : null,
+        info.unlocked ? h('div', { class: 'newbest newkart', role: 'status' }, `New kart: ${info.unlocked.name}!`) : null) : null;
       let next;
       if (!session.isHost) next = h('div', { class: 'waiting' }, inCup ? 'Waiting for the host to start the next race' : 'Waiting for the host');
       else if (inCup) next = h('button', { class: 'btn go', type: 'button', onclick: () => session.next?.() }, cup.round + 1 >= cup.of ? 'See the cup winner' : 'Next race');

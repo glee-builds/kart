@@ -45,6 +45,9 @@ const WHEEL = {
   banana: { tyre: '#3a2e18', hub: '#f6e27a' },
   coconut: { tyre: '#3e281a', hub: '#efe3c4' },
   jeep: { tyre: '#26262e', hub: '#d4d9e2' },
+  shell: { tyre: '#2e3a24', hub: '#f0e6b8' },
+  pod: { tyre: '#3a2a1e', hub: '#e8f0a8' },
+  drum: { tyre: '#4a2c1a', hub: '#f4dfb0' },
 };
 const FAT = 1.2, WIDE = 1.35; // today's wheel sizes grow by these
 function tyreGeo(r, w) { // profile in (radius, axis); rounded shoulders; axis turned to x
@@ -241,6 +244,86 @@ const BODIES = {
     for (const s of [-1, 1]) part(g, cyl(0.06, 0.06, 0.4, 6).rotateX(Math.PI / 2), mat('#9a8a78'), s * 0.5, 0.52, -1.28); // exhaust pipes
     wheels4(g, info, WHEEL.jeep, [[0.9, 0.8, 0.42, 0.36], [0.9, -0.8, 0.44, 0.38]], c);
     return { seat: [0, 0.74, -0.25], exhaust: [0, 0.52, -1.45], hl: [[-0.3, 1.06, 0.7, 0.1, 0.02, 0.5]] };
+  },
+  // Shell Racer: a domed tortoise shell, a ring of plates, a little head and tail.
+  shell(g, c, info) {
+    const S = mix('#8a6a38', c.color, 0.82), SL = lighten(S, 0.3), SD = darken(S, 0.3), SK = '#7fbf5a', SKD = '#5e9a44';
+    const band = new THREE.SphereGeometry(1, 16, 5, 0, Math.PI * 2, 0.62, Math.PI / 2 - 0.62); // the dome, open on top for the driver
+    part(g, band, matD(S), 0, 0.5, 0, 0.98, 0.82, 1.3);
+    part(g, ball(1, 12), mat(SD), 0, 0.62, -0.05, 0.62, 0.3, 0.95); // dark inside
+    const k = Math.sin(0.62); // the opening is this share of the dome's width
+    part(g, new THREE.TorusGeometry(1, 0.07, 6, 18).rotateX(Math.PI / 2), mat(SL), 0, 0.5 + 0.82 * Math.cos(0.62), 0, 0.98 * k, 1, 1.3 * k); // rim
+    // Plates: a ring of eight on the dome and a scalloped border low down, pale edges, dark seams between.
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8, th = 0.98, sx = Math.sin(th) * Math.cos(a), sz = Math.sin(th) * Math.sin(a);
+      const m = part(g, ball(1, 6), mat(i % 2 ? SL : lighten(S, 0.16)), sx * 0.98 * 0.97, 0.5 + 0.82 * Math.cos(th) * 0.97, sz * 1.3 * 0.97, 0.34, 0.13, 0.34);
+      m.rotation.y = -a; m.rotation.z = 0.0;
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2, x = Math.cos(a) * 1.0, z = Math.sin(a) * 1.33;
+      rot(part(g, ball(1, 6), mat(i % 2 ? c.color : SD), x, 0.52, z, 0.17, 0.12, 0.17), 0, -a, 0); // border scutes in team colour and dark
+    }
+    part(g, ball(0.28, 8), mat(SK), 0, 0.62, 1.38, 1, 0.9, 1.2); // head
+    for (const s of [-1, 1]) { part(g, ball(0.05, 5), mat('#1c1c24'), s * 0.14, 0.7, 1.58); part(g, ball(0.09, 6), mat(SKD), s * 0.6, 0.5, 1.12, 1, 0.5, 1.5); } // eyes, front flippers
+    part(g, cone(0.12, 0.35, 5).rotateX(-Math.PI / 2), mat(SKD), 0, 0.52, -1.5); // tail
+    for (const s of [-1, 1]) part(g, cyl(0.06, 0.06, 0.35, 6).rotateX(Math.PI / 2), mat('#9a8a78'), s * 0.3, 0.55, -1.25);
+    flag(g, c, 0.5, 0.95, -0.7);
+    wheels4(g, info, WHEEL.shell, [[0.9, 0.8, 0.38, 0.34], [0.9, -0.8, 0.4, 0.36]], c);
+    return { seat: [0, 0.62, -0.1], exhaust: [0, 0.6, -1.5], hl: [[0.3, 1.1, 0.4, 0.12, 0.04, 0.5]] };
+  },
+
+  // Seed Pod: a long green pod, split open along the top with seeds showing, a curled stem and a pointed tip.
+  pod(g, c, info) {
+    const P = mix('#7cc24a', c.color, 0.85), PL = lighten(P, 0.35), PD = darken(P, 0.25), SEED = '#f4e6b0', IN = '#d8e890';
+    part(g, ball(1, 14), mat(P), 0, 0.64, 0, 0.8, 0.5, 1.45); // the hull
+    part(g, ball(1, 12), mat(IN), 0, 1.02, -0.05, 0.5, 0.07, 0.95); // pale inside, seen through the split
+    part(g, new THREE.TorusGeometry(1, 0.09, 6, 20).rotateX(Math.PI / 2), mat(PL), 0, 1.04, -0.05, 0.54, 1, 1.0); // the split's raised lips
+    for (const z of [0.72, 0.5, -0.78, -0.58]) part(g, ball(0.1, 6), mat(SEED), (z > 0 ? 1 : -1) * 0.04 * (z % 0.2 > 0.1 ? 1 : -1), 1.08, z, 1, 0.9, 1.3); // seeds in the ends of the split
+    for (const s of [-1, 1]) {
+      rot(part(g, cyl(0.03, 0.03, 2.1, 5).rotateX(Math.PI / 2), mat(PD), s * 0.6, 0.84, 0), 0, 0, 0); // seam ridges along each side
+      part(g, cyl(0.04, 0.04, 1.5, 5).rotateX(Math.PI / 2), mat(c.color), s * 0.76, 0.58, 0, 1, 1, 1); // team stripe low on the side
+    }
+    part(g, cone(0.3, 0.7, 7).rotateX(Math.PI / 2), mat(PD), 0, 0.72, 1.7); // pointed tip
+    const stem = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.7, -1.3), new THREE.Vector3(0, 0.78, -1.62), new THREE.Vector3(0, 1.05, -1.8), new THREE.Vector3(0, 1.3, -1.7)]), 8, 0.07, 5, false);
+    part(g, stem, mat('#6a8a3a'));
+    part(g, ball(0.1, 6), mat('#6a8a3a'), 0, 1.33, -1.66);
+    for (const s of [-1, 1]) part(g, cyl(0.06, 0.06, 0.3, 6).rotateX(Math.PI / 2), mat('#9a8a78'), s * 0.3, 0.5, -1.4);
+    flag(g, c, 0.46, 0.95, -0.9, '#5a7a30');
+    wheels4(g, info, WHEEL.pod, [[0.88, 0.85, 0.38, 0.34], [0.88, -0.85, 0.4, 0.36]], c);
+    return { seat: [0, 0.72, -0.1], exhaust: [0, 0.6, -1.5], hl: [[0.4, 1.0, 0.3, 0.07, 0.03, 0.9]] };
+  },
+
+  // Drum Roller: a hand drum lying on its side, skins on both ends, laced trim, a cockpit cut in the top.
+  drum(g, c, info) {
+    const W = mix('#b5763a', c.color, 0.8), WD = darken(W, 0.25), SKIN = '#f6e6bc', ROPE = '#f2d68a', R = 0.66, HW = 0.62;
+    part(g, cyl(R, R, HW * 2, 16).rotateZ(Math.PI / 2), mat(W), 0, 0.72, 0); // the shell, axis across the kart
+    for (const s of [-1, 1]) {
+      part(g, cyl(R * 0.92, R * 0.92, 0.05, 16).rotateZ(Math.PI / 2), mat(SKIN), s * (HW + 0.03), 0.72, 0); // skin
+      part(g, new THREE.TorusGeometry(R, 0.07, 6, 18).rotateY(Math.PI / 2), mat(c.color), s * (HW + 0.02), 0.72, 0); // team hoop
+      part(g, new THREE.TorusGeometry(R * 0.45, 0.03, 5, 14).rotateY(Math.PI / 2), mat(WD), s * (HW + 0.06), 0.72, 0); // painted ring on the skin
+      part(g, ball(0.08, 6), mat(WD), s * (HW + 0.07), 0.72, 0);
+    }
+    // Lacing: zigzag cords between the two hoops, all the way round.
+    const N = 12;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2, b = ((i + 0.5) / N) * Math.PI * 2;
+      for (const [a0, a1, sg] of [[a, b, 1], [b, a + (Math.PI * 2) / N, -1]]) {
+        const y0 = 0.72 + Math.cos(a0) * (R + 0.02), z0 = Math.sin(a0) * (R + 0.02), y1 = 0.72 + Math.cos(a1) * (R + 0.02), z1 = Math.sin(a1) * (R + 0.02);
+        const m = part(g, cyl(0.022, 0.022, 1, 4), mat(ROPE), 0, (y0 + y1) / 2, (z0 + z1) / 2);
+        const dy = y1 - y0, dz = z1 - z0, dx = sg * HW * 1.7 / 1; // the cord runs hoop to hoop and back
+        m.scale.y = Math.hypot(dx, dy, dz);
+        m.lookAt(m.position.x + dx, m.position.y + dy, m.position.z + dz);
+        m.rotateX(Math.PI / 2);
+      }
+    }
+    part(g, ball(1, 10), mat('#3d2616'), 0, 1.36, -0.1, 0.42, 0.06, 0.62); // cockpit hole cut in the top
+    part(g, new THREE.TorusGeometry(0.5, 0.07, 6, 14).rotateX(Math.PI / 2), mat(WD), 0, 1.37, -0.1, 0.85, 1, 1.2);
+    for (const s of [-1, 1]) { part(g, cyl(0.03, 0.03, 0.5, 5), mat('#7a5a3a'), s * 0.3, 1.5, 0.62).rotation.x = 0.5; part(g, ball(0.09, 6), mat(ROPE), s * 0.3, 1.74, 0.72); } // two drumsticks stuck in the front
+    part(g, box(0.3, 0.12, 0.2), mat(WD), 0, 0.5, 1.1); // nose block under the drum
+    for (const s of [-1, 1]) part(g, cyl(0.06, 0.06, 0.35, 6).rotateX(Math.PI / 2), mat('#9a8a78'), s * 0.3, 0.55, -1.0);
+    flag(g, c, 0.4, 1.2, -0.8);
+    wheels4(g, info, WHEEL.drum, [[0.88, 0.8, 0.38, 0.34], [0.88, -0.8, 0.4, 0.36]], c);
+    return { seat: [0, 0.82, -0.1], exhaust: [0, 0.6, -1.2], hl: [[0.45, 1.3, 0.55, 0.1, 0.04, 0.5]] };
   },
 };
 

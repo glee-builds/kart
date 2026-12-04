@@ -65,6 +65,8 @@ export function buildTrack(def) {
   // tunnels: covered stretches of road, from lap distance s0 to s1 (scenery only).
   // `style` is passed through for the renderer; the sim never reads it.
   track.tunnels = (def.tunnels || []).map((u) => ({ s0: u.from * length, s1: u.to * length, style: u.style }));
+  // rides: a vine or log carries a kart along one lane: { s, lane, lat, len, kind } (s = lap distance of the start).
+  track.rides = (def.rides || []).map((r) => ({ s: r.at * length, lane: r.lane, lat: r.lane * track.half, len: r.len, kind: r.kind }));
   track.cuts = (def.shortcuts || []).map((c) => {
     const from = c.from * length, end = c.to * length, off = c.side * (track.half + SHOULDER);
     const a = pointAt(track, from, off), b0 = pointAt(track, end, off), full = Math.hypot(b0.x - a.x, b0.z - a.z);

@@ -21,6 +21,11 @@ export default {
     { from: 0.35, to: 0.52, side: 1 },
     { from: 0.845, to: 0.971, side: 1 },
   ],
+  // Rides: two vines on the long straights.
+  rides: [
+    { at: 0.12, lane: -0.4, len: 40, kind: 'vine' },
+    { at: 0.43, lane: 0.3, len: 40, kind: 'vine' },
+  ],
   // Lines of fruit, alternating sides so the lane you pick matters. All inside the lanes guided steering reaches.
   fruit: [
     { at: 0.135, lane: 0.5, n: 4 },

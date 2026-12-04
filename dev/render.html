@@ -13,7 +13,7 @@ import { createRenderer } from '../src/render/renderer.js';
 import { createPreview } from '../src/render/preview.js';
 import { RACERS, KARTS, RAMP } from '../src/config.js';
 import { SAVANNA_EXTRA } from './render-tracks.js';
-import { TRACKS } from '../src/tracks/index.js';
+import { TRACKS, withSky } from '../src/tracks/index.js';
 
 const q = new URLSearchParams(location.search), c = document.getElementById('c'), T0 = performance.now();
 window.addEventListener('error', (e) => console.error('ERR', e.message));
@@ -24,11 +24,17 @@ if (q.has('preview')) {
   pv.set(...ids);
   window.pv = pv;
   let i = 0;
-  window.next = () => pv.set(RACERS[i % 4].id, KARTS[i++ % 3].id);
+  window.next = () => pv.set(RACERS[i % 4].id, KARTS[i++ % KARTS.length].id);
 } else {
   const defs = { ...SAVANNA_EXTRA(def), ...Object.fromEntries(TRACKS.map((t) => [t.id, t])) }, pick = q.get('trk') || 'savanna';
-  const track = buildTrack(defs[pick] ?? def), r = createRenderer(c);
+  // ?sky=usual|sunset|night|rain lays a sky over the track; ?kart=<id> is your kart; ?ride=<index>&rt=<0..1> puts you that far along a ride.
+  const track = buildTrack(withSky(defs[pick] ?? def, q.get('sky') || 'usual')), r = createRenderer(c);
+  if (!track.rides?.length && (q.has('ride') || q.has('fakerides'))) { // until the sim adds rides: two of each, in the contract's shape
+    const L = track.length, half = track.half;
+    track.rides = [{ at: 0.12, lane: 0.3, len: 40, kind: 'vine' }, { at: 0.32, lane: -0.3, len: 36, kind: 'log' }, { at: 0.55, lane: 0, len: 44, kind: 'vine' }, { at: 0.75, lane: 0.25, len: 40, kind: 'log' }].map((d) => ({ s: d.at * L, lane: d.lane, lat: d.lane * half, len: d.len, kind: d.kind }));
+  }
   window.track = track; window.r = r;
+  if (q.has('ride')) q.set('at', String(track.rides[Number(q.get('ride'))].s / track.length)); // so the other karts stand near it
   console.log('cuts', JSON.stringify(track.cuts.map((k) => ({ from: k.from | 0, to: k.to | 0, saved: k.saved | 0 }))), 'ramps', track.ramps.length);
   r.setTrack(track);
   addEventListener('resize', () => r.resize());
@@ -46,7 +52,7 @@ if (q.has('preview')) {
       const s = 30 + t * (22 + i % 4) - i * 11 * (4 / N) + Number(q.get('s') || 0), lat = Math.sin(t * 0.7 + i) * 3 + (i % 2 ? -2 : 2);
       const p = pointAt(track, s, lat), p2 = pointAt(track, s + 1, lat + Math.cos(t * 0.7 + i) * 0.7);
       const h = Math.atan2(p2.x - p.x, p2.z - p.z);
-      return { id: 'k' + i, x: p.x, z: p.z, h, v: 22 + i, steer: Math.max(-1, Math.min(1, -p.curv * 40)), racer: RACERS[i % RACERS.length].id, kartId: KARTS[i % KARTS.length].id, isBot: i < bots, fruit: i === me ? Number(q.get('fruit') || 0) : 0, trick: 0, air: 0,
+      return { id: 'k' + i, x: p.x, z: p.z, h, v: 22 + i, steer: Math.max(-1, Math.min(1, -p.curv * 40)), racer: RACERS[i % RACERS.length].id, kartId: i === me && q.has('kart') ? q.get('kart') : KARTS[i % KARTS.length].id, isBot: i < bots, fruit: i === me ? Number(q.get('fruit') || 0) : 0, trick: 0, air: 0,
         name, isMe: i === me, holding: i === me && !!q.get('hold'), item: q.get('hold') || null, slow: i === 0 || q.has('slow') && i === me ? 2 : 0, place: i + 1, offroad: false, boost: i === 0 ? (q.has('mega') ? 3 : 1) : 0, bubble: i === 1 ? 5 : 0, comet: i === 2 ? 3 : 0,
         spin: i === 1 && Math.floor(t) % 4 === 2 ? 0.8 : 0, finished: false, draft: i === me ? Number(q.get('draft') || 0) : 0 };
     });
@@ -61,6 +67,10 @@ if (q.has('preview')) {
         const p = pointAt(track, Number(q.get('at')) * L, Number(q.get('lat') || 0)), p2 = pointAt(track, Number(q.get('at')) * L + 1, Number(q.get('lat') || 0));
         me.x = p.x; me.z = p.z; me.h = Math.atan2(p2.x - p.x, p2.z - p.z); me.steer = 0;
         if (q.has('air')) me.air = RAMP.air * Number(q.get('air'));
+      }
+      if (q.has('ride')) { // you on a ride: ?ride=<index>&rt=<0..1 of its length>
+        const rd = track.rides[Number(q.get('ride'))], tt = Number(q.get('rt') || 0.5) * rd.len, p = pointAt(track, rd.s + tt, rd.lat), p2 = pointAt(track, rd.s + tt + 1, rd.lat);
+        me.x = p.x; me.z = p.z; me.h = Math.atan2(p2.x - p.x, p2.z - p.z); me.ride = tt < 0 ? -1 : Number(q.get('ride')); me.rideT = Math.max(0, tt); me.v = 22; me.steer = 0;
       }
       if (q.has('wf') && window.__wf) { // hero shot: stand in front of the waterfall, facing it
         const w = window.__wf, d = Number(q.get('wf')) || 70;

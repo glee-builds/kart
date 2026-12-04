@@ -58,8 +58,8 @@ function rocketStart(race, k, input) {
 export function stepDraft(race, dt) {
   const track = race.track;
   for (const k of race.karts) {
-    const inTow = !k.finished && k.air <= 0 && k.cut < 0 && race.karts.some((o) => {
-      if (o === k || o.cut >= 0 || o.v < 0.5 * race.specs[o.id].maxSpeed) return false;
+    const inTow = !k.finished && k.air <= 0 && k.cut < 0 && k.ride < 0 && race.karts.some((o) => {
+      if (o === k || o.cut >= 0 || o.ride >= 0 || o.v < 0.5 * race.specs[o.id].maxSpeed) return false;
       const ds = lapDelta(track, o.s, k.s);
       return ds > 0 && ds <= DRAFT.dist && Math.abs(o.lat - k.lat) <= DRAFT.width;
     });
@@ -111,6 +111,7 @@ export function stepRace(race, inputs, dt) {
     if (did.mini) race.events.push({ type: 'mini', id: k.id, level: did.mini });
     if (k.air <= 0) delete race.trickBots[k.id];
     if (did.secret >= 0) race.events.push({ type: 'secret', id: k.id, cut: did.secret });
+    if (did.ride >= 0) race.events.push({ type: 'ride', id: k.id, ride: did.ride });
     if (k.lap > lapBefore) race.events.push({ type: 'lap', id: k.id, lap: k.lap });
     const over = k.prog - race.laps * track.length;
     if (!k.finished && over >= 0) {

@@ -64,7 +64,7 @@ test('the cup table has one entry for each kart in the field', () => {
   assert.ok(CUP.points.every((p, i) => p > 0 && (i === 0 || p < CUP.points[i - 1])));
 });
 
-test('solo with CPU racers fills the field, with racers all different and karts repeating', async (t) => {
+test('solo with CPU racers fills the field, with racers all different and karts all different too', async (t) => {
   const w = world();
   t.after(() => w.closeAll());
   const s = w.add(await createSession({ mode: 'solo', profile: prof('Solo'), net }));
@@ -73,7 +73,8 @@ test('solo with CPU racers fills the field, with racers all different and karts 
   assert.equal(v.karts.length, FIELD);
   assert.equal(v.karts.filter((k) => k.isBot).length, FIELD - 1);
   assert.equal(new Set(v.karts.map((k) => k.racer)).size, Math.min(FIELD, RACERS.length));
-  assert.ok(RACERS.length >= FIELD && KARTS.length < FIELD, 'more racers than karts');
+  assert.ok(RACERS.length >= FIELD && KARTS.length >= FIELD, 'enough racers and karts for a field of different ones');
+  assert.equal(new Set(v.karts.map((k) => k.kartId)).size, FIELD, 'nobody shares a kart while there are enough');
   assert.ok(v.karts.every((k) => KARTS.some((x) => x.id === k.kartId)));
   assert.equal(new Set(v.karts.map((k) => k.id)).size, FIELD, 'ids are unique');
 });
@@ -141,7 +142,7 @@ test('a worst-case snapshot of the whole field is under half the relay limit', (
 // ---- 2. fruit and trick on the wire ----
 
 test('fruit, trick, slide and charge are the last four wire fields, and travel in a snapshot', () => {
-  assert.deepEqual(KART_FIELDS.slice(-4), ['fruit', 'trick', 'slide', 'charge']);
+  assert.deepEqual(KART_FIELDS.slice(-6, -2), ['fruit', 'trick', 'slide', 'charge']); // ride and rideT came after (Round C)
   const race = createRace(track0(), twoPlayers.map((p) => ({ ...p, isBot: false })), { seed: 1 });
   while (race.phase === 'countdown') stepRace(race, {}, 1 / 60);
   race.karts[0].fruit = 7;

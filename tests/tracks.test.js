@@ -55,3 +55,22 @@ test('the track check flags fruit that is badly placed', () => {
   assert.match(bad([{ at: base.itemRows[0], lane: 0.5, n: 3 }, ...ok.slice(1)]), /item row 0/);
   assert.match(bad([{ at: base.crossings[0].at, lane: 0.5, n: 3 }, ...ok.slice(1)]), /crossing 0/);
 });
+
+for (const def of TRACKS) {
+  test(`${def.id} has rides of a known kind in reachable lanes`, () => {
+    assert.ok(def.rides?.length >= 1);
+    for (const r of def.rides) assert.ok(['vine', 'log'].includes(r.kind) && Math.abs(r.lane) <= ASSIST.laneLimit && r.len >= 30 && r.len <= 50);
+  });
+}
+
+test('the track check flags rides that are badly placed', () => {
+  const base = TRACKS[0];
+  const bad = (rides) => checkTrack({ ...base, rides }).errors.join('\n');
+  const ok = base.rides[0];
+  assert.match(bad([{ ...ok, lane: 0.9 }]), /lane 0.9/);
+  assert.match(bad([{ ...ok, len: 80 }]), /80 m long/);
+  assert.match(bad([{ ...ok, kind: 'rope' }]), /kind rope/);
+  assert.match(bad([{ ...ok, at: base.ramps[0].at + 0.01 }]), /ramp 0/);
+  assert.match(bad([{ ...ok, at: 0.3 }]), /bend|shortcut/);
+  assert.match(bad([ok, { ...ok, at: ok.at + 0.01 }]), /each other/);
+});

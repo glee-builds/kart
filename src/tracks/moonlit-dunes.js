@@ -20,6 +20,8 @@ export default {
   itemRows: [0.18, 0.34, 0.6, 0.88],
   ramps: [{ at: 0.05 }, { at: 0.82 }],
   shortcuts: [{ from: 0.27, to: 0.415, side: 1 }],
+  // Rides: one log on the long run to the start.
+  rides: [{ at: 0.885, lane: 0.3, len: 40, kind: 'log' }],
   // Lines of fruit, alternating sides so the lane you pick matters. All inside the lanes guided steering reaches.
   fruit: [
     { at: 0.115, lane: 0.5, n: 4 },

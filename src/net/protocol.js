@@ -4,17 +4,18 @@
 //                 (`token` is a random secret the guest keeps; with `id` it claims its old seat back
 //                 after a dropped connection. `bye` means the guest really left.)
 // host -> guest   welcome {id,code,lobby}   full / busy / locked {}   lobby {lobby,note}
-//                 start {trackId,laps,speed,players}   snap {...see encodeSnap}
+//                 start {trackId,laps,speed,sky,players}   snap {...see encodeSnap}
 //                 toLobby   closed {reason}
 // The lobby may carry `cup` (null, or { round, of, order, points, last, done }); see session.js.
 // `lobby.locked` (boolean) means the host has closed the door: new players get `locked`, but a returning guest with its token still gets its seat.
 // `lobby.speed` is a SPEEDS id (the race's speed class). `start.speed` carries it into the race; a missing or unknown one means DEFAULT_SPEED.
+// `lobby.sky` is a SKIES id (weather and time of day), picked by the host like the speed. `start.sky` carries it; missing or unknown means DEFAULT_SKY.
 // `start.players` is the race roster: up to FIELD racers (people and CPU racers). The lobby list holds only people, up to MAX_PLAYERS.
-// A snapshot has `k` (one array per kart, in KART_FIELDS order, which ends with `fruit`, `trick`, `slide` and `charge`),
+// A snapshot has `k` (one array per kart, in KART_FIELDS order, which ends with `fruit`, `trick`, `slide`, `charge`, `ride` and `rideT`),
 // `b` (a 0/1 string, one per item box), `f` (a 0/1 string, one per fruit; the guest ignores it if its length is wrong),
 // `h` (hazards), `a` (input acks) and `e` (events, if any: pickup, jump, fruit, spill, trick, slide, mini and the rest are passed on as they come).
 // Every message is a plain JSON object with its kind in `t`.
-import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED } from '../config.js';
+import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, SKIES, DEFAULT_SKY } from '../config.js';
 import { trackById, TRACKS } from '../tracks/index.js';
 
 // Consonants only: no vowels means no rude words, and no I, O or L means no look-alikes.
@@ -61,7 +62,7 @@ export function cleanInput(i = {}, into = {}) {
 
 // Kart state travels as a flat array in this order (smaller than keyed objects).
 export const KART_FIELDS = ['x', 'z', 'h', 'v', 'steer', 's', 'lat', 'hint', 'prog', 'lap', 'place',
-  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'draft', 'lane', 'pad', 'air', 'cut', 'cutT', 'dodge', 'back', 'fruit', 'trick', 'slide', 'charge'];
+  'finished', 'finishTime', 'offroad', 'isBot', 'item', 'rolling', 'holding', 'boost', 'bubble', 'comet', 'spin', 'slow', 'help', 'draft', 'lane', 'pad', 'air', 'cut', 'cutT', 'dodge', 'back', 'fruit', 'trick', 'slide', 'charge', 'ride', 'rideT'];
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const pack = (v) => (typeof v === 'number' ? r3(v) : v);
@@ -120,6 +121,9 @@ function cleanCup(c) {
 // A SPEEDS id from another device: a known one, else the fallback if that is known, else the default.
 export const cleanSpeed = (id, fallback) => (SPEEDS.some((x) => x.id === id) ? id : SPEEDS.some((x) => x.id === fallback) ? fallback : DEFAULT_SPEED);
 
+// A SKIES id from another device: same rule as the speed.
+export const cleanSky = (id, fallback) => (SKIES.some((x) => x.id === id) ? id : SKIES.some((x) => x.id === fallback) ? fallback : DEFAULT_SKY);
+
 // lobby -> a safe copy with only the fields the screens read, or null when it is not a lobby at all.
 export function cleanLobby(lobby, fallback = {}) {
   if (!isObj(lobby) || !Array.isArray(lobby.players)) return null;
@@ -135,6 +139,7 @@ export function cleanLobby(lobby, fallback = {}) {
     trackId: known ? lobby.trackId : fallback.trackId ?? trackById().id,
     laps,
     speed: cleanSpeed(lobby.speed, fallback.speed),
+    sky: cleanSky(lobby.sky, fallback.sky),
     bots: typeof lobby.bots === 'boolean' ? lobby.bots : fallback.bots ?? true,
     cup: cleanCup(lobby.cup),
     locked: lobby.locked === true,
@@ -150,6 +155,7 @@ const NUM_OR_NULL = ['finishTime', 'dodge'];
 const okKart = (a) => Array.isArray(a) && a.length === KART_FIELDS.length && KART_FIELDS.every((f, i) => {
   if (BOOLS.includes(f)) return typeof a[i] === 'boolean';
   if (NUM_OR_NULL.includes(f)) return a[i] === null || num(a[i]);
+  if (f === 'ride') return Number.isInteger(a[i]) && a[i] >= -1;
   if (f === 'item') return a[i] === null || typeof a[i] === 'string';
   return num(a[i]);
 });

@@ -37,7 +37,7 @@ export function bumpKarts(race, t) {
   if (!track.crossings?.length) return hits;
   const herd = animalsAt(track, t).filter((a) => Math.abs(a.lat) < track.half + 2);
   for (const k of race.karts) {
-    if (k.finished || k.air > 0 || k.cut >= 0 || k.safe > 0 || k.bubble > 0 || k.comet > 0) continue;
+    if (k.finished || k.air > 0 || k.cut >= 0 || k.ride >= 0 || k.safe > 0 || k.bubble > 0 || k.comet > 0) continue;
     const a = herd.find((a) => Math.hypot(a.x - k.x, a.z - k.z) < a.r + KART_R);
     if (!a) continue;
     k.v *= CROSSING.keep;
@@ -51,7 +51,7 @@ export function bumpKarts(race, t) {
 // passes the herd, or null when nothing is in the way. Picks the clear lane
 // nearest to where the kart is heading.
 export function dodgeLane(kart, track, t) {
-  if (!track.crossings?.length || kart.cut >= 0 || kart.air > 0) return null;
+  if (!track.crossings?.length || kart.cut >= 0 || kart.ride >= 0 || kart.air > 0) return null;
   const v = Math.max(kart.v, 5), half = track.half;
   const near = [];
   for (const c of track.crossings) {

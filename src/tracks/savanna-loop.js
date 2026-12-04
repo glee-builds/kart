@@ -19,6 +19,9 @@
 //          fraction `from` is carried straight to lap fraction `to`.
 //          `node tools/track-check.mjs` checks that each one is shorter than
 //          the road and crosses no other part of the track.
+// rides    a vine or a log that carries a kart along `lane` for `len` metres (30 to 50),
+//          then lets it go with a small boost. It starts at lap fraction `at`; `kind` is
+//          'vine' or 'log'. Needs a long straight, clear of ramps, tunnels and secret paths.
 // tunnels  covered stretches of road from lap fraction `from` to `to`: a
 //          rocky hill, a cave or the space behind a waterfall. Looks only.
 //          `style` is how it looks: 'rock' (a kopje with an acacia on top, for a
@@ -58,7 +61,12 @@ export default {
   ],
   itemRows: [0.16, 0.4, 0.62, 0.88],
   // A jump on the long straight after the start, and one on the bottom straight.
-  ramps: [{ at: 0.05 }, { at: 0.84 }],
+  ramps: [{ at: 0.035 }, { at: 0.84 }],
+  // Rides: a log and a vine on the straight after the first jump. `lane` is a share of the half-width, `len` metres.
+  rides: [
+    { at: 0.065, lane: 0.4, len: 30, kind: 'log' },
+    { at: 0.125, lane: -0.4, len: 30, kind: 'vine' },
+  ],
   // Cuts across the inside of the S-bend through the middle of the lap.
   shortcuts: [{ from: 0.26, to: 0.43, side: 1 }],
   // Lines of fruit, alternating sides so the lane you pick matters. All inside the lanes guided steering reaches.
