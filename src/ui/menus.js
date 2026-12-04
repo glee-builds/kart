@@ -118,7 +118,7 @@ function pickers(state, onChange) {
         const need = `${k.unlock} ${k.unlock === 1 ? 'trophy' : 'trophies'}`;
         const b = h('button', { class: 'chip locked', type: 'button', 'aria-disabled': 'true', 'aria-label': `${k.name}, locked, needs ${need}`, style: `--c:${c}`,
           onclick: () => kartNote.replaceChildren(h('b', {}, k.name), ` needs ${need}`) });
-        b.append(svgNode(kartSvg(k.shape, c)), svgNode(LOCK(false)), h('span', { class: 'nm' }, need));
+        b.append(svgNode(kartSvg(k.shape, c)), svgNode(LOCK(false)), h('span', { class: 'nm need' }, svgNode(trophySvg('gold', 0, 'mini')), String(k.unlock))); // a trophy and a number: fits any chip
         return b;
       }
       const b = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(k.id === state.kart), style: `--c:${c}`, onclick: () => { state.kart = k.id; onChange('kart'); refresh(true); } });

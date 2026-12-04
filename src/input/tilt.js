@@ -6,11 +6,11 @@
 // tested and measured without a device.
 export const TILT = {
   dead: 10, // degrees ignored around straight
-  full: 65, // degrees for full steer
+  full: 55, // degrees for full steer (was 65: felt stiff on a real phone)
   soft: 0.35, // landscape: share of a straight-line response; the rest grows with the cube,
-  softPortrait: 0.2, // so small and medium turns are gentle (portrait phones are held flatter: gentler still)
+  softPortrait: 0.32, // so small and medium turns are gentle (portrait phones are held flatter: gentler still)
   lag: 0.12, // seconds for the steer to settle toward the device (smoothing)
-  rate: 4, // fastest change, in steer units per second (left lock to right lock takes 1.3 s)
+  rate: 5, // fastest change, in steer units per second (left lock to right lock takes 0.4 s)
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

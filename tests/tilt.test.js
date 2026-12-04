@@ -11,7 +11,7 @@ test('small turns do nothing, full lock is still reachable', () => {
   assert.equal(tiltTarget(TILT.full), 1);
   assert.equal(tiltTarget(-TILT.full - 20), -1);
   assert.ok(tiltTarget(20) < 0.1, `20 degrees gives ${tiltTarget(20)}`);
-  assert.ok(tiltTarget(40) < 0.4, `40 degrees gives ${tiltTarget(40)}`);
+  assert.ok(tiltTarget(40) < 0.5, `40 degrees gives ${tiltTarget(40)}`); // loosened 2026-12 after a real-phone "stiff" report (was < 0.4)
 });
 
 test('portrait is gentler than landscape for the same turn', () => {
