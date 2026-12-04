@@ -148,13 +148,14 @@ function hills(rand, L, hillCols = ['#a9a85a', '#b8a35a', '#9aa862', '#c2a964'],
   return new THREE.Mesh(mergeParts(parts), new THREE.MeshBasicMaterial({ vertexColors: true }));
 }
 
-// Distance from (x, z) to the nearest secret path (the straight part and the short
-// leads to the road), or Infinity when the track has none.
+// Distance from (x, z) to the nearest secret path (the short lead from the road, the
+// straight part and the curve back onto the road), or Infinity when the track has none.
 export function pathDistance(track, x, z) {
   let best = Infinity;
   for (const c of track.cuts ?? []) {
-    const e0 = pointAt(track, c.from, c.side * (track.half + 0.5)), e1 = pointAt(track, c.to, c.side * (track.half + 0.5));
-    for (const [ax, az, bx, bz] of [[e0.x, e0.z, c.ax, c.az], [c.ax, c.az, c.bx, c.bz], [c.bx, c.bz, e1.x, e1.z]]) {
+    const e0 = pointAt(track, c.from, c.side * (track.half + 0.5)), pts = [[e0.x, e0.z], [c.ax, c.az], ...c.bend.filter((p, i) => i % 4 === 0 || i === c.bend.length - 1)];
+    for (let k = 1; k < pts.length; k++) {
+      const [ax, az] = pts[k - 1], [bx, bz] = pts[k];
       const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
       best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
     }
@@ -203,7 +204,7 @@ function makeScatter(track, rand, group) {
   // Sight lines to each secret-path mouth: a clear disc at the kerb point and a clear lane from the
   // road 55 m back up to the arch, so trees and rocks never hide the arch from the approaching road.
   const sight = [];
-  for (const c of track.cuts ?? []) for (const [s0, ex, ez, dx, dz] of [[c.from, c.ax, c.az, Math.sin(c.h), Math.cos(c.h)], [c.to, c.bx, c.bz, -Math.sin(c.h), -Math.cos(c.h)]]) {
+  for (const c of track.cuts ?? []) for (const [s0, ex, ez, dx, dz] of [[c.from, c.ax, c.az, Math.sin(c.h), Math.cos(c.h)], [c.join, c.bx, c.bz, -Math.sin(c.h), -Math.cos(c.h)]]) {
     const kerb = pointAt(track, s0, c.side * (track.half + 0.5)), far = pointAt(track, s0 - 55, c.side * (track.half + 1));
     sight.push({ kx: kerb.x, kz: kerb.z, fx: far.x, fz: far.z, ax: ex + dx * 6.5, az: ez + dz * 6.5 });
   }

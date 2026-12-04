@@ -112,7 +112,10 @@ export const speedById = (id) => SPEEDS.find((x) => x.id === id) ?? SPEEDS.find(
 // half-width) toward that side. It is then carried along at a pace that
 // gains `gain` seconds on a kart that stays on the road (never slower than
 // `minSpeed` or faster than `speed`), so a path is a treat, not a must.
-export const SHORTCUT = { mouth: 9, lane: 0.5, gain: 0.5, minSpeed: 10, speed: 26 };
+// bend: metres of the straight path given over to the curve back onto the road;
+// merge: how far past the path's planned end (`to`, along the road) the curve joins the exit lane.
+// 30 and 40 keep the turn onto the road no sharper than the road's own bends.
+export const SHORTCUT = { mouth: 9, lane: 0.5, gain: 0.5, minSpeed: 10, speed: 26, bend: 30, merge: 40 };
 
 // Skill has a place even with guided steering and auto gas.
 // Rocket start: hold Brake during the countdown and let go within `window`

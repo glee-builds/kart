@@ -6,9 +6,10 @@
 // Track coordinates: s = metres along the lap (0..length), lat = metres to
 // the left of the centre line (negative = right).
 
-import { PHYS, SHORTCUT } from '../config.js';
+import { PHYS, SHORTCUT, ASSIST } from '../config.js';
 
 const STEP = 1; // target metres between samples
+const BEND_STEPS = 48; // points along the curve at the end of a secret path
 const SHOULDER = 3; // a secret path starts and ends this far outside the road edge
 
 function catmull(p0, p1, p2, p3, t) {
@@ -53,9 +54,11 @@ export function buildTrack(def) {
   // Ramps and secret paths, worked out once for the sim and the renderer.
   // ramps: { s, x, z, h } at the centre of the road.
   // cuts:  a straight path from (ax, az) beside the road at lap distance
-  //        `from` to (bx, bz) beside the road at `to`, `length` metres long,
-  //        heading `h`; `saved` is how many metres shorter than the road it is
-  //        and `speed` is how fast a kart is carried along it.
+  //        `from` toward the road at `to`, stopping at (bx, bz), `line` metres
+  //        long, heading `h`; then `bend`: a curve that crosses the road edge
+  //        at `join` and ends in the exit lane at lap distance `out`. `length` is the whole way,
+  //        `saved` how many metres shorter than the road it is and `speed` how
+  //        fast a kart is carried along it.
   track.ramps = (def.ramps || []).map((r) => ({ s: r.at * length, ...pointAt(track, r.at * length) }));
   // crossings: where a herd of animals walks across the road (see sim/crossing.js).
   track.crossings = (def.crossings || []).map((c) => ({ s: c.at * length, animal: c.animal }));
@@ -63,12 +66,25 @@ export function buildTrack(def) {
   // `style` is passed through for the renderer; the sim never reads it.
   track.tunnels = (def.tunnels || []).map((u) => ({ s0: u.from * length, s1: u.to * length, style: u.style }));
   track.cuts = (def.shortcuts || []).map((c) => {
-    const from = c.from * length, to = c.to * length, off = c.side * (track.half + SHOULDER);
-    const a = pointAt(track, from, off), b = pointAt(track, to, off), len = Math.hypot(b.x - a.x, b.z - a.z);
-    const road = lapDelta(track, to, from);
-    // Paced so the path gains SHORTCUT.gain seconds on the road, however much shorter it is.
-    const speed = Math.max(SHORTCUT.minSpeed, Math.min(SHORTCUT.speed, len / (road / PHYS.maxSpeed - SHORTCUT.gain)));
-    return { from, to, side: c.side, ax: a.x, az: a.z, bx: b.x, bz: b.z, length: len, h: Math.atan2(b.x - a.x, b.z - a.z), saved: road - len, speed };
+    const from = c.from * length, end = c.to * length, off = c.side * (track.half + SHOULDER);
+    const a = pointAt(track, from, off), b0 = pointAt(track, end, off), full = Math.hypot(b0.x - a.x, b0.z - a.z);
+    const h = Math.atan2(b0.x - a.x, b0.z - a.z), dx = Math.sin(h), dz = Math.cos(h);
+    // The straight line stops SHORTCUT.bend metres short of the road, then a curve carries the kart
+    // round onto the road, along it, in the lane guided steering keeps to (see exitBend).
+    const line = full - Math.min(SHORTCUT.bend, 0.6 * full), bx = a.x + dx * line, bz = a.z + dz * line;
+    const out = end + SHORTCUT.merge, bend = exitBend(track, bx, bz, h, out, c.side), arc = bend.at(-1)[3];
+    const road = lapDelta(track, out, from);
+    // Paced so the path gains SHORTCUT.gain seconds on the road, however much shorter it is. Round the
+    // curve the kart speeds back up toward road pace (see followPath), which this allows for.
+    const back = 0.9 * PHYS.maxSpeed, goal = road / PHYS.maxSpeed - SHORTCUT.gain;
+    const took = (v) => line / v + arc / Math.max(v, (v + back) / 2);
+    let lo = SHORTCUT.minSpeed, hi = SHORTCUT.speed;
+    for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (took(mid) > goal) lo = mid; else hi = mid; }
+    const speed = hi;
+    // `join` is where the curve crosses the road edge: the path's mouth on the road at that end.
+    const edge = bend.find((p) => Math.abs(locate(track, p[0], p[1]).lat) < track.half) ?? bend.at(-1);
+    const join = locate(track, edge[0], edge[1]).s;
+    return { from, to: end, join, out, side: c.side, ax: a.x, az: a.z, bx, bz, line, bend, length: line + arc, h, saved: road - line - arc, speed };
   });
   return track;
 }
@@ -130,4 +146,38 @@ export function lapDelta(track, s1, s0) {
   if (d > track.length / 2) d -= track.length;
   if (d < -track.length / 2) d += track.length;
   return d;
+}
+
+// The curve at the end of a secret path: from (x0, z0) heading h0 to the exit lane at lap
+// distance `out`, heading along the road. A cubic (Hermite) curve with long handles, so the
+// turn is spread along it rather than bunched at the end. Returns [x, z, heading, metres
+// from the start] at even steps of the curve parameter.
+export function exitBend(track, x0, z0, h0, out, side) {
+  const e = pointAt(track, out, side * ASSIST.laneLimit * track.half);
+  const d = 1.5 * Math.hypot(e.x - x0, e.z - z0), sx = Math.sin(h0) * d, sz = Math.cos(h0) * d, ex = Math.sin(e.h) * d, ez = Math.cos(e.h) * d;
+  const pts = [];
+  let run = 0;
+  for (let k = 0; k <= BEND_STEPS; k++) {
+    const u = k / BEND_STEPS, u2 = u * u, u3 = u2 * u;
+    const x = (2 * u3 - 3 * u2 + 1) * x0 + (u3 - 2 * u2 + u) * sx + (3 * u2 - 2 * u3) * e.x + (u3 - u2) * ex;
+    const z = (2 * u3 - 3 * u2 + 1) * z0 + (u3 - 2 * u2 + u) * sz + (3 * u2 - 2 * u3) * e.z + (u3 - u2) * ez;
+    const gx = (6 * u2 - 6 * u) * x0 + (3 * u2 - 4 * u + 1) * sx + (6 * u - 6 * u2) * e.x + (3 * u2 - 2 * u) * ex;
+    const gz = (6 * u2 - 6 * u) * z0 + (3 * u2 - 4 * u + 1) * sz + (6 * u - 6 * u2) * e.z + (3 * u2 - 2 * u) * ez;
+    if (k) run += Math.hypot(x - pts[k - 1][0], z - pts[k - 1][1]);
+    pts.push([x, z, Math.atan2(gx, gz), run]);
+  }
+  return pts;
+}
+
+// The point `m` metres along a bend from exitBend, with its heading.
+export function bendAt(bend, m) {
+  let lo = 0, hi = bend.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (bend[mid][3] <= m) lo = mid;
+    else hi = mid;
+  }
+  const p = bend[lo], q = bend[hi], f = Math.max(0, Math.min(1, (m - p[3]) / (q[3] - p[3] || 1)));
+  const dh = Math.atan2(Math.sin(q[2] - p[2]), Math.cos(q[2] - p[2]));
+  return { x: p[0] + (q[0] - p[0]) * f, z: p[1] + (q[1] - p[1]) * f, h: p[2] + dh * f };
 }
