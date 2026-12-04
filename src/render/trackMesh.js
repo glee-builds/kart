@@ -3,7 +3,7 @@
 // Every track gets a grass verge, a wooden fence and a wooden gate.
 import * as THREE from 'three';
 import { PHYS, RAMP } from '../config.js';
-import { pointAt, lapDelta } from '../sim/track.js';
+import { pointAt, lapDelta, locate, bendAt } from '../sim/track.js';
 import * as tex from './textures.js';
 import { look, mergeParts, xf, pathDistance } from './scenery.js';
 import { buildTrackside, findBends } from './worldlife.js';
@@ -127,7 +127,7 @@ function gaps(track, wallLat) {
     let any = false;
     for (const c of cuts) if (c.side === side) {
       any = true;
-      if (Math.abs(lapDelta(track, s, c.from)) < 7 || Math.abs(lapDelta(track, s, c.to)) < 7) return true;
+      if (Math.abs(lapDelta(track, s, c.from)) < 7 || Math.abs(lapDelta(track, s, c.join)) < 7) return true;
     }
     return any && pathDistance(track, x, z) < 4;
   };
@@ -274,10 +274,15 @@ function pathMeshes(track, T, L) {
   if (!cuts.length) return [];
   const half = track.half, ww = 3, rows = [], arches = [];
   for (const [k, c] of cuts.entries()) {
-    const e0 = pointAt(track, c.from, c.side * (half + 0.3)), e1 = pointAt(track, c.to, c.side * (half + 0.3));
-    // A worn patch runs 4 m out over the road shoulder at each end, fading into the tarmac.
-    const w0 = pointAt(track, c.from, c.side * (half - 3.7)), w1 = pointAt(track, c.to, c.side * (half - 3.7));
-    const pts = [[w0.x, w0.z], [e0.x, e0.z], [c.ax, c.az], [c.bx, c.bz], [e1.x, e1.z], [w1.x, w1.z]], fade = [0, 1, 1, 1, 1, 0], wide = [0.8, 1, 1, 1, 1, 0.8];
+    const e0 = pointAt(track, c.from, c.side * (half + 0.3));
+    // A worn patch runs 4 m out over the road shoulder at the entrance; at the exit the curve
+    // back onto the road (every 4th point of it) carries on 4 m past the road edge, fading into the tarmac.
+    const w0 = pointAt(track, c.from, c.side * (half - 3.7));
+    const bend = c.bend.filter((p, i) => i % 4 === 0), cross = bend.findIndex((p) => Math.abs(locate(track, p[0], p[1]).lat) < half);
+    const tail = bend.slice(0, cross < 0 ? bend.length : cross);
+    const last = bendAt(c.bend, (cross < 0 ? c.bend.at(-1) : bend[cross])[3] + 4);
+    const pts = [[w0.x, w0.z], [e0.x, e0.z], [c.ax, c.az], ...tail.map((p) => [p[0], p[1]]), [last.x, last.z]];
+    const fade = pts.map((_, i) => (i === 0 || i === pts.length - 1 ? 0 : 1)), wide = pts.map((_, i) => (i === 0 || i === pts.length - 1 ? 0.8 : 1));
     const dirs = pts.slice(1).map((q, i) => { const dx = q[0] - pts[i][0], dz = q[1] - pts[i][1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; });
     let dist = 0;
     pts.forEach((q, i) => {
@@ -375,7 +380,7 @@ function pathMeshes(track, T, L) {
     }
   };
   for (const c of cuts) {
-    for (const [s0, entry] of [[c.from, true], [c.to, false]]) {
+    for (const [s0, entry] of [[c.from, true], [c.join, false]]) {
       const lat = c.side * (half + 1.8), o = pointAt(track, s0, lat), t = pointAt(track, s0 + 1, lat);
       const fx = t.x - o.x, fz = t.z - o.z, fl = Math.hypot(fx, fz) || 1, ox = c.side * fz / fl, oz = -c.side * fx / fl; // along the road, and out toward the path
       for (const d of [-3.8, 3.8]) mark(o.x + (fx / fl) * d, o.z + (fz / fl) * d, 0);

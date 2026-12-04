@@ -7,7 +7,7 @@
 <body>
 <canvas id="c"></canvas>
 <script type="module">
-import { buildTrack, pointAt, gridSlot } from '../src/sim/track.js';
+import { buildTrack, pointAt, gridSlot, bendAt } from '../src/sim/track.js';
 import def from '../src/tracks/savanna-loop.js';
 import { createRenderer } from '../src/render/renderer.js';
 import { createPreview } from '../src/render/preview.js';
@@ -50,12 +50,13 @@ if (q.has('preview')) {
         name, isMe: i === me, holding: i === me && !!q.get('hold'), item: q.get('hold') || null, slow: i === 0 || q.has('slow') && i === me ? 2 : 0, place: i + 1, offroad: false, boost: i === 0 ? (q.has('mega') ? 3 : 1) : 0, bubble: i === 1 ? 5 : 0, comet: i === 2 ? 3 : 0,
         spin: i === 1 && Math.floor(t) % 4 === 2 ? 0.8 : 0, finished: false, draft: i === me ? Number(q.get('draft') || 0) : 0 };
     });
-    // Fixed scene for screenshots: ?at=lap fraction &lat=metres &air=0..1 (share of the hop left) &cut=0..1 (along the path)
+    // Fixed scene for screenshots: ?at=lap fraction &lat=metres &air=0..1 (share of the hop left) &cut=0..1 (along the path, curve included)
     if (q.has('at') || q.has('cut')) {
       const me = karts[N - 1], L = track.length;
       if (q.has('cut')) {
         const k = track.cuts[Number(q.get('ci') || 0)], f = Number(q.get('cut'));
-        me.x = k.ax + (k.bx - k.ax) * f; me.z = k.az + (k.bz - k.az) * f; me.h = k.h; me.cut = Number(q.get('ci') || 0); me.v = 26; me.steer = 0;
+        const m = f * k.length, p = m <= k.line ? { x: k.ax + (k.bx - k.ax) * (m / k.line), z: k.az + (k.bz - k.az) * (m / k.line), h: k.h } : bendAt(k.bend, m - k.line); // f runs along the whole way, curve included
+        me.x = p.x; me.z = p.z; me.h = p.h; me.cut = Number(q.get('ci') || 0); me.v = 26; me.steer = 0;
       } else {
         const p = pointAt(track, Number(q.get('at')) * L, Number(q.get('lat') || 0)), p2 = pointAt(track, Number(q.get('at')) * L + 1, Number(q.get('lat') || 0));
         me.x = p.x; me.z = p.z; me.h = Math.atan2(p2.x - p.x, p2.z - p.z); me.steer = 0;

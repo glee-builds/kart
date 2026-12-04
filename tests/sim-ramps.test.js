@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ASSIST } from '../src/config.js';
 import { buildTrack, pointAt, lapDelta } from '../src/sim/track.js';
 import base from '../src/tracks/savanna-loop.js';
 import { stepKart, makeKart, kartSpec } from '../src/sim/kart.js';
@@ -117,10 +118,12 @@ test('on a path, progress only rises and equals the road distance at the exit', 
   assert.equal(secrets, 1);
   assert.ok(onPath > 30);
   assert.equal(k.cut, -1);
-  assert.ok(Math.abs(k.prog - (p0 + lapDelta(track, c.to, s0))) < 1e-6);
-  assert.ok(Math.abs(k.s - c.to) < 1e-6);
-  assert.ok(Math.abs(k.lat - c.side * track.half) < 1e-6);
-  assert.ok(Math.abs(k.v - c.speed) < 1e-6 && c.speed >= SHORTCUT.minSpeed && c.speed <= SHORTCUT.speed);
+  assert.ok(Math.abs(k.prog - (p0 + lapDelta(track, c.out, s0))) < 1e-6);
+  assert.ok(Math.abs(k.s - c.out) < 1e-6);
+  // It comes back inside the road, in the lane guided steering keeps to, and back up near road pace.
+  assert.ok(Math.abs(k.lat - c.side * ASSIST.laneLimit * track.half) < 1e-6, `lat ${k.lat}`);
+  assert.ok(c.speed >= SHORTCUT.minSpeed && c.speed <= SHORTCUT.speed);
+  assert.ok(k.v >= c.speed - 1e-6 && k.v <= 0.9 * spec({}).maxSpeed + 1e-6, `v ${k.v}`);
   // Guided steering carries on without a swerve: heading along the road.
   const sp = spec({ assist: true, autoGas: true });
   let maxSteer = 0;
@@ -131,7 +134,7 @@ test('on a path, progress only rises and equals the road distance at the exit', 
 
 test('the path saves a little time over staying on the road, and only a little', () => {
   const c = track.cuts[0], sp = { ...spec({ assist: true, autoGas: true }), noSlide: true }; // the corner slide's boost would blur the comparison
-  const goal = (k0) => k0.prog + lapDelta(track, c.to, k0.s) + 40;
+  const goal = (k0) => k0.prog + lapDelta(track, c.out, k0.s) + 40;
   const time = (k, lane) => {
     const g = goal(k); let t = 0;
     k.lane = lane;

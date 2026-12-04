@@ -95,14 +95,14 @@ export function checkTrack(def) {
     const c = track.cuts[k], tag = `shortcut ${k}`;
     info.saved.push(c.saved);
     if (!(c.saved >= LIMITS.cutMin && c.saved <= LIMITS.cutMax)) err(`${tag} saves ${c.saved.toFixed(0)} m, want ${LIMITS.cutMin} to ${LIMITS.cutMax}`);
-    for (const [end, s] of [['entrance', c.from], ['exit', c.to]]) {
-      const rad = minRadiusOver(track, s - 15, s + 15);
+    for (const [end, s, r] of [['entrance', c.from, 15], ['exit', c.to, 15], ['merge', c.out, 5]]) { // merge: where the curve hands the kart back
+      const rad = minRadiusOver(track, s - r, s + r);
       if (rad < LIMITS.cutEnds) err(`${tag} ${end} at ${s.toFixed(0)} m is on a sharp bend (radius ${rad.toFixed(0)} m, want ${LIMITS.cutEnds}+)`);
     }
     const clear = half + PHYS.wallMargin + LIMITS.cutClear;
     let worstD = Infinity, worstAt = 0;
-    for (let m = LIMITS.cutEdge; m <= c.length - LIMITS.cutEdge; m += 1) {
-      const x = c.ax + (c.bx - c.ax) * (m / c.length), z = c.az + (c.bz - c.az) * (m / c.length);
+    for (let m = LIMITS.cutEdge; m <= c.line; m += 1) { // the straight part: the curve at its end is meant to reach the road
+      const x = c.ax + (c.bx - c.ax) * (m / c.line), z = c.az + (c.bz - c.az) * (m / c.line);
       for (let i = 0; i < track.n; i++) {
         const d = Math.hypot(x - track.px[i], z - track.pz[i]);
         if (d < worstD) (worstD = d), (worstAt = m);
@@ -131,7 +131,7 @@ export function checkTrack(def) {
   }
   // Animal crossings stay clear of secret path ends, so a herd never stands in a mouth.
   (def.crossings || []).forEach((x, k) => {
-    for (const c of track.cuts) for (const e of [c.from, c.to]) {
+    for (const c of track.cuts) for (const e of [c.from, c.join, c.out]) {
       const g = lapGap(L, x.at * L, e);
       if (g < LIMITS.gap) err(`crossing ${k} is ${g.toFixed(0)} m from a secret path end, want ${LIMITS.gap} m`);
     }
@@ -144,7 +144,7 @@ export function checkTrack(def) {
     if (!TUNNEL_STYLES.includes(u.style)) err(`tunnel ${k} has style ${u.style}, want one of ${TUNNEL_STYLES.join(', ')}`);
     if (len < LIMITS.tunnelMin || len > LIMITS.tunnelMax) err(`tunnel ${k} is ${len.toFixed(0)} m long, want ${LIMITS.tunnelMin} to ${LIMITS.tunnelMax}`);
     const inside = (s) => { const d = ((s - s0) % L + L) % L; return d > L - LIMITS.tunnelClear || d < len + LIMITS.tunnelClear; };
-    const marks = [...things, { what: 'the start line', s: 0 }, ...track.cuts.flatMap((c, i) => [{ what: `shortcut ${i} entrance`, s: c.from }, { what: `shortcut ${i} exit`, s: c.to }])];
+    const marks = [...things, { what: 'the start line', s: 0 }, ...track.cuts.flatMap((c, i) => [{ what: `shortcut ${i} entrance`, s: c.from }, { what: `shortcut ${i} exit`, s: c.join }])];
     for (const m of marks) if (inside(m.s)) err(`tunnel ${k} (${s0.toFixed(0)} m to ${(s0 + len).toFixed(0)} m) has ${m.what} at ${m.s.toFixed(0)} m inside or within ${LIMITS.tunnelClear} m of it`);
   });
   return { errors, info, track };
@@ -179,7 +179,7 @@ function svgOf(track) {
     const a = pointAt(track, r.s, half), b = pointAt(track, r.s, -half);
     parts.push(`<line x1="${(a.x - x0).toFixed(1)}" y1="${(z1 - a.z).toFixed(1)}" x2="${(b.x - x0).toFixed(1)}" y2="${(z1 - b.z).toFixed(1)}" stroke="#d6249f" stroke-width="4"/>`);
   });
-  track.cuts.forEach((c) => parts.push(`<line x1="${(c.ax - x0).toFixed(1)}" y1="${(z1 - c.az).toFixed(1)}" x2="${(c.bx - x0).toFixed(1)}" y2="${(z1 - c.bz).toFixed(1)}" stroke="#1a8a2a" stroke-width="3" stroke-dasharray="6 3"/>`));
+  track.cuts.forEach((c) => parts.push(`<polyline points="${[[c.ax, c.az], ...c.bend].map((p) => `${(p[0] - x0).toFixed(1)},${(z1 - p[1]).toFixed(1)}`).join(' ')}" fill="none" stroke="#1a8a2a" stroke-width="3" stroke-dasharray="6 3"/>`));
   const a = pointAt(track, 0, half), b = pointAt(track, 0, -half);
   parts.push(`<line x1="${(a.x - x0).toFixed(1)}" y1="${(z1 - a.z).toFixed(1)}" x2="${(b.x - x0).toFixed(1)}" y2="${(z1 - b.z).toFixed(1)}" stroke="#000" stroke-width="4"/>`);
   parts.push(`<text x="10" y="24" font-size="11" font-family="sans-serif">${def.name} (${L.toFixed(0)} m)  blue=boost  gold=items  pink=ramp  green=secret path</text>`);

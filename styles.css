@@ -1,3 +1,6 @@
+/* iPhone Safari enlarges some text on its own (most of all sideways), which blew up the settings switches. Keep every size as written. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
 /* Safari Sprint: sunny safari look. Everything sits over a bright 3D scene, so panels are solid
    cream or deep green with dark or light text, and big text carries a dark outline. */
 :root {
@@ -908,3 +911,12 @@ html, body { height: 100%; }
   .results .card.many .rrow { min-height: 34px; }
 }
 .preview .fallback i { width: auto; height: 82%; aspect-ratio: 1; }
+
+/* Title screen settings: Guided steering and Auto accelerate sit side by side as compact switches
+   (they had grown to two full-width rows on some phones). Still 48 px tall to tap; the switch shows the state. */
+.title .grid2 .toggle { grid-column: auto; min-height: 48px; padding: 6px 10px; gap: 6px; font-size: 14px; line-height: 1.15; }
+.title .grid2 .toggle .st { display: none; }
+.title .grid2 .toggle .sw { width: 44px; height: 24px; }
+.title .grid2 .toggle .sw::after { top: 3px; left: 3px; width: 18px; height: 18px; }
+.title .grid2 .toggle[aria-checked="true"] .sw::after { transform: translateX(20px); }
+.title .grid2 > .seg, .title .grid2 > .field { min-height: 48px; font-size: 15px; }
