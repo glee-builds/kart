@@ -683,5 +683,7 @@ export function createRenderer(canvas) {
     };
   }
   resize();
-  return { setTrack, setLook, render, resize, dispose, event };
+  // For the ?fps readout: the quality level in use and what the last frame drew.
+  const stats = () => ({ level, rich: !!richFor(track), calls: gl.info.render.calls, triangles: gl.info.render.triangles });
+  return { setTrack, setLook, render, resize, dispose, event, stats };
 }

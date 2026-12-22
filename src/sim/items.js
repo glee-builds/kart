@@ -202,6 +202,15 @@ export function stepItems(race, inputs, dt) {
   for (let i = 0; i < karts.length; i++) {
     for (let j = i + 1; j < karts.length; j++) {
       const a = karts[i], b = karts[j];
+      if (a.cut >= 0 && a.cut === b.cut) { // on the same secret path: just make room, no bump and no lost speed
+        const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), gap = PHYS.kartRadius * 1.5;
+        if (d < gap) {
+          const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, push = Math.min(gap - d, 3 * dt) / 2;
+          a.x -= nx * push; a.z -= nz * push;
+          b.x += nx * push; b.z += nz * push;
+        }
+        continue;
+      }
       if (a.air > 0 || b.air > 0 || a.cut >= 0 || b.cut >= 0 || a.ride >= 0 || b.ride >= 0) continue; // nobody to bump up there
       const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
       if (d >= dmin) continue;

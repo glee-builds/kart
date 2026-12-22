@@ -199,7 +199,24 @@ function frame(now) {
     requestAnimationFrame(frame); // one bad frame must not stop the game
   }
 }
+// ?fps in the address shows a small readout: frames a second (averaged over a second), the slowest frame in
+// that second, the picture quality the game settled on, and how much was drawn. For checking a real device.
+let fpsBox = null, fpsN = 0, fpsMs = 0, fpsWorst = 0;
+if (new URLSearchParams(location.search).has('fps')) {
+  fpsBox = document.createElement('div');
+  fpsBox.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom, 0px));z-index:50;padding:3px 8px;border-radius:8px;background:rgba(0,0,0,.72);color:#fff;font:600 12px/1.3 ui-monospace,Menlo,monospace;white-space:nowrap;pointer-events:none';
+  document.body.appendChild(fpsBox);
+}
+function showFps(ms) {
+  fpsN++; fpsMs += ms; fpsWorst = Math.max(fpsWorst, ms);
+  if (fpsMs < 1000) return;
+  const s = renderer.stats();
+  fpsBox.textContent = `${Math.round((fpsN * 1000) / fpsMs)} fps  worst ${Math.round(fpsWorst)} ms  ${s.level}${s.rich ? ' rich' : ''}  ${Math.round(s.triangles / 1000)}k tris  ${s.calls} draws`;
+  fpsN = fpsMs = fpsWorst = 0;
+}
+
 function tick(now) {
+  if (fpsBox && last) showFps(now - last);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   let view = idleView;

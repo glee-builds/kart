@@ -17,6 +17,9 @@ const WALL_SCRUB = 0.97; // speed kept after sliding along the barrier
 const TAKEOFF = 8; // m/s needed to leave a ramp
 const AIR_TURN = 0.4; // share of the steering that works in the air
 const PATH_EASE = 2.5; // per second: how fast a kart settles onto a secret path
+// A secret path is wide enough for karts to run side by side: a kart keeps the side it came in on, the
+// player's steering slides it across, and nothing puts it further than PATH_HALF metres from the middle.
+export const PATH_HALF = 2.2, PATH_STEER = 4; // metres; metres a second at full steer
 // A path hands the kart back inside the road, in the lane guided steering keeps to, so there is no swerve
 // after it, and back up to road pace, so there is no lurch (see followPath).
 const exitLat = (c, track) => c.side * ASSIST.laneLimit * track.half;
@@ -112,12 +115,18 @@ const lapOf = (kart, track, spec) => clamp(Math.floor(kart.prog / track.length) 
 
 // On a secret path the kart is carried along the straight line and then round the curve back onto
 // the road (track.js), input ignored. Progress runs from where it entered to the road distance at the exit.
-function followPath(kart, track, spec, dt) {
+function followPath(kart, track, spec, dt, steer = 0) {
   const c = track.cuts[kart.cut], dx = Math.sin(c.h), dz = Math.cos(c.h);
+  // How far right of the path's middle the kart is now (read from its position, so a push from
+  // another kart on the path counts), before it moves on.
+  let w;
+  if (kart.cutT <= c.line) w = (kart.x - c.ax) * dz - (kart.z - c.az) * dx;
+  else { const p0 = bendAt(c.bend, kart.cutT - c.line); w = (kart.x - p0.x) * Math.cos(p0.h) - (kart.z - p0.z) * Math.sin(p0.h); }
   kart.steer -= kart.steer * Math.min(1, spec.steerResponse * dt);
   const pace = c.speed * (spec.pace ?? 1); // the path's pace sets the time it saves (see track.js), scaled with the speed class
   const ease = smooth(clamp((kart.cutT - c.line) / (c.length - c.line), 0, 1));
-  kart.v = pace + Math.max(0, 0.9 * spec.maxSpeed - pace) * ease; // round the curve, back up toward road pace
+  const want = pace + Math.max(0, 0.9 * spec.maxSpeed - pace) * ease; // round the curve, back up toward road pace
+  kart.v += (want - kart.v) * Math.min(1, 6 * dt); // eased, so coming onto the path is not a jolt
   kart.cutT += kart.v * dt;
   const before = kart.s;
   if (kart.cutT >= c.length) { // back on the road, in the exit lane, heading along it
@@ -129,15 +138,19 @@ function followPath(kart, track, spec, dt) {
     const along = kart.cutT < 0 ? c.from + kart.cutT : c.from + lapDelta(track, c.out, c.from) * (kart.cutT / c.length);
     const s = ((along % track.length) + track.length) % track.length;
     if (lapDelta(track, s, before) > 0) kart.s = s; // never backwards, so progress adds up exactly
-    // The sideways offset from where the kart came in fades out on the straight...
-    const w = ((kart.x - c.ax) * dz - (kart.z - c.az) * dx) * Math.exp(-PATH_EASE * dt);
+    // Steering slides the kart across the path. Outside its width (a kart coming in from the road) the
+    // offset eases back in; round the curve the room narrows to nothing, so every kart leaves on the
+    // curve itself and its heading carries straight onto the road.
+    w += steer * PATH_STEER * dt;
+    const room = PATH_HALF * (1 - ease);
+    if (Math.abs(w) > room) w = Math.sign(w) * Math.max(room, Math.abs(w) * Math.exp(-PATH_EASE * dt) - 8 * ease * dt);
     if (kart.cutT <= c.line) {
       kart.x = c.ax + dx * kart.cutT + dz * w;
       kart.z = c.az + dz * kart.cutT - dx * w;
       kart.h += wrap(c.h - kart.h) * Math.min(1, 2.5 * dt); // turns in smoothly
-    } else { // ...and the curve is followed exactly, so its heading carries straight onto the road
+    } else {
       const p = bendAt(c.bend, kart.cutT - c.line);
-      Object.assign(kart, { x: p.x, z: p.z, h: kart.h + wrap(p.h - kart.h) });
+      Object.assign(kart, { x: p.x + Math.cos(p.h) * w, z: p.z - Math.sin(p.h) * w, h: kart.h + wrap(p.h - kart.h) });
     }
     kart.lat = c.side * track.half;
     kart.hint = pointAt(track, kart.s).i;
@@ -233,7 +246,7 @@ export function stepKart(kart, input, track, spec, dt) {
   const brakeDown = !!(input && input.brake), press = brakeDown && !kart.bk;
   kart.bk = brakeDown ? 1 : 0;
   if (flying && kart.air > 0 && press && !kart.trick) { kart.trick = 1; out.trick = true; }
-  if (kart.cut >= 0) { dropSlide(kart); followPath(kart, track, spec, dt); return out; }
+  if (kart.cut >= 0) { dropSlide(kart); followPath(kart, track, spec, dt, clamp(input?.steer ?? 0, -1, 1)); return out; }
   if (kart.ride >= 0) { dropSlide(kart); followRide(kart, track, spec, dt); return out; }
   const s0 = kart.s; // road distance before this step, to see a ride's start passed
   let inp = driverInput(kart, input || NEUTRAL, track, spec, dt);
