@@ -9,6 +9,7 @@ import { rideLift } from './rideMath.js';
 import { makeRain } from './rain.js';
 import { buildCrossings } from './animals.js';
 import { buildKart } from './models.js';
+import { RICH_TRACK } from './rich.js';
 import { createCamera } from './camera.js';
 import { spinStep, trickStep } from './spin.js';
 import { makeFruit } from './fruit.js';
@@ -57,6 +58,9 @@ export function createRenderer(canvas) {
   let track = null, trackMesh = null, scenery = null, tunnels = null, crossings = null, rides = null;
   const karts = new Map(), boxes = new Map(), hazards = new Map();
   let clock = 0, w = 0, h = 0, meId = null;
+  // The ?look=rich test: the loaded models, used only while the track is Savanna Loop.
+  let rich = null;
+  const richFor = (t) => (rich && t?.def?.id === RICH_TRACK ? rich : undefined);
 
   function resize() {
     const cw = canvas.clientWidth || canvas.width, ch = canvas.clientHeight || canvas.height;
@@ -124,7 +128,7 @@ export function createRenderer(canvas) {
     for (const o of [trackMesh, scenery, tunnels, crossings, rides]) if (o) (scene.remove(o.group), o.dispose());
     track = t;
     trackMesh = buildTrackMesh(t);
-    scenery = buildScenery(t);
+    scenery = buildScenery(t, richFor(t));
     tunnels = buildTunnels(t);
     crossings = buildCrossings(t);
     rides = buildRides(t);
@@ -158,9 +162,24 @@ export function createRenderer(canvas) {
     resize();
   }
 
+  // Swaps in the rich models: karts are rebuilt on the next frame, scenery now.
+  function setLook(lib) {
+    rich = lib;
+    for (const r of karts.values()) dropRig(r);
+    karts.clear();
+    if (!track) return;
+    scene.remove(scenery.group);
+    scenery.dispose();
+    scenery = buildScenery(track, richFor(track));
+    scene.add(scenery.group);
+    scenery.setQuality(level);
+    trackAt = performance.now(); // the rebuild hitch is not a slow device
+    resetWindow(trackAt);
+  }
+
   // ------------------------------------------------------------- karts
   function makeRig(k) {
-    const root = buildKart(k.racer, k.kartId);
+    const root = buildKart(k.racer, k.kartId, richFor(track));
     const bubble = fx.makeBubble();
     root.add(bubble);
     scene.add(root);
@@ -401,8 +420,12 @@ export function createRenderer(canvas) {
     const lookAt = -k.steer * 0.55 + r.slideYaw * 0.6;
     r.headYaw += (lookAt - r.headYaw) * ease(7, dt);
     r.headRoll += (-k.steer * 0.14 - r.headRoll) * ease(6, dt);
-    r.bounceV += (-r.bounce * 230 - r.bounceV * 15) * dt;
-    r.bounce += r.bounceV * dt;
+    // The spring is stepped in small pieces: in one big step (a slow frame) it overshoots and the head flies off.
+    for (let left = Math.min(dt, 0.25); left > 0; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      r.bounceV += (-r.bounce * 230 - r.bounceV * 15) * h;
+      r.bounce += r.bounceV * h;
+    }
     u.head.rotation.y = r.headYaw;
     u.head.rotation.z = r.headRoll;
     u.head.position.y = 0.62 + r.bounce * 0.1 + Math.sin(clock * 3.1 + r.phase) * 0.006;
@@ -660,5 +683,5 @@ export function createRenderer(canvas) {
     };
   }
   resize();
-  return { setTrack, render, resize, dispose, event };
+  return { setTrack, setLook, render, resize, dispose, event };
 }

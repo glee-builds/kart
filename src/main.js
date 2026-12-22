@@ -3,6 +3,7 @@
 
 import { createSession } from './net/session.js';
 import { createRenderer } from './render/renderer.js';
+import { richWanted, loadRich, RICH_TRACK } from './render/rich.js';
 import { createMenus } from './ui/menus.js';
 import { createHud } from './ui/hud.js';
 import { createControls } from './input/controls.js';
@@ -31,6 +32,18 @@ const backdropFor = (id) => { const d = trackById(id); if (!backdrops.has(d.id))
 const backdrop = backdropFor();
 renderer.setTrack(backdrop);
 const idleView = { phase: 'lobby', time: 0, laps: 0, track: backdrop, karts: [], me: null, boxes: [], hazards: [] };
+
+// The opt-in rich look test (?look=rich). The models load in the background; the game plays meanwhile,
+// and stays classic if they cannot be fetched.
+let richNote = false; // still owed to the player, shown once in the first race after the models are in
+if (richWanted()) {
+  loadRich().then((lib) => {
+    renderer.setLook(lib);
+    richNote = true;
+    window.__richStats = lib.stats; // test hooks
+    window.__richReady = true;
+  }).catch((err) => console.warn('Rich look not loaded, keeping the classic look:', err));
+}
 
 const menus = createMenus(ui, {
   onSolo: (profile) => open({ mode: 'solo', profile }),
@@ -200,6 +213,10 @@ function tick(now) {
     if (view.track !== shownTrack) renderer.setTrack((shownTrack = view.track));
     hud.update(view);
     watchRun(view);
+    if (richNote && racing) {
+      richNote = false;
+      hud.toast(view.track?.def?.id === RICH_TRACK ? 'Rich look test is on (Savanna Loop only)' : 'Rich look test: Savanna Loop only', 4500);
+    }
     const me = view.me;
     // In the air, before the trick is done, the Brake button reads "Trick!" (all three may be missing until the sim has them).
     controls.setTrick(racing && me?.air > 0 && me.trick !== 1);

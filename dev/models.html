@@ -5,11 +5,14 @@
 <body><script type="module">
 // One kart: ?r=racer&k=kart&az=200&el=18&d=7.5. A sheet: ?sheet=karts (the six shapes) or ?sheet=racers (the eight racers
 // on one kart) or ?sheet=back (all eight racers from behind, like the chase camera). ?w=&h= set the canvas size.
+// Add &look=rich to any of them for the Blender-made karts and drivers.
 // Switches for the life of a kart: ?steer=-1..1 (head and lean), ?squash=0..1 (a landing), ?flame=1 (exhaust), ?night=1.
 import * as THREE from 'three';
 import { buildKart } from '../src/render/models.js';
 import { RACERS, KARTS } from '../src/config.js';
+import { richWanted, loadRich } from '../src/render/rich.js';
 const q = new URLSearchParams(location.search);
+const lib = richWanted() ? await loadRich() : undefined;
 const W = Number(q.get('w') || 640), H = Number(q.get('h') || 480), night = q.has('night');
 const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 gl.setSize(W, H); document.body.appendChild(gl.domElement);
@@ -19,9 +22,9 @@ scene.add(new THREE.HemisphereLight(night ? '#b8c4ff' : '#ffffff', night ? '#8a8
 const sun = new THREE.DirectionalLight(night ? '#cfd8ff' : '#fff', night ? 1.4 : 2); sun.position.set(-3, 6, 4); scene.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: night ? '#5a5870' : '#6f8f50' })); scene.add(ground);
 const sheet = q.get('sheet'), karts = [];
-const add = (r, k, x, z, ry) => { const m = buildKart(r, k); m.position.set(x, 0, z); m.rotation.y = ry; scene.add(m); karts.push(m); return m; };
+const add = (r, k, x, z, ry) => { const m = buildKart(r, k, lib); m.position.set(x, 0, z); m.rotation.y = ry; scene.add(m); karts.push(m); return m; };
 const steer = Number(q.get('steer') || 0);
-if (sheet === 'karts') KARTS.forEach((k, i) => add(RACERS[i].id, k.id, (i % 3 - 1) * 4.4, i < 3 ? -2.6 : 2.6, 2.6));
+if (sheet === 'karts') KARTS.forEach((k, i) => add(RACERS[i % RACERS.length].id, k.id, (i % 3 - 1) * 4.4, (Math.floor(i / 3) - 1) * 4.4, 2.6));
 else if (sheet === 'racers' || sheet === 'back') RACERS.forEach((r, i) => add(r.id, q.get('k') || KARTS[i % 6].id, (i % 4 - 1.5) * 3.6, i < 4 ? -3.2 : 3.2, sheet === 'back' ? 0 : 2.6));
 else add(q.get('r') || 'giraffe', q.get('k') || 'jeep', 0, 0, 0);
 for (const m of karts) {

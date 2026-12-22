@@ -669,10 +669,22 @@ function finishBody(g, c, info, ret) {
   }
 }
 
+// Exhaust flame: a hot orange outer cone, a yellow middle and a white-hot core, longer than a plain cone.
+function flameGeometry() {
+  const fl = new THREE.Group();
+  const cone3 = (r, h, col, z0) => part(fl, cone(r, h, 10).rotateX(-Math.PI / 2).translate(0, 0, -h / 2 + z0), mat(col));
+  const f1 = cone3(0.42, 2.3, '#ff4d1f', 0), f2 = cone3(0.3, 1.7, '#ffa21f', 0.02), f3 = cone3(0.18, 1.2, '#fff4b0', 0.04), f4 = cone3(0.09, 0.8, '#ffffff', 0.05);
+  fl.updateMatrixWorld(true);
+  return mergeMeshes([f1, f2, f3, f4], fl, { shade: false });
+}
+
 const templates = new Map(); // racer|kart -> baked geometry and layout
-function bake(racerId, kartId) {
+const teamColors = (racerId) => {
   const racer = RACERS.find((r) => r.id === racerId);
-  const c = { color: racer?.color ?? '#9aa4c8', accent: racer?.accent ?? '#e6eaff' };
+  return { color: racer?.color ?? '#9aa4c8', accent: racer?.accent ?? '#e6eaff' };
+};
+function bake(racerId, kartId) {
+  const c = teamColors(racerId);
   const shape = KARTS.find((k) => k.id === kartId)?.shape;
   const body = BODIES[shape] ?? BODIES.leaf;
   const root = new THREE.Group(), spinner = new THREE.Group(), tilt = new THREE.Group();
@@ -709,24 +721,24 @@ function bake(racerId, kartId) {
   // Head: built around the neck, with the big-head growth applied smoothly from the shoulders up.
   const headGeo = mergeMeshes(headMeshes, pivot, { deform: (v) => { const k = headScale(v.y + NECK[1], HEAD_GROW, 0.5, 0.95); v.multiplyScalar(k); } });
 
-  // Exhaust flame: a hot orange outer cone, a yellow middle and a white-hot core, longer than a plain cone.
-  const fl = new THREE.Group();
-  const cone3 = (r, h, col, z0) => part(fl, cone(r, h, 10).rotateX(-Math.PI / 2).translate(0, 0, -h / 2 + z0), mat(col));
-  const f1 = cone3(0.42, 2.3, '#ff4d1f', 0), f2 = cone3(0.3, 1.7, '#ffa21f', 0.02), f3 = cone3(0.18, 1.2, '#fff4b0', 0.04), f4 = cone3(0.09, 0.8, '#ffffff', 0.05);
-  fl.updateMatrixWorld(true);
-  const flameGeo = mergeMeshes([f1, f2, f3, f4], fl, { shade: false });
   const rear = info.wheelSpec.reduce((a, b) => (b[1] < a[1] ? b : a));
-  return { seat, exhaust, bodyGeo, headGeo, wheels, flameGeo, rear: { x: rear[0], z: rear[1], r: rear[2] } };
+  return { seat, exhaust, bodyGeo, headGeo, wheels, flameGeo: flameGeometry(), rear: { x: rear[0], z: rear[1], r: rear[2] } };
 }
 
 // ---------------------------------------------------------------- public
 // userData: wheels [{pivot, roll, r, steers}], spinner, tilt, flame (group, toggled and scaled by the
 // renderer), outer (the flame's mesh), driver (the seat group), head (the neck pivot, turns into corners),
 // exhaust and rear (where sparks and flames start), bodyTop.
-export function buildKart(racerId, kartId) {
-  const key = racerId + '|' + kartId;
-  if (!templates.has(key)) templates.set(key, bake(racerId, kartId));
-  const t = templates.get(key);
+// `lib` (from rich.js, the ?look=rich test) builds the kart from the Blender models instead, same userData.
+function templateFor(racerId, kartId, lib) {
+  const cache = lib ? lib.templates : templates, key = racerId + '|' + kartId;
+  if (!cache.has(key)) cache.set(key, lib
+    ? { ...lib.kartTemplate(racerId, kartId, { colors: teamColors(racerId), neck: NECK, driverScale: DRIVER_SCALE }), flameGeo: flameGeometry() }
+    : bake(racerId, kartId));
+  return cache.get(key);
+}
+export function buildKart(racerId, kartId, lib) {
+  const t = templateFor(racerId, kartId, lib);
   const root = new THREE.Group(), spinner = new THREE.Group(), tilt = new THREE.Group();
   root.add(spinner);
   spinner.add(tilt);
