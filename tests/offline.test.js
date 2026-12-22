@@ -36,10 +36,14 @@ function jsFiles(dir) {
   });
 }
 
-function check(from, spec) {
+// `online` marks a dynamic import(): it may point into rich/, the opt-in extras of the ?look=rich test.
+// Those are left out of the offline list on purpose, so players who never use the flag never download
+// them; they are only fetched when asked for, and the game carries on without them.
+function check(from, spec, online = false) {
   if (!/^(\.|\/)/.test(spec)) return; // bare names (such as "three") go through the import map
   assert.ok(!spec.startsWith('/'), `${from} uses an absolute path ${spec}`);
   const target = './' + relative(ROOT, resolve(dirname(from), spec)).split(sep).join('/');
+  if (online && target.startsWith('./rich/')) return;
   assert.ok(listed.has(target), `${relative(ROOT, from)} loads ${spec} (${target}) which is not in sw.js. Run npm run stamp`);
 }
 
@@ -47,8 +51,13 @@ test('every relative import under src and vendor is a listed file', () => {
   const re = /(?:\bfrom\s*|\bimport\s*\(?\s*|^\s*import\s+)['"]([^'"]+)['"]/gm;
   for (const file of [...jsFiles(join(ROOT, 'src')), ...jsFiles(join(ROOT, 'vendor'))]) {
     const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(re)) check(file, m[1]);
+    for (const m of text.matchAll(re)) check(file, m[1], /^import\s*\(/.test(m[0]));
   }
+});
+
+test('the rich look extras are never in the offline list or the page', () => {
+  assert.deepEqual([...listed].filter((f) => f.startsWith('./rich/')), []);
+  assert.doesNotMatch(readFileSync(join(ROOT, 'index.html'), 'utf8'), /(?:\.\/|["'\/])rich\//);
 });
 
 test('every href and src in index.html is a listed file', () => {

@@ -120,6 +120,10 @@ Every screen works upright (portrait) and sideways. `styles.css` has the landsca
 
 The exit button (and Escape) opens the "Leave the race?" sheet; the race does not pause. "Leave race" calls `session.close()` and shows the title. A guest who leaves is replaced by a computer racer on the host; a host who leaves sends `closed`, so guests land on the title with "The host left, so the race is over." A host racing with others also gets "Back to the lobby" (`session.toLobby()`), which takes everyone back.
 
+## The rich look test
+
+`?look=rich` draws Savanna Loop with models from `rich/models/`. `main.js` calls `loadRich()` (`render/rich.js`) in the background and hands the result to `renderer.setLook(lib)`, which rebuilds the karts and the scenery. `buildKart(racer, kart, lib)` and `buildScenery(track, lib)` keep the same output shape with or without it, so nothing else has to know. Without the flag, `richWanted()` is the only code that runs. Details: `docs/rich-look.md`.
+
 ## Adding things
 
 - **A track:** copy `src/tracks/savanna-loop.js`, edit, add to `src/tracks/index.js`. A tunnel entry needs a `style` ('rock', 'falls' or 'cave'; see the format notes in `savanna-loop.js`), which `render/tunnels.js` uses to pick its look. `node tools/track-check.mjs` and the track tests check it.

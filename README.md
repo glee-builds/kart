@@ -27,6 +27,10 @@ A small, original kart racer that runs in the browser. Up to four players on the
 - **Alone:** open the page, press "Race now", pick a track (it remembers your last choice) and press "Start race".
 - **Together:** one player presses "Host a race" and reads out the room code. The others press "Join a race" and type it. See [docs/multiplayer.md](docs/multiplayer.md) for the two ways devices can connect.
 
+## Rich look test
+
+Add `?look=rich` to the address to try karts, drivers and scenery made in Blender on Savanna Loop. It needs a network connection the first time, and without the parameter nothing changes. See [docs/rich-look.md](docs/rich-look.md).
+
 ## Work on it
 
 Plain HTML, CSS and JavaScript modules. No framework and no build step.
@@ -43,4 +47,4 @@ How the code is laid out, and how to add a track, a racer, a kart or an item: [d
 
 ## Credits
 
-Drawing uses [three.js](https://threejs.org) (MIT), copied into `vendor/`.
+Drawing uses [three.js](https://threejs.org) (MIT), copied into `vendor/` (and its glTF loader into `rich/vendor/`).

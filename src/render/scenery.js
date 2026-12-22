@@ -275,10 +275,12 @@ const cylG = (a, b, h, n = 6, open = false) => new THREE.CylinderGeometry(a, b, 
 const domeG = (w = 10, h = 6) => new THREE.SphereGeometry(1, w, h);
 
 // Savanna: acacias, baobabs, rocks, grass, bushes and termite mounds.
-function savanna(S, hint) {
+// `models` (the ?look=rich test) swaps in Blender-made geometry. Placement is the same either way: the
+// seeded random numbers are used by place() only, in the same order.
+function savanna(S, hint, models) {
   const { place, inst } = S;
   S.density = hint.density ?? 1;
-  const lit = lambert(), litFlat = flatLambert();
+  const lit = lambert(), litFlat = models ? lambert() : flatLambert(); // the models are smooth
 
   // Flat-topped acacia: a bent trunk and two layered, flat canopies.
   const dome = domeG(), cyl = cylG;
@@ -289,7 +291,7 @@ function savanna(S, hint) {
     [dome, '#86b940', xf(0.2, 6.5, 0.1, 3.3, 0.65, 3.3)],
     [dome, '#5f9634', xf(2.7, 5.2, 0.5, 1.8, 0.45, 1.8)],
   ]);
-  inst(acacia, place(80, { s0: 0.9, s1: 1.5, r: 4.4, min: 17, max: 120, big: true, near: 0.6 }), lit, 'big');
+  inst(models?.acacia ?? acacia, place(80, { s0: 0.9, s1: 1.5, r: 4.4, min: 17, max: 120, big: true, near: 0.6 }), lit, 'big');
 
   // Baobab: a fat bottle trunk, stubby branches and tufty crowns.
   const bao = [[cyl(1.6, 2.7, 9, 10), '#a58763', xf(0, 4.5, 0)], [cyl(2.1, 1.6, 2.5, 10), '#a58763', xf(0, 9.6, 0)]];
@@ -298,20 +300,20 @@ function savanna(S, hint) {
     bao.push([cyl(0.2, 0.45, 3.4), '#97795a', xf(tx * 0.5, 11.2, tz * 0.5, 1, 1, 1, Math.cos(a) * 0.85, 0, -Math.sin(a) * 0.85)]);
     bao.push([dome, '#79ab42', xf(tx * 1.5, 12.7, tz * 1.5, 1.9, 0.9, 1.9)]);
   }
-  inst(mergeParts(bao), place(16, { s0: 0.9, s1: 1.5, r: 4.4, min: 28, max: 150, big: true, near: 0.6 }), lit, 'big');
+  inst(models?.baobab ?? mergeParts(bao), place(16, { s0: 0.9, s1: 1.5, r: 4.4, min: 28, max: 150, big: true, near: 0.6 }), lit, 'big');
 
   // Rocks and bigger boulders, in warm greys.
   const rockGeo = mergeParts([[new THREE.IcosahedronGeometry(1, 0), '#a89c88', xf(0, 0.45, 0, 1, 0.7, 0.85)]]);
-  inst(rockGeo, place(110, { s0: 0.5, s1: 1.5, r: 1.1, min: 15, max: 90 }), litFlat, 'small');
-  inst(rockGeo, place(20, { s0: 2.4, s1: 4.4, r: 1.1, min: 20, max: 130, big: true, near: 0.7 }), litFlat);
+  inst(models?.rock_a ?? rockGeo, place(110, { s0: 0.5, s1: 1.5, r: 1.1, min: 15, max: 90 }), litFlat, 'small');
+  inst(models?.rock_b ?? rockGeo, place(20, { s0: 2.4, s1: 4.4, r: 1.1, min: 20, max: 130, big: true, near: 0.7 }), litFlat);
 
   // Termite mounds: two stacked, lumpy cones.
   const mound = mergeParts([[dome, '#b86f45', xf(0, 0, 0, 1.4, 1.7, 1.4)], [dome, '#c47a4e', xf(0.15, 1.5, 0, 0.7, 0.9, 0.7)], [dome, '#b0653c', xf(-1.4, 0, 0.5, 0.6, 0.6, 0.6)]]);
-  inst(mound, place(12, { s0: 0.6, s1: 1.1, r: 1.5, min: 17, max: 70, big: true }), litFlat, 'mid');
+  inst(models?.mound ?? mound, place(12, { s0: 0.6, s1: 1.1, r: 1.5, min: 17, max: 70, big: true }), litFlat, 'mid');
 
   // Bushes: squashed green blobs.
   const bush = mergeParts([[dome, '#6a9a38', xf(0, 0.45, 0, 1.1, 0.7, 1.1)], [dome, '#7cae42', xf(0.8, 0.35, 0.3, 0.7, 0.5, 0.7)]]);
-  inst(bush, place(90, { s0: 0.8, s1: 1.7, r: 1.1, min: 16, max: 80 }), lit, 'mid');
+  inst(models?.bush ?? bush, place(90, { s0: 0.8, s1: 1.7, r: 1.1, min: 16, max: 80 }), lit, 'mid');
 
   // Tall grass tufts: a few thin blades fanned out. Many near the fence, bigger ones further out.
   const blade = new THREE.ConeGeometry(0.06, 1, 3, 1, true).translate(0, 0.5, 0), tuft = [];
@@ -319,7 +321,7 @@ function savanna(S, hint) {
     const a = i * 1.05 + 0.3, lean = 0.12 + (i % 3) * 0.12, h = 0.6 + (i % 2) * 0.35;
     tuft.push([blade, i % 2 ? '#d4b252' : '#bd9a3e', xf(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12, 1, h, 1, Math.cos(a) * lean, 0, -Math.sin(a) * lean)]);
   }
-  const tuftGeo = mergeParts(tuft), tuftMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const tuftGeo = models?.tuft ?? mergeParts(tuft), tuftMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: models ? THREE.DoubleSide : THREE.FrontSide });
   inst(tuftGeo, place(800, { s0: 0.8, s1: 1.5, r: 0.3, min: 14.5, max: 46, pow: 1.8 }), tuftMat, 'small');
   inst(tuftGeo, place(420, { s0: 1.5, s1: 2.5, r: 0.3, min: 30, max: 150, pow: 1, near: 0.5 }), tuftMat, 'small');
 }
@@ -568,7 +570,7 @@ const SCENERY_Q = {
   low: { small: [0, 0], mid: [0.5, 260], big: [0.75, 380] },
 };
 
-export function buildScenery(track) {
+export function buildScenery(track, lib) {
   const T = track.def.theme, hints = track.def.scenery ?? [], L = look(T);
   const rand = rng(7);
   const group = new THREE.Group(), sky = new THREE.Group(), far = new THREE.Group();
@@ -620,7 +622,7 @@ export function buildScenery(track) {
     for (const side of [1, -1]) for (const d of [-14, 2, 18, 34]) { const p = pointAt(track, (d + track.length) % track.length, side * (S.wallLat + 10)); S.block.push({ x: p.x, z: p.z, r: 14 }); }
     // A track with a tunnel pours its waterfall over the tunnel mouth instead (tunnels.js).
     if (hint('waterfall') && !(track.tunnels ?? []).length) anims.push(...waterfall(S, hint('waterfall'), group)); // first, so it reserves its ground
-    if (hint('savanna')) savanna(S, hint('savanna'));
+    if (hint('savanna')) savanna(S, hint('savanna'), lib?.scenery);
     if (hint('jungle')) jungle(S, hint('jungle'));
     if (hint('dunes')) far.add(dunes(S, hint('dunes'), rand, group, T, L));
     if (hint('cactus')) anims.push(cactus(S, hint('cactus'), rand, group, L));

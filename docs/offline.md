@@ -23,6 +23,10 @@ Online devices always get the files from the network, never from the cache. The 
 
 Each file is taken from the network if it answers in time, otherwise from the saved set. During an update, a drop can mean some modules come from the new network and others from the saved older set. The saved set is always one complete version (installed in one go), so the mix is at most "new files plus a complete older set". Where the files fit together, the game runs. Where an old file no longer fits a new one (for example a renamed export), the page fails to start. A reload with network, or the new worker finishing its install, fixes it with nothing to clear. This is rare (an update, and a drop at that moment), so we accept it rather than add a loader that swaps versions.
 
+## The rich look is online only
+
+`rich/` (the `?look=rich` test) is deliberately left out of `FILES`, so players who never use the flag never download it. It therefore needs a network the first time it is used. The worker's usual handling of same-origin requests applies, so it may keep a copy of rich files it has fetched, but nothing promises that. `tests/offline.test.js` lets a dynamic `import()` point into `rich/` and fails for anything else that is not listed.
+
 ## Developer rule
 
 After changing, adding or removing any game file (`index.html`, `styles.css`, `manifest.webmanifest`, `assets/`, `vendor/`, `src/`), run:
