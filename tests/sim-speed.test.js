@@ -83,9 +83,9 @@ test('a secret path carries a kart at its pace times the class scale', () => {
     let on = false;
     for (let i = 0; i < 120 && !on; i++) { stepKart(k, { gas: 1 }, track, sp, TICK); on = k.cut >= 0; }
     assert.ok(on, `${cls.id} enters the path`);
-    stepKart(k, { gas: 1 }, track, sp, TICK);
-    assert.ok(Math.abs(k.v - c.speed * cls.scale) < 1e-9, `${cls.id} ${k.v}`);
-    assert.ok(k.v >= SHORTCUT.minSpeed * cls.scale - 1e-9 && k.v <= SHORTCUT.speed * cls.scale + 1e-9);
+    for (let i = 0; i < 90; i++) stepKart(k, { gas: 1 }, track, sp, TICK); // the speed eases to the path's pace in well under a second
+    assert.ok(Math.abs(k.v - c.speed * cls.scale) < 0.01, `${cls.id} ${k.v}`);
+    assert.ok(k.v >= SHORTCUT.minSpeed * cls.scale - 0.01 && k.v <= SHORTCUT.speed * cls.scale + 0.01);
   }
 });
 
