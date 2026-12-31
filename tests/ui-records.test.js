@@ -132,3 +132,29 @@ test('trophies counts records with a best place of 1st to 3rd, across speed clas
   assert.equal(r.trophies(), 3, 'the same track in another class counts again');
   assert.equal(createRecords(stub(JSON.stringify({ tracks: { a: { time: 5, place: 1 }, b: { time: 5, place: 9 } }, speeds: { stroll: { tracks: { a: { time: 5, place: 3 } } } } }))).trophies(), 2, 'counted from saved data');
 });
+
+test('a new layout drops the old best time and lap but keeps the place and its trophy', () => {
+  const old = JSON.stringify({ tracks: { a: { time: 81.5, lap: 27, place: 2 }, b: { time: 90, lap: 30, place: 5 } }, speeds: { stroll: { tracks: { a: { time: 99, lap: 33, place: 1 } } } }, cups: 1 });
+  const s = stub(old);
+  const r = createRecords(s, { a: 2 });
+  assert.deepEqual(r.get('a'), { time: null, lap: null, place: 2 });
+  assert.deepEqual(r.get('a', 'stroll'), { time: null, lap: null, place: 1 });
+  assert.deepEqual(r.get('b'), { time: 90, lap: 30, place: 5 }, 'a track on its first layout is untouched');
+  assert.equal(r.trophies(), 2);
+  // a slower time than the old one is now the best, and a worse place does not replace the old one
+  assert.deepEqual(r.record({ trackId: 'a', finished: true, time: 120, lap: 40, place: 4 }), { time: true, lap: true, place: false });
+  assert.deepEqual(r.get('a'), { time: 120, lap: 40, place: 2 });
+  const saved = JSON.parse(s.m.get('safarisprint.records.v1'));
+  assert.deepEqual(saved.tracks.a, { time: 120, lap: 40, place: 2, layout: 2 });
+  assert.deepEqual(saved.tracks.b, { time: 90, lap: 30, place: 5 });
+  // loaded again on the same layout, the new time stays; on a later layout it goes
+  assert.equal(createRecords(s, { a: 2 }).get('a').time, 120);
+  assert.equal(createRecords(s, { a: 3 }).get('a').time, null);
+  assert.equal(createRecords(s, { a: 3 }).get('a').place, 2);
+});
+
+test('a first record on a track with a layout number saves that number', () => {
+  const s = stub();
+  createRecords(s, { a: 2 }).record({ trackId: 'a', speed: 'stampede', finished: true, time: 70, place: 1 });
+  assert.deepEqual(JSON.parse(s.m.get('safarisprint.records.v1')).speeds.stampede.tracks.a, { time: 70, lap: null, place: 1, layout: 2 });
+});

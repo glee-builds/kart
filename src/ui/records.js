@@ -3,7 +3,11 @@
 // Only the local player's own finished races are recorded; the caller passes those.
 // Best times never mix speed classes. What was saved before classes existed is the 'gallop' set
 // (`tracks`, kept as it was); the other classes live under `speeds`.
+// A track's `layout` number goes up when its road changes shape. A best time or best lap saved on
+// an older layout is dropped, because the new lap is a different length; the best place, and so
+// its trophy, is kept. A record on a layout above 1 carries that number as `layout`.
 import { SPEEDS, DEFAULT_SPEED } from '../config.js';
+import { TRACKS } from '../tracks/index.js';
 
 const KEY = 'safarisprint.records.v1';
 export const TROPHY = ['gold', 'silver', 'bronze']; // 1st, 2nd, 3rd place
@@ -15,13 +19,17 @@ const good = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 function defaultStorage() { try { return globalThis.localStorage ?? null; } catch { return null; } }
 
 // storage: anything with getItem / setItem (tests pass a stub).
-export function createRecords(storage = defaultStorage()) {
+// layouts: { trackId: layout number } for the tracks as they are now (a track not listed is on layout 1).
+export function createRecords(storage = defaultStorage(), layouts = Object.fromEntries(TRACKS.map((t) => [t.id, t.layout ?? 1]))) {
+  const layoutOf = (id) => (Number.isInteger(layouts?.[id]) ? layouts[id] : 1);
+  const blank = (id) => ({ time: null, lap: null, place: null, ...(layoutOf(id) > 1 ? { layout: layoutOf(id) } : {}) });
   let data = { tracks: {}, speeds: {}, cups: 0 };
   const clean = (src) => {
     const out = {};
     for (const [id, t] of Object.entries(src ?? {})) {
       if (!t || typeof t !== 'object') continue;
-      out[id] = { time: good(t.time) ? t.time : null, lap: good(t.lap) ? t.lap : null, place: Number.isInteger(t.place) && t.place >= 1 ? t.place : null };
+      const same = (Number.isInteger(t.layout) ? t.layout : 1) === layoutOf(id); // times from another layout are not kept
+      out[id] = { ...blank(id), time: same && good(t.time) ? t.time : null, lap: same && good(t.lap) ? t.lap : null, place: Number.isInteger(t.place) && t.place >= 1 ? t.place : null };
     }
     return out;
   };
@@ -39,7 +47,7 @@ export function createRecords(storage = defaultStorage()) {
 
   return {
     // { time, lap, place } with null for anything not set yet, or null when the track has no record in that class
-    get(trackId, speed = DEFAULT_SPEED) { const t = setOf(speed)[trackId]; return t ? { ...t } : null; },
+    get(trackId, speed = DEFAULT_SPEED) { const t = setOf(speed)[trackId]; return t ? { time: t.time, lap: t.lap, place: t.place } : null; },
     get cups() { return data.cups; },
     // trophies: records (per speed class and track) whose best place is 1st, 2nd or 3rd. Counted from what is stored.
     trophies() {
@@ -51,7 +59,7 @@ export function createRecords(storage = defaultStorage()) {
     record({ trackId, speed, finished, time, lap, place } = {}) {
       const none = { time: false, lap: false, place: false };
       if (!finished || !trackId || !good(time)) return none;
-      const t = setOf(speed)[trackId] ??= { time: null, lap: null, place: null };
+      const t = setOf(speed)[trackId] ??= blank(trackId);
       const beat = {
         time: t.time == null || time < t.time,
         lap: good(lap) && (t.lap == null || lap < t.lap),

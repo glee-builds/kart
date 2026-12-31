@@ -34,7 +34,7 @@ test('four bots finish with places 1..4 and sane lap times', () => {
   for (const k of race.karts) {
     assert.ok(k.finished);
     const lap = k.finishTime / 3;
-    assert.ok(lap > 38 && lap < 60, `lap ${lap}`);
+    assert.ok(lap > 57 && lap < 90, `lap ${lap}`);
   }
   assert.equal(events.filter((e) => e.type === 'finish').length, 4);
   assert.equal(events.filter((e) => e.type === 'lap').length, 8);

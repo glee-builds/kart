@@ -22,7 +22,7 @@ test('guided kart with zero input finishes 3 laps and never leaves the road', ()
   assert.equal(off, 0);
   assert.ok(k.prog >= 3 * track.length, 'finished');
   const lap = t / 3;
-  assert.ok(lap > 35 && lap < 52, 'lap time ' + lap);
+  assert.ok(lap > 53 && lap < 79, 'lap time ' + lap);
 });
 
 test('unguided kart holding gas stays inside the barrier and never goes NaN', () => {

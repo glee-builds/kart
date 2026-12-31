@@ -11,7 +11,7 @@ import { PHYS, FRUIT, ASSIST } from '../src/config.js';
 
 const TUNNEL_STYLES = ['rock', 'falls', 'cave'];
 export const LIMITS = {
-  minLap: 700, maxLap: 1200,
+  minLap: 700, maxLap: 1800,
   minRadius: 16,
   apart: 6, // extra metres of clear ground between two parts of the road
   neighbour: 90, // centre line samples closer than this along the lap are neighbours
@@ -26,7 +26,7 @@ export const LIMITS = {
   fruitClear: 12, // fruit stays this far (along the lap) from ramps, item rows, pads and crossings
   rideLen: [25, 60], rideRadius: 60, rideEdge: 10, // ride: length, minimum road radius, and the margin around it checked
   rideLane: 2.5, // fruit and item rows keep this lateral gap from a ride's lane
-  fruitLines: [5, 7], fruitN: [3, 5], // lines of fruit per track, and fruit per line
+  fruitLines: [7, 11], fruitN: [3, 5], // lines of fruit per track, and fruit per line
 };
 
 // Radius of the bend at sample i, from the heading change over +-3 samples.
@@ -115,7 +115,7 @@ export function checkTrack(def) {
     }
     if (worstD < clear) err(`${tag} passes ${worstD.toFixed(1)} m from the road centre line (${worstAt.toFixed(0)} m along it), want ${clear} m`);
   });
-  // Fruit: 5 to 7 lines of 3 to 5, in lanes guided steering can reach, clear of the other things on the road.
+  // Fruit: 7 to 11 lines of 3 to 5, in lanes guided steering can reach, clear of the other things on the road.
   const lines = def.fruit || [];
   if (lines.length < LIMITS.fruitLines[0] || lines.length > LIMITS.fruitLines[1]) err(`${lines.length} lines of fruit, want ${LIMITS.fruitLines.join(' to ')}`);
   const fruitAt = [];
