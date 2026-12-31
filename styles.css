@@ -1118,7 +1118,7 @@ html, body { height: 100%; }
 }
 @media (orientation: portrait) and (max-height: 500px) { .title .optsview .row > .label { display: none; } .title .optsview .hint { min-height: 0; } }
 
-/* The all-done screen and the grown-ups page (daily play time). */
+/* The all-done screen and the parents page (daily play time, update). */
 .timeup { flex-direction: column; align-items: center; justify-content: center; }
 .timeup .card { width: min(460px, 100%); padding: clamp(10px, 2.4vh, 20px); display: flex; flex-direction: column; gap: clamp(8px, 1.8vh, 14px); text-align: center; }
 .timeup h2 { margin: 0; font-size: clamp(22px, 5vh, 32px); color: var(--deep); }
@@ -1134,3 +1134,6 @@ html, body { height: 100%; }
 @media (orientation: landscape) and (max-height: 500px) { .optsview .holdbtn { min-height: 44px; } .timeup p.hint { display: none; } }
 .timeup .seg { min-height: 60px; }
 @media (orientation: portrait) and (max-height: 600px) { .optsview .toggle, .optsview .field { min-height: 48px; } .optsview .seg { min-height: 52px; } .optsview .seg button { min-height: 44px; } .optsview .row > .label { line-height: 1; } .title .optsview .hint { min-height: 0; } .optsview { gap: 6px; } }
+@media (max-height: 600px) { .timeup .card { gap: 6px; padding: 8px 12px; } .timeup .btn { min-height: 46px; } .timeup .seg { min-height: 52px; } .timeup p.hint { font-size: 11px; } }
+.timeup .seg button { min-height: 44px; }
+@media (orientation: landscape) and (max-height: 500px) { .timeup h2 { font-size: 20px; } .timeup .card { gap: 4px; } }
