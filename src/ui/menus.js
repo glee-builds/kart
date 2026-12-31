@@ -370,7 +370,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
       const pad = h('div', { class: 'keypad', role: 'group', 'aria-label': 'Room code letters' },
         [...CODE_ALPHABET].map((ch) => h('button', { class: 'key', type: 'button', onclick: () => type(ch) }, ch)),
         h('button', { class: 'key del', type: 'button', 'aria-label': 'Delete', onclick: erase }, svgNode('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="m12 9.5 5 5m0-5-5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>')));
-      panel.classList.add('sub');
+      setSub(true);
       panel.replaceChildren(h('div', { class: 'joinview' },
         h('div', { class: 'codebox', role: 'status', 'aria-label': 'Room code' }, ...boxes), pad,
         h('div', { class: 'joinbtns' }, h('button', { class: 'btn quiet', type: 'button', onclick: () => { close(); showMain(); } }, 'Back'), go)));
@@ -381,10 +381,10 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
 
     // Steering help, the steering style and the name sit on their own page, so the first page has room for big buttons.
     function openOptions() {
-      panel.classList.add('sub');
+      setSub(true);
       panel.replaceChildren(h('div', { class: 'optsview' },
         nameIn,
-        h('div', { class: 'row' }, h('span', { class: 'label' }, 'Guided steering'), guideSeg),
+        h('div', { class: 'row wide' }, h('span', { class: 'label' }, 'Guided steering'), guideSeg),
         guideHint,
         toggle('Auto accelerate', !!state.autoGas, (v) => { state.autoGas = v; save(); }),
         h('div', { class: 'row' }, h('span', { class: 'label' }, 'Steering'), scheme),
@@ -403,7 +403,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
           h('span', { class: 'tm' }, h('small', {}, 'Race'), rec?.time != null ? fmtTime(rec.time) : '-'),
           h('span', { class: 'tm' }, h('small', {}, 'Lap'), rec?.lap != null ? fmtTime(rec.lap) : '-'));
       });
-      panel.classList.add('sub');
+      setSub(true);
       panel.replaceChildren(h('div', { class: 'recsview' },
         h('div', { class: 'totals' }, total('Races', records.races ?? 0), total('Wins', records.wins ?? 0), total('Trophies', trophyCount()), total('Cups', records.cups ?? 0)),
         h('div', { class: 'seg', role: 'group', 'aria-label': 'Speed' }, SPEEDS.map((x) =>
@@ -415,10 +415,12 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     const optsBtn = h('button', { class: 'btn quiet optsbtn', type: 'button', onclick: () => openOptions() });
     const recsBtn = h('button', { class: 'btn quiet optsbtn', type: 'button', onclick: () => openRecords() });
     const panel = h('div', { class: 'right panel' });
+    // A page is open: marked on the panel and on the screen, so the styles need no :has() (older phones lack it).
+    const setSub = (on) => { panel.classList.toggle('sub', on); panel.parentElement?.classList.toggle('subopen', on); };
     let leave = null; // undoes what an open page set up (the join page listens for keys)
     function showMain() {
       leave?.(); leave = null;
-      panel.classList.remove('sub');
+      setSub(false);
       optsBtn.replaceChildren(svgNode('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="15.5" cy="7" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="8.5" cy="17" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>'),
         h('span', {}, 'Options'));
       recsBtn.replaceChildren(svgNode(trophySvg('gold', 0, 'mini')), h('span', {}, 'Records'));
