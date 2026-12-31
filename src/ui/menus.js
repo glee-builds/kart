@@ -1,6 +1,6 @@
 // Title, lobby and results screens. Plain DOM over the 3D canvas.
 // Callbacks get the profile plus `scheme` ('tilt' | 'buttons'): main.js applies it to the controls.
-import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, speedById, SKIES, skyById, kartUnlocked } from '../config.js';
+import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, speedById, MAX_LAPS, SKIES, skyById, kartUnlocked } from '../config.js';
 import { TRACKS } from '../tracks/index.js';
 import { CODE_ALPHABET } from '../net/protocol.js';
 import { records, standings, trophyFor } from './records.js';
@@ -388,8 +388,8 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         left.append(h('div', { class: 'logo' }, h('span', { class: 'a' }, 'Ready?')));
       }
       if (session.isHost) {
-        const laps = lobby.laps ?? 3;
-        const step = (d) => session.setOptions({ laps: Math.max(1, Math.min(5, laps + d)) });
+        const laps = Math.min(MAX_LAPS, lobby.laps ?? MAX_LAPS);
+        const step = (d) => session.setOptions({ laps: Math.max(1, Math.min(MAX_LAPS, laps + d)) });
         left.append(h('div', { class: 'opts panel' },
           h('div', { class: 'stepper' }, h('span', {}, 'Laps'),
             h('button', { type: 'button', 'aria-label': 'Fewer laps', onclick: () => step(-1) }, '−'),

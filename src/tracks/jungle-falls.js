@@ -6,7 +6,7 @@
 export default {
   id: 'jungle-falls',
   name: 'Jungle Falls',
-  laps: 3,
+  laps: 2,
   layout: 2, // raise this when the road changes shape, so old best times are not compared with the new lap
   width: 17,
   points: [

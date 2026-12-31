@@ -50,7 +50,7 @@
 export default {
   id: 'savanna-loop',
   name: 'Savanna Loop',
-  laps: 3,
+  laps: 2,
   layout: 2, // raise this when the road changes shape, so old best times are not compared with the new lap
   width: 16,
   points: [

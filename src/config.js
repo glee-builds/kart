@@ -32,6 +32,9 @@ export const PHYS = {
 // `ramp` seconds, so a tap is a small nudge and only a long hold steers all the way. Keys and tilt are not changed.
 export const BUTTON_STEER = { start: 0.2, ramp: 1.6 };
 
+// The most laps a race can have. The tracks are long, so two laps is already a full race.
+export const MAX_LAPS = 2;
+
 // Guided steering (the easy setting). The kart mostly follows the road by itself (see playerHelp);
 // the player's steering only chooses a lane.
 export const ASSIST = {
