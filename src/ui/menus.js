@@ -242,9 +242,37 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
       h('div', { class: 'card panel' },
         h('h2', {}, 'All done for today!'),
         h('p', {}, 'Great racing. The karts are resting now. See you tomorrow!'),
-        holdButton('Parents: hold here', () => showParents()))));
+        holdButton('Parents: hold here', () => showGate()))));
     const my = token;
     const again = setInterval(() => { if (token !== my) return clearInterval(again); if (!playtime.over()) { clearInterval(again); showTitle(); } }, 20000); // a new day
+  }
+
+  // After the hold, a times-table question on the game's own number pad (no phone keyboard). A wrong answer brings a new question.
+  function showGate() {
+    const el = h('div', { class: 'screen timeup' });
+    const pick = () => 6 + Math.floor(Math.random() * 4); // 6 to 9
+    let a = 0, b = 0, typed = '', note = '';
+    const ask = () => { a = pick(); b = pick(); typed = ''; };
+    const paint = () => {
+      const key = (ch) => h('button', { class: 'key', type: 'button', onclick: () => press(ch) }, ch);
+      el.replaceChildren(h('div', { class: 'card panel' },
+        h('h2', {}, 'Parents only'),
+        h('p', {}, `What is ${a} × ${b}?`),
+        h('div', { class: 'answer', role: 'status', 'aria-label': 'Your answer' }, typed || ' '),
+        note ? h('p', { class: 'hint', role: 'status' }, note) : null,
+        h('div', { class: 'keypad', role: 'group', 'aria-label': 'Numbers' }, [...'1234567890'].map(key),
+          h('button', { class: 'key del', type: 'button', 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); paint(); } }, 'Delete')),
+        h('button', { class: 'btn quiet', type: 'button', onclick: () => showTitle() }, 'Back')));
+    };
+    const press = (ch) => {
+      const want = String(a * b);
+      typed += ch; note = '';
+      if (typed.length < want.length) return paint();
+      if (typed === want) return showParents();
+      note = 'Not quite. Here is a new one.'; ask(); paint();
+    };
+    ask(); paint();
+    mount(el);
   }
 
   // The parents page: the daily limit, ten more minutes for today, and a fresh copy of the game.
@@ -360,7 +388,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         guideHint,
         toggle('Auto accelerate', !!state.autoGas, (v) => { state.autoGas = v; save(); }),
         h('div', { class: 'row' }, h('span', { class: 'label' }, 'Steering'), scheme),
-        holdButton('Parents: hold here', () => showParents()),
+        holdButton('Parents: hold here', () => showGate()),
         h('button', { class: 'btn go', type: 'button', onclick: () => showMain() }, 'Done')));
     }
 

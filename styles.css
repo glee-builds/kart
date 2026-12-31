@@ -1137,3 +1137,16 @@ html, body { height: 100%; }
 @media (max-height: 600px) { .timeup .card { gap: 6px; padding: 8px 12px; } .timeup .btn { min-height: 46px; } .timeup .seg { min-height: 52px; } .timeup p.hint { font-size: 11px; } }
 .timeup .seg button { min-height: 44px; }
 @media (orientation: landscape) and (max-height: 500px) { .timeup h2 { font-size: 20px; } .timeup .card { gap: 4px; } }
+/* The question before the parents page: a number pad, two rows of five. */
+.timeup .keypad { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.timeup .key { min-height: 48px; }
+.timeup .key.del { grid-column: 1 / -1; min-height: 44px; font-size: 15px; }
+.timeup .answer { min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px; border: 3px solid var(--line); background: #fff; font-size: 26px; font-weight: 900; letter-spacing: 0.08em; white-space: pre; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .timeup .keypad { grid-template-columns: repeat(11, minmax(0, 1fr)); }
+  .timeup .key.del { grid-column: auto; min-height: 44px; font-size: 11px; padding: 0; }
+  .timeup .key { min-height: 44px; }
+  .timeup .answer { min-height: 36px; font-size: 22px; }
+  .timeup p { font-size: 14px; }
+}
+@media (orientation: landscape) and (max-height: 500px) { .timeup .card { width: min(640px, 100%); } }
