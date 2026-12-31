@@ -6,7 +6,7 @@
 export default {
   id: 'moonlit-dunes',
   name: 'Moonlit Dunes',
-  laps: 3,
+  laps: 2,
   layout: 2, // raise this when the road changes shape, so old best times are not compared with the new lap
   width: 16,
   points: [
