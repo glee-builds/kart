@@ -1126,11 +1126,9 @@ html, body { height: 100%; }
 .timeup p.hint { font-size: 12px; font-weight: 600; }
 .timeup .seg { min-height: 56px; }
 .timeup .btn { min-height: 52px; }
-.holdbtn { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; font-size: 14px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.holdbtn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; font-size: 14px; }
 .holdbtn svg { width: 20px; height: 20px; flex: none; position: relative; }
 .holdbtn span { position: relative; }
-.holdbtn .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(47, 174, 76, .35); }
-.holdbtn.holding .fill { width: 100%; transition: width 2s linear; }
 @media (orientation: landscape) and (max-height: 500px) { .optsview .holdbtn { min-height: 44px; } .timeup p.hint { display: none; } }
 .timeup .seg { min-height: 60px; }
 @media (orientation: portrait) and (max-height: 600px) { .optsview .toggle, .optsview .field { min-height: 48px; } .optsview .seg { min-height: 52px; } .optsview .seg button { min-height: 44px; } .optsview .row > .label { line-height: 1; } .title .optsview .hint { min-height: 0; } .optsview { gap: 6px; } }
