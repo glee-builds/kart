@@ -1,4 +1,4 @@
-// Best times, trophies and cups won, kept on this device only (localStorage).
+// Best times, trophies, cups won and counts of races and wins, kept on this device only (localStorage).
 // Safe when storage is missing or full: the numbers then last until the page closes.
 // Only the local player's own finished races are recorded; the caller passes those.
 // Best times never mix speed classes. What was saved before classes existed is the 'gallop' set
@@ -23,7 +23,7 @@ function defaultStorage() { try { return globalThis.localStorage ?? null; } catc
 export function createRecords(storage = defaultStorage(), layouts = Object.fromEntries(TRACKS.map((t) => [t.id, t.layout ?? 1]))) {
   const layoutOf = (id) => (Number.isInteger(layouts?.[id]) ? layouts[id] : 1);
   const blank = (id) => ({ time: null, lap: null, place: null, ...(layoutOf(id) > 1 ? { layout: layoutOf(id) } : {}) });
-  let data = { tracks: {}, speeds: {}, cups: 0 };
+  let data = { tracks: {}, speeds: {}, cups: 0, races: 0, wins: 0 };
   const clean = (src) => {
     const out = {};
     for (const [id, t] of Object.entries(src ?? {})) {
@@ -36,19 +36,23 @@ export function createRecords(storage = defaultStorage(), layouts = Object.fromE
   try {
     const saved = JSON.parse(storage?.getItem(KEY));
     if (saved && typeof saved === 'object') {
-      data.cups = Number.isInteger(saved.cups) && saved.cups > 0 ? saved.cups : 0;
+      const count = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
+      data.cups = count(saved.cups); data.races = count(saved.races); data.wins = count(saved.wins);
       data.tracks = clean(saved.tracks);
       for (const x of SPEEDS) if (x.id !== DEFAULT_SPEED && saved.speeds?.[x.id]) data.speeds[x.id] = clean(saved.speeds[x.id].tracks ?? saved.speeds[x.id]);
     }
   } catch { /* no storage, or bad data: start empty */ }
   // the records of one class: the old `tracks` object for the default class, `speeds[id]` for the others
   const setOf = (speed) => { const id = known(speed); return id === DEFAULT_SPEED ? data.tracks : (data.speeds[id] ??= {}); };
-  const save = () => { try { storage?.setItem(KEY, JSON.stringify({ tracks: data.tracks, cups: data.cups, speeds: Object.fromEntries(Object.entries(data.speeds).map(([id, tracks]) => [id, { tracks }])) })); } catch { /* ignore */ } };
+  const save = () => { try { storage?.setItem(KEY, JSON.stringify({ tracks: data.tracks, cups: data.cups, races: data.races, wins: data.wins, speeds: Object.fromEntries(Object.entries(data.speeds).map(([id, tracks]) => [id, { tracks }])) })); } catch { /* ignore */ } };
 
   return {
     // { time, lap, place } with null for anything not set yet, or null when the track has no record in that class
     get(trackId, speed = DEFAULT_SPEED) { const t = setOf(speed)[trackId]; return t ? { time: t.time, lap: t.lap, place: t.place } : null; },
     get cups() { return data.cups; },
+    // Races finished and races won on this device, counted since this was added (older races are not known).
+    get races() { return data.races; },
+    get wins() { return data.wins; },
     // trophies: records (per speed class and track) whose best place is 1st, 2nd or 3rd. Counted from what is stored.
     trophies() {
       const sets = [data.tracks, ...Object.values(data.speeds)];
@@ -60,6 +64,8 @@ export function createRecords(storage = defaultStorage(), layouts = Object.fromE
       const none = { time: false, lap: false, place: false };
       if (!finished || !trackId || !good(time)) return none;
       const t = setOf(speed)[trackId] ??= blank(trackId);
+      data.races += 1;
+      if (place === 1) data.wins += 1;
       const beat = {
         time: t.time == null || time < t.time,
         lap: good(lap) && (t.lap == null || lap < t.lap),

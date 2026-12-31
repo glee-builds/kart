@@ -301,18 +301,40 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         h('button', { class: 'btn go', type: 'button', onclick: () => showMain() }, 'Done')));
     }
 
+    // The records page: totals, then this player's best on every track in the chosen speed class. Nothing here is tapped but the class and Done.
+    function openRecords(speed = SPEEDS.some((x) => x.id === state.speed) ? state.speed : DEFAULT_SPEED) {
+      const total = (label, n) => h('div', { class: 'stat' }, h('b', {}, String(n)), h('small', {}, label));
+      const rows = TRACKS.map((t) => {
+        const rec = records.get(t.id, speed), kind = rec && trophyFor(rec.place);
+        return h('div', { class: 'recrow' },
+          h('span', { class: 'tro' }, kind ? svgNode(trophySvg(kind, rec.place)) : null),
+          h('span', { class: 'nm' }, t.name),
+          h('span', { class: 'tm' }, h('small', {}, 'Race'), rec?.time != null ? fmtTime(rec.time) : '-'),
+          h('span', { class: 'tm' }, h('small', {}, 'Lap'), rec?.lap != null ? fmtTime(rec.lap) : '-'));
+      });
+      panel.classList.add('sub');
+      panel.replaceChildren(h('div', { class: 'recsview' },
+        h('div', { class: 'totals' }, total('Races', records.races ?? 0), total('Wins', records.wins ?? 0), total('Trophies', trophyCount()), total('Cups', records.cups ?? 0)),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'Speed' }, SPEEDS.map((x) =>
+          h('button', { type: 'button', 'aria-pressed': String(x.id === speed), onclick: () => openRecords(x.id) }, x.name))),
+        h('div', { class: 'reclist' }, rows),
+        h('button', { class: 'btn go', type: 'button', onclick: () => showMain() }, 'Done')));
+    }
+
     const optsBtn = h('button', { class: 'btn quiet optsbtn', type: 'button', onclick: () => openOptions() });
+    const recsBtn = h('button', { class: 'btn quiet optsbtn', type: 'button', onclick: () => openRecords() });
     const panel = h('div', { class: 'right panel' });
     let leave = null; // undoes what an open page set up (the join page listens for keys)
     function showMain() {
       leave?.(); leave = null;
       panel.classList.remove('sub');
       optsBtn.replaceChildren(svgNode('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="15.5" cy="7" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="8.5" cy="17" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>'),
-        h('span', {}, 'Options'), h('small', {}, `Guided steering ${state.assist ? 'on' : 'off'}, ${state.scheme === 'tilt' ? 'tilt' : 'buttons'}`));
+        h('span', {}, 'Options'));
+      recsBtn.replaceChildren(svgNode(trophySvg('gold', 0, 'mini')), h('span', {}, 'Records'));
       panel.replaceChildren(
         h('div', { class: 'row' }, h('span', { class: 'label' }, 'Racer'), racerRow),
         h('div', { class: 'row' }, h('span', { class: 'label' }, 'Kart'), kartRow),
-        optsBtn, actions);
+        h('div', { class: 'menurow' }, optsBtn, recsBtn), actions);
     }
     showMain();
 
