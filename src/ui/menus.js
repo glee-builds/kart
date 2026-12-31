@@ -221,20 +221,10 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
   const mount = (el) => { token++; killPreview(); screen?.remove(); screen = el; root.append(el); };
   const killPreview = () => { try { preview?.dispose(); } catch { /* ignore */ } preview = null; };
 
-  // A button that only works when held for two seconds: the way into the parents page.
+  // The way into the parents page: a plain tap, then a question (see showGate). A press-and-hold was tried first
+  // and did not work reliably on phones.
   const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Zm0-5.7 1.3 2.6 2.8-.8.6 2.9 2.9.6-.8 2.8L21.5 12l-2.7 1.4.8 2.8-2.9.6-.6 2.9-2.8-.8L12 21.5l-1.3-2.6-2.8.8-.6-2.9-2.9-.6.8-2.8L2.5 12l2.7-1.4-.8-2.8 2.9-.6.6-2.9 2.8.8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
-  function holdButton(label, onHeld) {
-    const b = h('button', { class: 'btn quiet holdbtn', type: 'button', 'aria-label': `${label}. Hold for two seconds.` }, h('i', { class: 'fill' }), svgNode(GEAR), h('span', {}, label));
-    let timer = null;
-    const stop = () => { clearTimeout(timer); timer = null; b.classList.remove('holding'); };
-    const start = () => { stop(); b.classList.add('holding'); timer = setTimeout(() => { stop(); onHeld(); }, 2000); };
-    b.addEventListener('pointerdown', start);
-    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(type, stop);
-    b.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) start(); });
-    b.addEventListener('keyup', stop);
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
-    return b;
-  }
+  const parentsButton = () => h('button', { class: 'btn quiet holdbtn', type: 'button', onclick: () => showGate() }, svgNode(GEAR), h('span', {}, 'Parents'));
 
   // The day's play time is used up: a kind full stop until tomorrow. Only the parents page leads on.
   function showTimeUp() {
@@ -242,12 +232,12 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
       h('div', { class: 'card panel' },
         h('h2', {}, 'All done for today!'),
         h('p', {}, 'Great racing. The karts are resting now. See you tomorrow!'),
-        holdButton('Parents: hold here', () => showGate()))));
+        parentsButton())));
     const my = token;
     const again = setInterval(() => { if (token !== my) return clearInterval(again); if (!playtime.over()) { clearInterval(again); showTitle(); } }, 20000); // a new day
   }
 
-  // After the hold, a times-table question on the game's own number pad (no phone keyboard). A wrong answer brings a new question.
+  // A times-table question on the game's own number pad (no phone keyboard). A wrong answer brings a new question.
   function showGate() {
     const el = h('div', { class: 'screen timeup' });
     const pick = () => 6 + Math.floor(Math.random() * 4); // 6 to 9
@@ -388,7 +378,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         guideHint,
         toggle('Auto accelerate', !!state.autoGas, (v) => { state.autoGas = v; save(); }),
         h('div', { class: 'row' }, h('span', { class: 'label' }, 'Steering'), scheme),
-        holdButton('Parents: hold here', () => showGate()),
+        parentsButton(),
         h('button', { class: 'btn go', type: 'button', onclick: () => showMain() }, 'Done')));
     }
 
