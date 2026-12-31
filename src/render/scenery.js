@@ -1,4 +1,4 @@
-// Sky, sun, clouds, savanna, moon, stars and distant scenery. Everything is
+// Sky, sun, clouds, the ground of each kind of course, moon, stars and distant scenery. Everything is
 // merged or instanced into a few meshes. Unknown scenery types are ignored.
 import * as THREE from 'three';
 import { PHYS } from '../config.js';
@@ -221,6 +221,7 @@ function makeScatter(track, rand, group) {
     for (let tries = 0, n = Math.round(count * (o.fixed ? 1 : S.density)); out.length < n && tries < n * 12; tries++) {
       const sc = o.s0 + rand() * (o.s1 - o.s0), r = o.r * sc, [x, z] = spot(o.near ?? 1, o.min, o.max, o.pow ?? 1.5, o.far ?? 450);
       if (away(x, z) < wallLat + 1 + r) continue;
+      if (S.shore && !S.shore(x, z, r)) continue; // nothing stands in the sea
       if (cuts && pathDistance(track, x, z) < 6 + r + (o.pad ?? 0) * sc) continue; // keep the secret way clear
       if (cuts && sightBlocked(x, z, r)) continue; // and in sight from the road
       if (block.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < (b.r + r) ** 2)) continue; // set-pieces such as the waterfall
@@ -353,6 +354,22 @@ function mergeShaded(parts) {
   return out;
 }
 
+// A palm: a curved trunk and a crown of drooping fronds, with a bunch of nuts.
+function palmGeo() {
+  const cyl = cylG;
+  const leaf = (len) => cylG(0.5, 0.01, len, 4, true).translate(0, len / 2, 0).scale(1, 1, 0.22).rotateX(Math.PI / 2 + 0.55);
+  const palm = [];
+  let px = 0, py = 0;
+  for (let i = 0; i < 5; i++) {
+    palm.push([cyl(0.3 - i * 0.025, 0.36 - i * 0.025, 1.7, 6), i % 2 ? '#8a6a44' : '#7c5d3b', xf(px, py + 0.85, 0, 1, 1, 1, 0, 0, -0.07 * i)]);
+    px += 0.2 + i * 0.06;
+    py += 1.65;
+  }
+  for (let i = 0; i < 9; i++) palm.push([leaf(4.6), i % 2 ? '#3f9a3f' : '#2f8638', xf(px, py + 0.2, 0, 1, 1, 1, 0, i * 0.698, 0)]);
+  for (const [dx, dz] of [[0.25, 0.2], [-0.25, 0.1], [0, -0.3]]) palm.push([domeG(6, 4), '#6a4a24', xf(px + dx, py - 0.2, dz, 0.28)]);
+  return mergeParts(palm);
+}
+
 // Jungle: broadleaf trees, palms, ferns and big-leaf bushes, denser and greener than the savanna.
 function jungle(S, hint) {
   const { place, inst } = S;
@@ -369,17 +386,7 @@ function jungle(S, hint) {
   inst(mergeParts(tree), place(150, { s0: 0.85, s1: 1.45, r: 3.6, min: 15.5, max: 95, big: true, near: 0.8, pad: 3 }), lit, 'big');
 
   // Palm: a curved trunk and a crown of drooping fronds, with a bunch of nuts.
-  const leaf = (len) => cylG(0.5, 0.01, len, 4, true).translate(0, len / 2, 0).scale(1, 1, 0.22).rotateX(Math.PI / 2 + 0.55);
-  const palm = [];
-  let px = 0, py = 0;
-  for (let i = 0; i < 5; i++) {
-    palm.push([cyl(0.3 - i * 0.025, 0.36 - i * 0.025, 1.7, 6), i % 2 ? '#8a6a44' : '#7c5d3b', xf(px, py + 0.85, 0, 1, 1, 1, 0, 0, -0.07 * i)]);
-    px += 0.2 + i * 0.06;
-    py += 1.65;
-  }
-  for (let i = 0; i < 9; i++) palm.push([leaf(4.6), i % 2 ? '#3f9a3f' : '#2f8638', xf(px, py + 0.2, 0, 1, 1, 1, 0, i * 0.698, 0)]);
-  for (const [dx, dz] of [[0.25, 0.2], [-0.25, 0.1], [0, -0.3]]) palm.push([domeG(6, 4), '#6a4a24', xf(px + dx, py - 0.2, dz, 0.28)]);
-  inst(mergeParts(palm), place(80, { s0: 0.85, s1: 1.35, r: 2.4, min: 15.5, max: 60, big: true, near: 0.8, pad: 2 }), lit, 'big');
+  inst(palmGeo(), place(80, { s0: 0.85, s1: 1.35, r: 2.4, min: 15.5, max: 60, big: true, near: 0.8, pad: 2 }), lit, 'big');
 
   // Ferns: arching blades in a rosette.
   const fern = [];
@@ -503,16 +510,22 @@ function dunes(S, hint, rand, group, T, L) {
   return far;
 }
 
+// A tall two-armed cactus in the two greens of G.
+function saguaroGeo(G) {
+  const cyl = cylG, dome = domeG(8, 5);
+  const arm = (x, y, dir, len, up, c) => [[cyl(0.26, 0.26, len, 7), c, xf(x + dir * len / 2, y, 0, 1, 1, 1, 0, 0, Math.PI / 2)], [cyl(0.26, 0.26, up, 7), c, xf(x + dir * len, y + up / 2, 0)], [dome, c, xf(x + dir * len, y + up, 0, 0.26)]];
+  const sag = [[cyl(0.42, 0.5, 5.6, 8), G[0], xf(0, 2.8, 0)], [dome, G[0], xf(0, 5.6, 0, 0.42)],
+    ...arm(0, 2.4, 1, 1.2, 1.8, G[1]), ...arm(0, 3.4, -1, 1.1, 1.4, G[1])];
+  return mergeParts(sag);
+}
+
 // Cacti and desert rocks, with lantern posts beside the road for warm light.
 function cactus(S, hint, rand, group, L) {
   const { place, inst, track, wallLat } = S;
   S.density = hint.density ?? 1;
   const lit = lambert(), litFlat = flatLambert(), cyl = cylG, dome = domeG(8, 5);
   const G = L.day ? ['#4f8a4a', '#62a35a'] : ['#477f58', '#5a9a68'];
-  const arm = (x, y, dir, len, up, c) => [[cyl(0.26, 0.26, len, 7), c, xf(x + dir * len / 2, y, 0, 1, 1, 1, 0, 0, Math.PI / 2)], [cyl(0.26, 0.26, up, 7), c, xf(x + dir * len, y + up / 2, 0)], [dome, c, xf(x + dir * len, y + up, 0, 0.26)]];
-  const sag = [[cyl(0.42, 0.5, 5.6, 8), G[0], xf(0, 2.8, 0)], [dome, G[0], xf(0, 5.6, 0, 0.42)],
-    ...arm(0, 2.4, 1, 1.2, 1.8, G[1]), ...arm(0, 3.4, -1, 1.1, 1.4, G[1])];
-  inst(mergeParts(sag), place(70, { s0: 0.8, s1: 1.5, r: 1.6, min: 15, max: 90, big: true, near: 0.7 }), lit);
+  inst(saguaroGeo(G), place(70, { s0: 0.8, s1: 1.5, r: 1.6, min: 15, max: 90, big: true, near: 0.7 }), lit);
   const barrel = mergeParts([[dome, G[0], xf(0, 0, 0, 0.7, 0.8, 0.7)], [dome, G[1], xf(0, 0.55, 0, 0.45, 0.35, 0.45)], [dome, '#ff7ab0', xf(0, 0.95, 0, 0.17)]]);
   inst(barrel, place(70, { s0: 0.8, s1: 1.6, r: 0.8, min: 15, max: 60 }), lit, 'mid');
   const pear = [];
@@ -564,6 +577,205 @@ function cactus(S, hint, rand, group, L) {
 }
 
 
+// Turns things that have a face toward the nearest bit of road.
+function faceRoad(track, list) {
+  for (const p of list) {
+    let best = Infinity;
+    for (let i = 0; i < track.n; i += 4) {
+      const d = (track.px[i] - p.x) ** 2 + (track.pz[i] - p.z) ** 2;
+      if (d < best) (best = d, (p.yaw = Math.atan2(track.px[i] - p.x, track.pz[i] - p.z)));
+    }
+    p.lean = 0;
+  }
+  return list;
+}
+
+// Coast: palms, beach umbrellas, shells and starfish, sandcastles, beach balls and dune grass.
+function coast(S, hint) {
+  const { place, inst, track } = S;
+  S.density = hint.density ?? 1;
+  const lit = lambert(), litFlat = flatLambert(), dome = domeG(8, 5), cyl = cylG, ico = new THREE.IcosahedronGeometry(1, 0);
+  inst(palmGeo(), place(130, { s0: 0.85, s1: 1.4, r: 2.4, min: 15.5, max: 85, big: true, near: 0.85, pad: 2 }), lit, 'big');
+
+  // Beach umbrellas: a pole, a striped canopy and a towel beside it. Two-sided: the canopy is seen from below too.
+  const cloth = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  for (const stripe of ['#ff5a5f', '#2fa8ff']) {
+    const u = [[cyl(0.08, 0.08, 3.2, 5), '#f4ecd8', xf(0, 1.6, 0)], [dome, '#ffd23f', xf(0, 3.55, 0, 0.14)], [new THREE.BoxGeometry(1.5, 0.08, 2.6), stripe, xf(1.5, 0.12, 0.3, 1, 1, 1, 0, 0.35, 0)], [new THREE.BoxGeometry(1.52, 0.09, 0.4), '#ffffff', xf(1.5, 0.12, 0.3, 1, 1, 1, 0, 0.35, 0)]];
+    for (let i = 0; i < 8; i++) u.push([new THREE.ConeGeometry(2.1, 0.9, 1, 1, true, (i * Math.PI) / 4, Math.PI / 4), i % 2 ? '#ffffff' : stripe, xf(0, 3.05, 0)]);
+    inst(mergeParts(u), place(24, { s0: 0.85, s1: 1.25, r: 2.4, min: 16, max: 55, big: true }), cloth, 'big');
+  }
+
+  // Shells (a fan of ridges) and starfish.
+  const shell = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i - 2) * 0.42;
+    shell.push([dome, i % 2 ? '#ffd9c4' : '#ffb8a0', xf(Math.sin(a) * 0.42, 0.14, Math.cos(a) * 0.42, 0.15, 0.13, 0.46, 0, a, 0)]);
+  }
+  inst(mergeParts(shell), place(90, { s0: 0.8, s1: 1.7, r: 0.7, min: 14.5, max: 40 }), lit, 'small');
+  const star = [[dome, '#ff8a3a', xf(0, 0.14, 0, 0.26, 0.16, 0.26)]];
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.2566;
+    star.push([new THREE.ConeGeometry(0.18, 0.7, 5), '#ff8a3a', xf(Math.sin(a) * 0.42, 0.14, Math.cos(a) * 0.42, 1, 1, 0.55, Math.PI / 2, 0, -a)]);
+  }
+  inst(mergeParts(star), place(70, { s0: 0.8, s1: 1.6, r: 0.8, min: 14.5, max: 42 }), lit, 'small');
+
+  // Sandcastles with little flags.
+  const castle = [[new THREE.BoxGeometry(2.2, 0.9, 2.2), '#e8c27c', xf(0, 0.45, 0)]];
+  for (const [x, z] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1], [0, 0]]) {
+    const h = x || z ? 1.6 : 2.4;
+    castle.push([cyl(0.42, 0.5, h, 8), '#f0cc88', xf(x, h / 2, z)], [new THREE.ConeGeometry(0.55, 0.7, 8), '#dba860', xf(x, h + 0.35, z)]);
+  }
+  castle.push([cyl(0.03, 0.03, 0.9, 4), '#7a5a3a', xf(0, 3.5, 0)], [new THREE.BoxGeometry(0.6, 0.36, 0.04), '#ff4f6a', xf(0.3, 3.75, 0)]);
+  inst(mergeParts(castle), place(14, { s0: 0.7, s1: 1.3, r: 1.7, min: 16, max: 55, big: true }), litFlat, 'mid');
+
+  // Beach balls.
+  const ball = [];
+  for (let i = 0; i < 6; i++) ball.push([new THREE.SphereGeometry(0.6, 3, 6, (i * Math.PI) / 3, Math.PI / 3), ['#ff4f4f', '#ffffff', '#2fa8ff', '#ffffff', '#ffd23f', '#ffffff'][i], xf(0, 0.6, 0)]);
+  inst(mergeParts(ball), place(26, { s0: 0.8, s1: 1.4, r: 0.6, min: 15, max: 40 }), lit, 'small');
+
+  // Smooth shore rocks and tufts of dune grass.
+  const rock = mergeParts([[ico, '#b09c88', xf(0, 0.4, 0, 1, 0.65, 0.85)], [ico, '#c4b29c', xf(0.9, 0.2, 0.3, 0.5, 0.35, 0.5)]]);
+  inst(rock, faceRoad(track, place(60, { s0: 0.6, s1: 2.2, r: 1.3, min: 16, max: 100, big: true, near: 0.7 })), litFlat, 'mid');
+  const blade = new THREE.ConeGeometry(0.06, 1, 3, 1, true).translate(0, 0.5, 0), tuft = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05 + 0.3, lean = 0.14 + (i % 3) * 0.14;
+    tuft.push([blade, i % 2 ? '#a8c25a' : '#7fa64a', xf(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12, 1, 0.6 + (i % 2) * 0.35, 1, Math.cos(a) * lean, 0, -Math.sin(a) * lean)]);
+  }
+  inst(mergeParts(tuft), place(520, { s0: 0.8, s1: 1.8, r: 0.3, min: 14.5, max: 60, pow: 1.6 }), lambert(), 'small');
+}
+
+// A snow-topped pine: a short trunk, three tiers of needles and a cap of snow on each.
+function pineGeo() {
+  const parts = [[cylG(0.35, 0.55, 2.4, 6), '#6b4a30', xf(0, 1.2, 0)]];
+  for (const [r, y, h] of [[3.2, 3.6, 3.6], [2.5, 5.7, 3.2], [1.7, 7.7, 2.8]]) {
+    parts.push([new THREE.ConeGeometry(r, h, 8), '#2f6e58', xf(0, y, 0)], [new THREE.ConeGeometry(r * 0.56, h * 0.56, 8), '#ffffff', xf(0, y + h * 0.235, 0)]);
+  }
+  return mergeParts(parts);
+}
+
+// Snow: pines, snow figures with scarves and hats, soft drifts, snowy rocks and berry bushes.
+function snow(S, hint) {
+  const { place, inst, track } = S;
+  S.density = hint.density ?? 1;
+  const lit = lambert(), litFlat = flatLambert(), dome = domeG(10, 6), cyl = cylG, ico = new THREE.IcosahedronGeometry(1, 0);
+  const pine = pineGeo();
+  inst(pine, place(170, { s0: 0.85, s1: 1.4, r: 2.8, min: 16, max: 95, big: true, near: 0.8, pad: 2 }), lit, 'big');
+  inst(pine, place(120, { s0: 0.5, s1: 0.85, r: 2.8, min: 18, max: 140, big: true, near: 0.6 }), lit, 'mid');
+
+  // Snow figures: three balls, a carrot nose, a scarf, a hat and stick arms; they look at the road.
+  const man = [
+    [dome, '#ffffff', xf(0, 0.9, 0, 1.15, 1.0, 1.15)], [dome, '#f6fbff', xf(0, 2.3, 0, 0.82)], [dome, '#ffffff', xf(0, 3.4, 0, 0.6)],
+    [new THREE.TorusGeometry(0.56, 0.17, 6, 14).rotateX(Math.PI / 2), '#ff4f5e', xf(0, 2.95, 0)], [new THREE.BoxGeometry(0.3, 0.9, 0.12), '#ff4f5e', xf(0.3, 2.5, 0.74, 1, 1, 1, -0.2, 0, 0.12)],
+    [new THREE.ConeGeometry(0.13, 0.6, 6), '#ff8a1f', xf(0, 3.38, 0.82, 1, 1, 1, Math.PI / 2)],
+    [cyl(0.62, 0.62, 0.1, 10), '#3a4a7a', xf(0, 3.86, 0)], [cyl(0.4, 0.42, 0.7, 10), '#3a4a7a', xf(0, 4.22, 0)], [cyl(0.43, 0.43, 0.16, 10), '#ffd23f', xf(0, 4.0, 0)],
+  ];
+  for (const x of [-0.2, 0.2]) man.push([dome, '#1c1c24', xf(x, 3.56, 0.54, 0.09)]);
+  for (const y of [2.05, 2.45]) man.push([dome, '#1c1c24', xf(0, y, 0.8, 0.09)]);
+  for (const s of [-1, 1]) man.push([cyl(0.07, 0.09, 1.5, 5), '#6b4a30', xf(s * 1.25, 2.65, 0, 1, 1, 1, 0, 0, s * -1.0)]);
+  inst(mergeParts(man), faceRoad(track, place(26, { s0: 0.8, s1: 1.25, r: 1.5, min: 15.5, max: 42, big: true })), lit, 'big');
+
+  // Soft drifts.
+  const drift = mergeParts([[dome, '#f4f9ff', xf(0, 0, 0, 1.7, 0.55, 1.1)], [dome, '#ffffff', xf(1.1, 0, 0.3, 1.0, 0.4, 0.8)], [dome, '#e4f0ff', xf(-1.2, 0, -0.2, 0.9, 0.3, 0.7)]]);
+  inst(drift, place(190, { s0: 0.6, s1: 1.9, r: 1.6, min: 15, max: 80, pow: 1.4 }), lit, 'mid');
+
+  // Grey rocks with snow on top.
+  const rock = mergeParts([[ico, '#8a9ab0', xf(0, 0.5, 0, 1, 0.75, 0.85)], [dome, '#ffffff', xf(0, 0.98, 0, 0.82, 0.3, 0.7)]]);
+  inst(rock, place(70, { s0: 0.7, s1: 2.6, r: 1.1, min: 16, max: 100, big: true, near: 0.7 }), litFlat, 'mid');
+
+  // Little bushes with red berries, frosted on top.
+  const small = domeG(7, 4), bush = [[small, '#3f7a62', xf(0, 0.4, 0, 0.9, 0.65, 0.9)], [small, '#ffffff', xf(0, 0.86, 0, 0.62, 0.24, 0.62)]];
+  for (let i = 0; i < 5; i++) bush.push([ico, '#ff4a56', xf(Math.sin(i * 1.3) * 0.8, 0.5 + (i % 2) * 0.2, Math.cos(i * 1.3) * 0.8, 0.14)]);
+  inst(mergeParts(bush), place(220, { s0: 0.7, s1: 1.4, r: 0.9, min: 14.5, max: 55, pow: 1.5 }), lit, 'small');
+}
+
+// Canyon: red mesas and spires, boulders, dry bushes, a few cacti and tufts of dry grass.
+function canyon(S, hint, L) {
+  const { place, inst } = S;
+  S.density = hint.density ?? 1;
+  const lit = lambert(), litFlat = flatLambert(), dome = domeG(8, 5), cyl = cylG, ico = new THREE.IcosahedronGeometry(1, 0);
+
+  // Mesas: banded, flat-topped rock.
+  const mesa = mergeParts([
+    [cyl(5.2, 6.4, 3, 9), '#b8502c', xf(0, 1.5, 0)], [cyl(4.6, 5.2, 2.4, 9), '#e08048', xf(0, 4.2, 0)], [cyl(4.4, 4.6, 1.2, 9), '#f0a866', xf(0, 6.0, 0)],
+    [cyl(3.8, 4.4, 3, 9), '#c25a32', xf(0, 8.1, 0)], [cyl(4.2, 3.8, 0.8, 9), '#e8915a', xf(0, 10.0, 0)],
+  ]);
+  inst(mesa, place(26, { s0: 0.8, s1: 2.2, r: 6, min: 30, max: 170, big: true, near: 0.65 }), litFlat, 'big');
+  const spire = mergeParts([
+    [cyl(1.2, 1.9, 3, 7), '#b44c2a', xf(0, 1.5, 0)], [cyl(0.8, 1.2, 2.8, 7), '#d97442', xf(0.15, 4.4, 0)], [cyl(0.55, 0.8, 2, 7), '#c25a32', xf(0.1, 6.8, 0)],
+    [cyl(1.2, 0.9, 0.9, 7), '#eda062', xf(0.1, 8.2, 0)],
+  ]);
+  inst(spire, place(40, { s0: 0.7, s1: 1.6, r: 2, min: 19, max: 110, big: true, near: 0.8 }), litFlat, 'big');
+
+  // Boulders, small and piled.
+  const rock = mergeParts([[ico, '#c4603a', xf(0, 0.45, 0, 1, 0.75, 0.85)]]);
+  inst(rock, place(150, { s0: 0.45, s1: 1.4, r: 1.1, min: 14.8, max: 85 }), litFlat, 'small');
+  const pile = mergeParts([[ico, '#b4522e', xf(0, 0.9, 0, 1.6, 1.2, 1.4)], [ico, '#d4764a', xf(1.5, 0.5, 0.4, 0.9, 0.75, 0.9, 0, 1, 0)], [ico, '#e08a56', xf(0.2, 2.3, 0.1, 0.9, 0.7, 0.85, 0.3, 2, 0)]]);
+  inst(pile, place(46, { s0: 0.8, s1: 2, r: 2.2, min: 18, max: 120, big: true, near: 0.7 }), litFlat, 'mid');
+
+  // Dry bushes: bare forked twigs around a tan middle.
+  const bush = [[dome, '#b08a4a', xf(0, 0.35, 0, 0.6, 0.45, 0.6)]];
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7, lean = 0.45 + (i % 3) * 0.25;
+    bush.push([cyl(0.015, 0.05, 1.3, 4, true).translate(0, 0.65, 0), i % 2 ? '#8a6238' : '#a87c48', xf(0, 0.15, 0, 1, 1, 1, Math.cos(a) * lean, 0, -Math.sin(a) * lean)]);
+  }
+  inst(mergeParts(bush), place(190, { s0: 0.7, s1: 1.6, r: 0.9, min: 14.5, max: 60, pow: 1.5 }), lit, 'mid');
+
+  // A few cacti.
+  inst(saguaroGeo(L.day ? ['#4f8a4a', '#62a35a'] : ['#477f58', '#5a9a68']), place(36, { s0: 0.7, s1: 1.3, r: 1.6, min: 15.5, max: 75, big: true, near: 0.8 }), lit, 'big');
+
+  const blade = new THREE.ConeGeometry(0.06, 1, 3, 1, true).translate(0, 0.5, 0), tuft = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05 + 0.3, lean = 0.14 + (i % 3) * 0.14;
+    tuft.push([blade, i % 2 ? '#d8a852' : '#b88038', xf(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12, 1, 0.5 + (i % 2) * 0.3, 1, Math.cos(a) * lean, 0, -Math.sin(a) * lean)]);
+  }
+  inst(mergeParts(tuft), place(440, { s0: 0.8, s1: 1.7, r: 0.3, min: 14.5, max: 55, pow: 1.6 }), lambert(), 'small');
+}
+
+// The sea around a coast track: an oval shore well outside the road, then water out to the horizon.
+// Returns the mesh and a test for whether something of radius r at (x, z) stands on dry land.
+function sea(track) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < track.n; i++) {
+    x0 = Math.min(x0, track.px[i]); x1 = Math.max(x1, track.px[i]);
+    z0 = Math.min(z0, track.pz[i]); z1 = Math.max(z1, track.pz[i]);
+  }
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ex = Math.max(1, (x1 - x0) / 2), ez = Math.max(1, (z1 - z0) / 2);
+  let k = 0;
+  for (let i = 0; i < track.n; i++) k = Math.max(k, Math.hypot((track.px[i] - cx) / ex, (track.pz[i] - cz) / ez));
+  const A = ex * k + 75, B = ez * k + 75;
+  const N = 96, bands = [[0, '#ffffff', 1], [5, '#e8fffa', 1], [6, '#6fe0d4', 1], [45, '#2cc0cc', 0.6], [180, '#1e96c8', 0], [2600, '#1a78b4', 0]];
+  const pos = [], nor = [], col = [], idx = [], c = new THREE.Color();
+  bands.forEach(([d, color, wavy], j) => {
+    c.set(color);
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2, w = d + wavy * 5 * Math.sin(a * 11);
+      pos.push(cx + Math.cos(a) * (A + w), 0, cz + Math.sin(a) * (B + w));
+      nor.push(0, 1, 0);
+      col.push(c.r, c.g, c.b);
+    }
+    if (j) for (let i = 0; i < N; i++) {
+      const p = (j - 1) * (N + 1) + i, q = j * (N + 1) + i;
+      idx.push(p, q + 1, q, p, p + 1, q + 1);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  mesh.position.y = -0.07;
+  mesh.frustumCulled = false;
+  return { mesh, dry: (x, z, r) => Math.hypot((x - cx) / (A - r - 8), (z - cz) / (B - r - 8)) < 1 };
+}
+
+// Sand, snow and red earth for the floor of the newer kinds.
+const FLOOR_PAL = {
+  coast: undefined,
+  snow: { lit: '255,255,255', dark: '150,180,230', rippleA: 'rgba(255,255,255,0.5)', rippleB: 'rgba(130,165,220,0.2)' },
+  canyon: { lit: '255,200,140', dark: '120,40,20', rippleA: 'rgba(255,215,170,0.22)', rippleB: 'rgba(110,35,20,0.2)' },
+};
+
 const SCENERY_Q = {
   high: { small: [1, 320], mid: [1, Infinity], big: [1, Infinity] },
   medium: { small: [0.5, 260], mid: [1, 700], big: [1, Infinity] },
@@ -595,16 +807,19 @@ export function buildScenery(track, lib) {
   // Far ground, so gaps between scenery are never empty. By day it is the savanna floor;
   // jungle and desert get their own.
   let floor, snap = 0;
-  const ground = has('savanna') || has('jungle') || has('dunes') || has('cactus');
+  const newer = has('coast') ? 'coast' : has('snow') ? 'snow' : has('canyon') ? 'canyon' : null;
+  const ground = newer || has('savanna') || has('jungle') || has('dunes') || has('cactus');
   if (ground) {
-    const t = has('dunes') || has('cactus') ? tex.sandTexture(T.ground)
+    const t = newer ? tex.sandTexture(T.ground, FLOOR_PAL[newer])
+      : has('dunes') || has('cactus') ? tex.sandTexture(T.ground)
       : has('jungle') ? tex.groundTexture(T.ground, { lit: '170,235,120', dark: '8,50,22', bladeA: 'rgba(170,240,120,0.22)', bladeB: 'rgba(10,60,25,0.25)' }) : tex.groundTexture(T.ground), tile = 32;
     t.repeat.set(6144 / tile, 6144 / tile);
     snap = tile;
     // The floor is unlit, so a night floor is tinted to moonlight by hand.
     floor = new THREE.Mesh(new THREE.PlaneGeometry(6144, 6144).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: L.day ? '#ffffff' : '#a4a2d2' }));
     floor.position.y = -0.12;
-    if (has('savanna')) far.add(hills(rand, L));
+    if (newer === 'snow') far.add(hills(rand, L, ['#dcebfb', '#eef6ff', '#c9def5', '#e4f0fc'], '#b8d0ee'));
+    else if (has('savanna')) far.add(hills(rand, L));
     else if (has('jungle')) far.add(hills(rand, L, ['#2f7a3a', '#3b8a40', '#2a6a35', '#46964a'], '#4d7a4a'));
   } else {
     floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.skyTop).multiplyScalar(0.5) }));
@@ -612,10 +827,18 @@ export function buildScenery(track, lib) {
   }
   group.add(floor);
   if (tint) floor.material.color.multiply(tint);
+  let water = null;
   const anims = [];
   let S = null;
   if (ground) {
     S = makeScatter(track, rand, group);
+    if (newer === 'coast') {
+      water = sea(track);
+      S.shore = water.dry;
+      if (tint) water.mesh.material.color.multiply(tint);
+      if (!L.day) water.mesh.material.color.multiply(new THREE.Color('#6a70b8'));
+      group.add(water.mesh);
+    }
     const hint = (t) => hints.find((h) => h.type === t);
     S.block.push(...tunnelKeepOut(track), ...rideKeepOut(track));
     // The start: grandstands and the crowd stand there.
@@ -626,11 +849,16 @@ export function buildScenery(track, lib) {
     if (hint('jungle')) jungle(S, hint('jungle'));
     if (hint('dunes')) far.add(dunes(S, hint('dunes'), rand, group, T, L));
     if (hint('cactus')) anims.push(cactus(S, hint('cactus'), rand, group, L));
-    const kind = hint('jungle') ? 'jungle' : hint('dunes') || hint('cactus') ? 'dunes' : 'savanna';
+    if (hint('coast')) coast(S, hint('coast'));
+    if (hint('snow')) snow(S, hint('snow'));
+    if (hint('canyon')) canyon(S, hint('canyon'), L);
+    const kind = newer ? newer : hint('jungle') ? 'jungle' : hint('dunes') || hint('cactus') ? 'dunes' : 'savanna';
     extras(kind, S, T, L, rand);
     far.add(horizon(kind, T, L, rand));
   }
   if (tint) far.traverse((m) => m.material?.color?.multiply(tint)); // hills and the horizon are unlit
+  // The newer kinds are pale or bright, so under a night sky their unlit far shapes are dimmed by hand.
+  if (newer && !L.day) far.traverse((m) => m.material?.color?.multiply(new THREE.Color('#6a6aa8')));
 
   return {
     group, fogColor, fogNear: L.fogNear, fogFar: L.fogFar,

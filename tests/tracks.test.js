@@ -15,7 +15,7 @@ for (const def of TRACKS) {
     assert.deepEqual(errors, []);
   });
   test(`${def.id} gives every tunnel a known style`, () => {
-    for (const u of def.tunnels ?? []) assert.ok(['rock', 'falls', 'cave'].includes(u.style), `tunnel style ${u.style}`);
+    for (const u of def.tunnels ?? []) assert.ok(['rock', 'falls', 'cave', 'ice'].includes(u.style), `tunnel style ${u.style}`);
   });
   test(`${def.id} has ramps, a secret path and a theme`, () => {
     assert.ok(def.ramps?.length >= 1);

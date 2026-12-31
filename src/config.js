@@ -107,6 +107,12 @@ export const ITEM_BOX = { respawn: 4, radius: 2.4, rollTime: 1.2, lanes: [-0.75,
 // Air trick: a fresh press of Brake while in the air (Brake does nothing else up
 // there) makes the kart flip, and it lands with `trickBoost` seconds instead.
 export const RAMP = { air: 0.9, height: 2.2, boost: 0.7, trickBoost: 1.6, halfLen: 3 };
+// Springs: a bouncy pad one lane wide, `halfLen` by `halfWidth` metres each way
+// from its centre. The hop and the landing boost are the ramp's (see RAMP).
+export const SPRING = { halfLen: 2.5, halfWidth: 3 };
+// Streams: a strip `halfWidth` metres each side of its lane. While a kart on the
+// ground is in it, its boost is kept at least `boost` seconds.
+export const STREAM = { halfWidth: 3, boost: 0.35 };
 // Fruit lies on the road in short lines (see `fruit` in the track files). Each
 // one a kart carries adds a little top speed, up to `speed` extra at `max`.
 // A hit that lands spills `spill` of them. A picked fruit grows back after
@@ -167,6 +173,9 @@ export const CROSSING = {
     elephant: { r: 2.1, n: 2, gap: 10 },
     tortoise: { r: 1.3, n: 3, gap: 4.5 },
     camel: { r: 1.6, n: 3, gap: 5.5 },
+    crab: { r: 1.3, n: 3, gap: 4.5 },
+    penguin: { r: 1.3, n: 3, gap: 4.5 },
+    ostrich: { r: 1.6, n: 3, gap: 5.5 },
   },
 };
 
@@ -197,7 +206,7 @@ export const CATCH_UP = { gap: 160, speed: 0.08 };
 // the order keeps changing. A CPU racer ahead of every player eases to
 // `leadEase` so young players stay in the race. Each gets a rocket start
 // (see START_BOOST) with probability `rocket`, and does an air trick off a
-// ramp with probability `trick`. They line up for a boost pad from
+// ramp with probability `trick`. They line up for a boost pad, spring or stream from
 // `padSight` metres away.
 export const BOT = { paces: [0.98, 0.95, 0.92, 0.89, 0.86, 0.83, 0.8], surge: 0.05, surgeEvery: 28, leadEase: 0.95, padSight: 45, rocket: 0.35, trick: 0.4 };
 

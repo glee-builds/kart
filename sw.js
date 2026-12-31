@@ -3,7 +3,7 @@
 // Strategy: network-first (about 3 s), fall back to the saved copy. See docs/offline.md.
 
 // STAMP:BEGIN
-const VERSION = '83b44ce8a5';
+const VERSION = 'bb69e1f525';
 const FILES = [
   './assets/apple-touch-icon.png',
   './assets/favicon-32.png',
@@ -40,6 +40,8 @@ const FILES = [
   './src/render/rides.js',
   './src/render/scenery.js',
   './src/render/spin.js',
+  './src/render/springs.js',
+  './src/render/streams.js',
   './src/render/textures.js',
   './src/render/trackMesh.js',
   './src/render/tunnels.js',
@@ -53,10 +55,13 @@ const FILES = [
   './src/sim/kart.js',
   './src/sim/race.js',
   './src/sim/track.js',
+  './src/tracks/coral-coast.js',
+  './src/tracks/frosty-peaks.js',
   './src/tracks/index.js',
   './src/tracks/jungle-falls.js',
   './src/tracks/moonlit-dunes.js',
   './src/tracks/savanna-loop.js',
+  './src/tracks/sunset-canyon.js',
   './src/ui/hud.js',
   './src/ui/menus.js',
   './src/ui/records.js',

@@ -1,9 +1,12 @@
 import savannaLoop from './savanna-loop.js';
 import jungleFalls from './jungle-falls.js';
 import moonlitDunes from './moonlit-dunes.js';
+import coralCoast from './coral-coast.js';
+import frostyPeaks from './frosty-peaks.js';
+import sunsetCanyon from './sunset-canyon.js';
 import { skyById } from '../config.js';
 
-export const TRACKS = [savannaLoop, jungleFalls, moonlitDunes];
+export const TRACKS = [savannaLoop, jungleFalls, moonlitDunes, coralCoast, frostyPeaks, sunsetCanyon];
 export const trackById = (id) => TRACKS.find((t) => t.id === id) ?? TRACKS[0];
 
 // The track as it looks under a sky from SKIES: its own theme with the sky's laid over it.

@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TRACKS } from '../src/tracks/index.js';
 import { buildTrack, pointAt, locate, lapDelta } from '../src/sim/track.js';
-import { PHYS, FRUIT, ASSIST } from '../src/config.js';
+import { PHYS, FRUIT, ASSIST, SHORTCUT, SPRING, STREAM } from '../src/config.js';
 
-const TUNNEL_STYLES = ['rock', 'falls', 'cave'];
+const TUNNEL_STYLES = ['rock', 'falls', 'cave', 'ice'];
 export const LIMITS = {
   minLap: 700, maxLap: 1800,
   minRadius: 16,
@@ -27,6 +27,10 @@ export const LIMITS = {
   rideLen: [25, 60], rideRadius: 60, rideEdge: 10, // ride: length, minimum road radius, and the margin around it checked
   rideLane: 2.5, // fruit and item rows keep this lateral gap from a ride's lane
   fruitLines: [7, 11], fruitN: [3, 5], // lines of fruit per track, and fruit per line
+  springs: [0, 4], streams: [0, 3], // how many a track may have
+  springClear: 12, // a spring stays this far (along the lap) from pads, item rows, ramps, crossings, other springs and fruit in its half
+  springTunnel: 10, // and out of this much of each end of a tunnel
+  streamLen: [40, 90], streamClear: 12, // stream: length, and its distance from ramps, springs, rides and crossings
 };
 
 // Radius of the bend at sample i, from the heading change over +-3 samples.
@@ -152,6 +156,50 @@ export function checkTrack(def) {
     });
     for (const f of fruitAt) if (away(f.s) === 0 && Math.abs(def.fruit[f.line].lane - r.lane) * half < LIMITS.rideLane) err(`${f.what} sits on ${tag}`);
     (def.itemRows || []).forEach((at, j) => { if (away(at * L) === 0) err(`item row ${j} is inside ${tag}`); });
+  });
+  // Springs and streams. "Same half": on the same side of the road, or close enough across it to overlap.
+  const sameHalf = (a, b, width) => a * b > 0 || Math.abs(a - b) * half < width;
+  const springs = def.springs || [], streams = def.streams || [];
+  for (const [name, list] of [['springs', springs], ['streams', streams]]) {
+    if (list.length > LIMITS[name][1]) err(`${list.length} ${name}, want ${LIMITS[name].join(' to ')}`);
+  }
+  springs.forEach((q, k) => {
+    const s = q.at * L, tag = `spring ${k}`;
+    if (!(q.at >= 0 && q.at < 1)) err(`${tag} is at ${q.at}, want 0 up to 1`);
+    if (!(Math.abs(q.lane) <= ASSIST.laneLimit)) err(`${tag} is in lane ${q.lane}, guided steering reaches ${ASSIST.laneLimit}`);
+    const near = [
+      ...things.filter((t) => /^(boost|item row|ramp|crossing)/.test(t.what)),
+      ...springs.map((o, j) => ({ what: `spring ${j}`, s: o.at * L })).slice(k + 1),
+      ...fruitAt.filter((f) => sameHalf(q.lane, def.fruit[f.line].lane, SPRING.halfWidth)),
+    ];
+    for (const t of near) {
+      const g = lapGap(L, s, t.s);
+      if (g < LIMITS.springClear) err(`${tag} is ${g.toFixed(0)} m from ${t.what}, want ${LIMITS.springClear} m`);
+    }
+    (def.tunnels || []).forEach((u, j) => {
+      const len = lapGap(L, u.from * L, u.to * L), d = ((s - u.from * L) % L + L) % L;
+      if (d <= len && Math.min(d, len - d) < LIMITS.springTunnel) err(`${tag} is within ${LIMITS.springTunnel} m of an end inside tunnel ${j}`);
+    });
+    rides.forEach((r, j) => { if (stretchAway(L, r.at * L, r.len, s) === 0) err(`${tag} is inside ride ${j}`); });
+    track.cuts.forEach((c, j) => { if (lapGap(L, s, c.from) <= SHORTCUT.mouth) err(`${tag} is in the entrance of shortcut ${j}`); });
+    const rad = minRadiusOver(track, s - 5, s + 30);
+    if (rad < LIMITS.rampStraight) err(`${tag} at ${s.toFixed(0)} m is on a bend (radius ${rad.toFixed(0)} m, want ${LIMITS.rampStraight}+)`);
+  });
+  streams.forEach((u, k) => {
+    const tag = `stream ${k}`, s0 = u.from * L, len = (u.to - u.from) * L;
+    if (!(Math.abs(u.lane) <= ASSIST.laneLimit)) err(`${tag} is in lane ${u.lane}, guided steering reaches ${ASSIST.laneLimit}`);
+    if (!(u.from >= 0 && u.to <= 1 && u.to > u.from)) return err(`${tag} (from ${u.from} to ${u.to}) crosses the start line`);
+    if (!(len >= LIMITS.streamLen[0] && len <= LIMITS.streamLen[1])) err(`${tag} is ${len.toFixed(0)} m long, want ${LIMITS.streamLen.join(' to ')}`);
+    const away = (s) => stretchAway(L, s0, len, s);
+    const marks = [
+      ...things.filter((t) => /^(ramp|crossing)/.test(t.what)).map((t) => ({ what: t.what, d: away(t.s) })),
+      ...springs.map((q, j) => ({ what: `spring ${j}`, d: away(q.at * L) })),
+      ...rides.map((r, j) => ({ what: `ride ${j}`, d: Math.min(away(r.at * L), away(r.at * L + r.len), stretchAway(L, r.at * L, r.len, s0), stretchAway(L, r.at * L, r.len, s0 + len)) })),
+    ];
+    for (const m of marks) if (m.d < LIMITS.streamClear) err(`${tag} is ${m.d.toFixed(0)} m from ${m.what}, want ${LIMITS.streamClear} m`);
+    track.cuts.forEach((c, j) => { if (u.lane * c.side > 0 && away(c.from) <= SHORTCUT.mouth) err(`${tag} runs over the entrance of shortcut ${j}`); });
+    (def.boosts || []).forEach((b, j) => { if (away(b.at * L) === 0 && sameHalf(u.lane, b.lane, STREAM.halfWidth)) err(`boost ${j} sits inside ${tag}`); });
+    for (const f of fruitAt) if (away(f.s) === 0 && sameHalf(u.lane, def.fruit[f.line].lane, STREAM.halfWidth)) err(`${f.what} sits inside ${tag}`);
   });
   // Animal crossings stay clear of secret path ends, so a herd never stands in a mouth.
   (def.crossings || []).forEach((x, k) => {

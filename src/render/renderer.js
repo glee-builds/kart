@@ -8,6 +8,8 @@ import { buildRides, makeVineLines } from './rides.js';
 import { rideLift } from './rideMath.js';
 import { makeRain } from './rain.js';
 import { buildCrossings } from './animals.js';
+import { buildSprings } from './springs.js';
+import { buildStreams } from './streams.js';
 import { buildKart } from './models.js';
 import { RICH_TRACK } from './rich.js';
 import { createCamera } from './camera.js';
@@ -23,6 +25,13 @@ import * as tex from './textures.js';
 const TAU = Math.PI * 2;
 // 0 up to the road top speed (the Gallop class as it always was), 1 at half as much again (a Stampede boost).
 const rush = (v) => Math.min(1, Math.max(0, (Math.abs(v) - PHYS.maxSpeed) / (PHYS.maxSpeed * 0.5)));
+
+// Secret-path dust for some ground types, [day, night].
+const DUST = {
+  coast: [['#f4e0ae', '#e8cc8e', '#fff2cc'], ['#b8b4d0', '#a8a0c0', '#d0cce0']],
+  snow: [['#ffffff', '#e4f2ff', '#cfe4fa'], ['#b8c4f0', '#d8e0ff', '#9aa8d8']],
+  canyon: [['#e89a62', '#c9693c', '#f4bc85'], ['#b07a90', '#8f6078', '#c89aa8']],
+};
 
 // Quality levels. `pr` caps the device pixel ratio, `parts` scales dust and trail counts,
 // `streak` scales the slipstream streaks, `aniso` is the texture filtering. Scenery thinning
@@ -55,7 +64,7 @@ export function createRenderer(canvas) {
   const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), fill = new THREE.DirectionalLight();
   scene.add(hemi, key, fill);
 
-  let track = null, trackMesh = null, scenery = null, tunnels = null, crossings = null, rides = null;
+  let track = null, trackMesh = null, scenery = null, tunnels = null, crossings = null, rides = null, springs = null, streams = null;
   const karts = new Map(), boxes = new Map(), hazards = new Map();
   let clock = 0, w = 0, h = 0, meId = null;
   // The ?look=rich test: the loaded models, used only while the track is Savanna Loop.
@@ -125,14 +134,16 @@ export function createRenderer(canvas) {
   }
 
   function setTrack(t) {
-    for (const o of [trackMesh, scenery, tunnels, crossings, rides]) if (o) (scene.remove(o.group), o.dispose());
+    for (const o of [trackMesh, scenery, tunnels, crossings, rides, springs, streams]) if (o) (scene.remove(o.group), o.dispose());
     track = t;
     trackMesh = buildTrackMesh(t);
     scenery = buildScenery(t, richFor(t));
     tunnels = buildTunnels(t);
     crossings = buildCrossings(t);
     rides = buildRides(t);
-    scene.add(trackMesh.group, scenery.group, tunnels.group, crossings.group, rides.group);
+    springs = buildSprings(t);
+    streams = buildStreams(t);
+    scene.add(trackMesh.group, scenery.group, tunnels.group, crossings.group, rides.group, springs.group, streams.group);
     scenery.setQuality(level);
     tunnels.setQuality(level);
     trackAt = performance.now();
@@ -159,6 +170,8 @@ export function createRenderer(canvas) {
     for (const g of boxes.values()) fx.restyleBox(g);
     // Dust on a secret path: leaves and earth by day, pale sand under the moon.
     dustCols = L.day ? ['#d6bd86', '#7ab648', '#b88a4e', '#5e9a3c'] : ['#aab0d8', '#c8c0b0', '#8f96c4'];
+    const own = DUST[t.def.scenery?.find((h) => DUST[h.type])?.type]; // snow, sand and red earth kick up their own colours
+    if (own) dustCols = own[L.day ? 0 : 1];
     resize();
   }
 
@@ -209,7 +222,7 @@ export function createRenderer(canvas) {
   }
   function kicks(k, r, dt, air) {
     const fx0 = Math.sin(k.h), fz0 = Math.cos(k.h);
-    if (air > 0 && !r.wasAir) burst(k, fx0, fz0, 6, 2.5);
+    if (air > 0 && !r.wasAir) (burst(k, fx0, fz0, 6, 2.5), springs.bounce(k.x, k.z));
     if (k.trick > 0 && air > 0) r.hadTrick = 1;
     if (!(air > 0) && r.wasAir) (burst(k, fx0, fz0, 14, 4), (r.bigFlame = r.hadTrick), (r.hadTrick = 0), (r.landT = 0), (r.landPow = 1), (r.bounceV = -9)); // a trick earns the longer boost: a bigger flame
     r.wasAir = air > 0 ? 1 : 0;
@@ -636,6 +649,8 @@ export function createRenderer(canvas) {
     sparks.setView(px, cam.camera.fov);
     marks.setView(px, cam.camera.fov);
     trackMesh.update(clock);
+    springs.update(clock);
+    streams.update(clock);
     scenery.update(cam.camera.position, clock);
     vines.update(track, list);
     rain.update(cam.camera.position, clock);
@@ -649,7 +664,7 @@ export function createRenderer(canvas) {
     karts.clear();
     for (const g of boxes.values()) fx.disposeBox(g);
     boxes.clear();
-    for (const o of [trackMesh, scenery, tunnels, crossings, rides]) o?.dispose();
+    for (const o of [trackMesh, scenery, tunnels, crossings, rides, springs, streams]) o?.dispose();
     vines.dispose();
     rain.dispose();
     dust.dispose();

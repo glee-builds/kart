@@ -66,6 +66,8 @@ kart = {
 - Kart: `fruit` (0..`FRUIT.max`, adds top speed) and `trick` (1 after a fresh Brake press in the air, until landing). Events: `fruit`, `spill`, `trick`.
 - Lobby and view carry `speed`; the view carries `fruit: [{ id, x, z, active }]`. On the wire a snapshot's `f` is one 0 or 1 per fruit.
 - A track lists fruit as `fruit: [{ at, lane, n }]`; `node tools/track-check.mjs` checks the placement.
+- `springs: [{ at, lane }]`: one-lane bouncy pads that launch like a ramp (`config.SPRING`, `RAMP`). Events: `spring` (and `jump`).
+- `streams: [{ from, to, lane }]`: strips that keep a kart's boost up while it drives in them (`config.STREAM`). Events: `stream` on entry.
 
 ### Look and feel additions
 - Kart: `slide` (-1, 0, 1: sliding through a right or left bend) and `charge` (seconds charged). `slideLevel(charge)` in `sim/kart.js` gives 0, 1 or 2. Numbers in `config.SLIDE`. Events: `slide`, `mini`.

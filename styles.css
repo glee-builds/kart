@@ -1078,3 +1078,12 @@ html, body { height: 100%; }
   .lobby .picks .chips.karts .chip { min-height: 56px; }
 }
 .optsview .seg { padding: 3px; }
+
+/* Six courses: the picker is two rows of three. */
+.tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+/* The smallest screens: the course cards show the name only, so both rows fit. */
+@media (orientation: portrait) and (max-height: 600px) { .lobby .tcard .tmap { display: none; } .lobby .tcard { min-height: 44px; } }
+@media (orientation: landscape) and (max-height: 360px) {
+  .lobby .tcard .tmap { display: none; } .lobby .tcard { min-height: 44px; }
+  .lobby .left { justify-content: flex-start; }
+}

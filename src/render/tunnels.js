@@ -1,7 +1,8 @@
 // Tunnels: a covered stretch of road (track.tunnels = [{ s0, s1, style }], lap distances in metres).
-// Three looks, chosen by each tunnel's `style` in the track data (see savanna-loop.js): a rocky
+// Four looks, chosen by each tunnel's `style` in the track data (see savanna-loop.js): a rocky
 // kopje with grass on top ('rock'), a mossy cliff the waterfall pours down in front of ('falls'),
-// and a sandstone cave with glowing crystals and lanterns ('cave'). Everything is swept along the centre line and merged: about five
+// a sandstone cave with glowing crystals and lanterns ('cave'), and a snowy mound over a blue-white
+// ice cave with icicles ('ice'). Everything is swept along the centre line and merged: about five
 // draw calls and a few thousand triangles per tunnel. Inside is dark by vertex colour only, no lights.
 import * as THREE from 'three';
 import { PHYS } from '../config.js';
@@ -25,7 +26,12 @@ const STYLES = {
     inner: '#4a3478', rib: '#c060e0', hill: '#7a52b8', top: '#a07ae0', boulders: ['#8a60c8', '#6a44a8', '#a078d8', '#5a3a98'],
     Wo: 27, Ho: 16, lamp: '#ffb347', lampGlow: 1.3, cap: '#a07ae0', ribGap: 13,
   },
+  ice: { // snowy mound over an ice cave; `dim` keeps the inside pale
+    inner: '#5f9fd8', rib: '#d4f4ff', hill: '#d6e8fa', top: '#ffffff', boulders: ['#e8f4ff', '#c4dcf4', '#ffffff', '#a8cbee'],
+    Wo: 27, Ho: 16, lamp: '#ffe2a8', lampGlow: 0.8, cap: '#ffffff', ribGap: 13, dim: 0.82,
+  },
 };
+const ICE = ['#bff4ff', '#8fd8ff', '#d8e8ff', '#9ff0e8'];
 const CRYSTALS = ['#7de8ff', '#ff8ae8', '#b79bff', '#8affc0'];
 
 const rng = (seed) => () => {
@@ -93,7 +99,7 @@ function buildOne(track, u, group, anims, lowHide, id) {
   const T = track.def.theme, L = look(T), rand = rng(31 + id * 17);
   const style = STYLES[u.style] ? u.style : guessStyle(track, L), st = STYLES[style];
   const night = !L.day, wallLat = track.half + PHYS.wallMargin, Wi = wallLat + 3.5, len = u.s1 - u.s0;
-  const dim = night ? 0.8 : 0.62, C = (h) => new THREE.Color(h);
+  const dim = st.dim ?? (night ? 0.8 : 0.62), C = (h) => new THREE.Color(h);
   const tmp = new THREE.Color();
 
   // Lamps: warm lanterns high on the walls, alternating sides. Crystals low on the walls (night cave only).
@@ -104,11 +110,12 @@ function buildOne(track, u, group, anims, lowHide, id) {
     lamps.push({ x: p.x, y: 5.6, z: p.z, c: C(st.lamp), k: st.lampGlow });
   }
   const crystals = [];
-  if (style === 'cave') {
+  if (style === 'cave' || style === 'ice') {
+    const cols = style === 'ice' ? ICE : CRYSTALS;
     const n = Math.max(4, Math.round(len / 7));
     for (let i = 0; i < n; i++) {
       const s = u.s0 + 3 + ((i + rand() * 0.6) / n) * (len - 6), side = i % 2 ? 1 : -1, p = pointAt(track, s, side * (Wi - 1.4));
-      crystals.push({ x: p.x, z: p.z, c: C(CRYSTALS[i % CRYSTALS.length]), side });
+      crystals.push({ x: p.x, z: p.z, c: C(cols[i % cols.length]), side });
     }
     for (const c of crystals) lamps.push({ x: c.x, y: 1.4, z: c.z, c: c.c, k: 0.7 });
   }
@@ -187,7 +194,7 @@ function buildOne(track, u, group, anims, lowHide, id) {
     const s = u.s0 + rand() * len, i = 1 + Math.floor(rand() * (M - 1)), [lat, y] = surf(s, i), sc = 2.2 + rand() * 2.6;
     const [x, , z] = at(s, lat, 0);
     parts.push([ico, st.boulders[(rand() * 4) | 0], xf(x, Math.max(0, y) + sc * 0.05, z, sc * 1.2, sc * 0.9, sc, rand(), rand() * 6, rand())]);
-    if (i > 3 && i < M - 3 && rand() < 0.6 && !night) parts.push([dome, st.cap, xf(x, y + sc * 0.45, z, sc * 0.9, sc * 0.28, sc * 0.8)]);
+    if (i > 3 && i < M - 3 && rand() < 0.6 && (!night || style === 'ice')) parts.push([dome, st.cap, xf(x, y + sc * 0.45, z, sc * 0.9, sc * 0.28, sc * 0.8)]);
   }
   // A painted portal: bold blocks in the kerb colours around each mouth, and a string of lights along it.
   const kc = [C(T.kerbA), C(T.kerbB)], portal = [];
@@ -211,6 +218,16 @@ function buildOne(track, u, group, anims, lowHide, id) {
   if (style === 'rock') { // an acacia on top: a trunk and a flat green crown
     const s = u.s0 + len * 0.45, [x, y0, z] = at(s, 1.5, Hs(s) - 0.4);
     parts.push([new THREE.CylinderGeometry(0.3, 0.5, 4.2, 6), '#6b4a2c', xf(x, y0 + 2, z, 1, 1, 1, 0, 0, 0.08)], [dome, '#5f8e2e', xf(x + 0.3, y0 + 4.6, z, 4.6, 1.1, 4.2)], [dome, '#76a63a', xf(x - 0.4, y0 + 5.2, z + 0.4, 3, 0.8, 2.8)]);
+  }
+  if (style === 'ice') { // two snow-capped pines on top of the mound
+    for (const [f, lat, k] of [[0.35, -3, 1], [0.62, 4, 0.75]]) {
+      const [x, y0, z] = at(u.s0 + len * f, lat, Hs(u.s0 + len * f) - 1);
+      parts.push([new THREE.CylinderGeometry(0.3 * k, 0.45 * k, 2 * k, 6), '#6b4a2c', xf(x, y0 + k, z)]);
+      for (let t = 0; t < 3; t++) {
+        const r = (3 - t * 0.7) * k, y = y0 + (2.6 + t * 1.7) * k;
+        parts.push([new THREE.ConeGeometry(r, 2.4 * k, 8), '#2f6e58', xf(x, y, z)], [new THREE.ConeGeometry(r * 0.55, 1.3 * k, 8), '#ffffff', xf(x, y + 0.62 * k, z)]);
+      }
+    }
   }
   if (style === 'falls') { // hanging vines and fern clumps over the cliff face
     for (let n = 0; n < 8; n++) {
@@ -236,6 +253,16 @@ function buildOne(track, u, group, anims, lowHide, id) {
   for (const c of crystals) for (let n = 0; n < 3; n++) {
     const a = rand() * 6, h = 1 + rand() * 1.3 + (n === 0 ? 0.8 : 0), ox = Math.sin(a) * 0.5 * n, oz = Math.cos(a) * 0.5 * n;
     glow.push([new THREE.OctahedronGeometry(1, 0), c.c.clone().lerp(C('#ffffff'), 0.25 + rand() * 0.2), xf(c.x + ox - c.side * 0.2, h * 0.7, c.z + oz, 0.38 + 0.1 * rand(), h, 0.38 + 0.1 * rand(), (rand() - 0.5) * 0.4, rand() * 3, (rand() - 0.5) * 0.4)]);
+  }
+  if (style === 'ice') {
+    // Icicles, tips down: high on the walls beyond the fence, and along the top of each mouth.
+    const icicle = (s, i, l, r, out = 0) => {
+      const [lat, y] = inside(Wi, HI, i), q = pointAt(track, s + out, lat * 0.97);
+      glow.push([new THREE.ConeGeometry(r, l, 5), ICE[(rand() * 4) | 0], xf(q.x, y - 0.3 - l / 2, q.z, 1, 1, 1, Math.PI, 0, 0)]);
+    };
+    const n = Math.max(6, Math.round(len / 3));
+    for (let k = 0; k < n; k++) icicle(u.s0 + 2 + ((k + rand()) / n) * (len - 4), k % 2 ? 2 + (k % 3 === 0) : M - 2 - (k % 3 === 0), 0.9 + rand() * 1.2, 0.22 + rand() * 0.14);
+    for (const [s, out] of [[u.s0, -0.9], [u.s1, 0.9]]) for (let i = 2; i < M - 1; i++) icicle(s, i, 0.8 + rand() * 0.8, 0.24, out);
   }
   if (glow.length) group.add(new THREE.Mesh(mergeParts(glow), new THREE.MeshBasicMaterial({ vertexColors: true })));
 

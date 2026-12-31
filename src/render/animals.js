@@ -38,7 +38,7 @@ function eyes(parts, x, y, z, r, tilt = 0) {
 }
 const cheeks = (parts, x, y, z, r) => { for (const s of [-1, 1]) parts.push(E(ball(6, 4), '#ff9db0', xf(s * x, y, z, r, r * 0.75, r * 0.5))); };
 
-// ------------------------------------------------------------------ the three animals
+// ------------------------------------------------------------------ the animals
 // Each builder returns { body, legs: [{ geo, x, y, z }], extra: [{ geo, x, y, z, kind }] } with geometry in metres,
 // facing +z, standing on y = 0.
 function elephant() {
@@ -119,7 +119,78 @@ function camel() {
   return { body: mergeParts(b), legs, headGeo: nh, head: [0, 1.75, 0.92], stride: 0.5, rate: 4.0, bob: 0.06, shadow: [2.6, 4.2] };
 }
 
-const BUILD = { elephant, tortoise, camel };
+// A crab walks sideways: it is built looking along +x, across the way it goes, and `sideways` has
+// the update turn that face toward the oncoming karts.
+function crab() {
+  const red = '#ff7a55', dark = '#e25a3c', pale = '#ffd2b0';
+  const b = [];
+  b.push(E(ball(12, 7), red, xf(0, 0.85, 0, 0.85, 0.5, 1.15)));
+  b.push(E(ball(10, 5), pale, xf(0.12, 0.66, 0, 0.74, 0.3, 0.98)));
+  for (const [x, z, r] of [[-0.25, 0.4, 0.16], [-0.35, -0.3, 0.2], [0.15, -0.1, 0.12]]) b.push(E(ball(6, 4), dark, xf(x, 1.3, z, r, r * 0.45, r)));
+  for (const s of [-1, 1]) {
+    b.push(E(cyl(0.09, 0.12, 0.5, 6), red, xf(0.5, 1.4, s * 0.3))); // eye stalks
+    b.push(E(ball(8, 6), '#ffffff', xf(0.5, 1.75, s * 0.3, 0.22)));
+    b.push(E(ball(7, 5), '#2a1a12', xf(0.66, 1.75, s * 0.3, 0.13)));
+    b.push(E(ball(5, 4), '#ffffff', xf(0.77, 1.81, s * 0.34, 0.045)));
+    b.push(E(ball(6, 4), '#ff9db0', xf(0.8, 0.96, s * 0.55, 0.08, 0.1, 0.14))); // cheeks
+    const [g, m] = rod([0.45, 0.85, s * 0.8], [0.85, 1.0, s * 1.15], 0.15, 0.12, 6);
+    b.push(E(g, red, m));
+    b.push(E(ball(9, 6), red, xf(0.98, 1.12, s * 1.22, 0.36, 0.3, 0.28))); // round mitten claws
+    b.push(E(ball(7, 5), pale, xf(1.2, 1.34, s * 1.22, 0.24, 0.12, 0.14, 0, 0, 0.6)));
+  }
+  b.push(E(ball(6, 4), '#8a2a1c', xf(0.84, 0.82, 0, 0.04, 0.05, 0.2))); // smile
+  const legs = [];
+  for (const [x, z] of [[-0.45, 0.9], [0.25, 0.95], [-0.45, -0.9], [0.25, -0.95]]) {
+    const s = Math.sign(z), [g1, m1] = rod([0, 0, 0], [0, 0.12, s * 0.45], 0.12, 0.09, 5), [g2, m2] = rod([0, 0.12, s * 0.45], [0, -0.66, s * 0.7], 0.09, 0.04, 5);
+    legs.push({ x, y: 0.7, z, geo: mergeParts([E(g1, red, m1), E(g2, dark, m2), E(ball(5, 4), red, xf(0, 0.12, s * 0.45, 0.11))]) });
+  }
+  return { body: mergeParts(b), legs, stride: 0.4, rate: 9, bob: 0.05, shadow: [3.0, 2.8], sideways: true };
+}
+
+function penguin() {
+  const coat = '#2e3a5c', white = '#ffffff', orange = '#ffa023';
+  const b = [];
+  b.push(E(ball(12, 8), coat, xf(0, 1.05, 0, 0.68, 0.82, 0.62)));
+  b.push(E(ball(10, 7), white, xf(0, 0.98, 0.14, 0.55, 0.7, 0.53)));
+  for (const s of [-1, 1]) b.push(E(ball(7, 5), coat, xf(s * 0.7, 1.12, 0, 0.11, 0.55, 0.26, 0, 0, s * 0.35))); // flippers
+  b.push(E(cone(0.2, 0.4, 5), coat, xf(0, 0.5, -0.62, 1, 1, 1, -2.0)));
+  b.push(E(ball(10, 4), '#e8483a', xf(0, 1.7, 0.02, 0.5, 0.13, 0.47))); // scarf
+  b.push(E(ball(6, 4), '#e8483a', xf(0.22, 1.42, 0.55, 0.13, 0.34, 0.07)));
+  const head = [];
+  head.push(E(ball(10, 7), coat, xf(0, 0.36, 0, 0.47, 0.45, 0.45)));
+  head.push(E(ball(9, 6), white, xf(0, 0.32, 0.14, 0.38, 0.34, 0.36)));
+  eyes(head, 0.17, 0.44, 0.42, 0.12);
+  cheeks(head, 0.29, 0.24, 0.42, 0.09);
+  head.push(E(cone(0.13, 0.36, 7), orange, xf(0, 0.25, 0.6, 1, 1, 0.7, Math.PI / 2)));
+  const legs = [];
+  for (const x of [-0.28, 0.28]) legs.push({ x, y: 0.36, z: 0, geo: mergeParts([E(cyl(0.1, 0.1, 0.32, 6), orange, xf(0, -0.18, 0)), E(ball(8, 4), orange, xf(0, -0.3, 0.2, 0.22, 0.08, 0.34))]) });
+  return { body: mergeParts(b), legs, headGeo: mergeParts(head), head: [0, 1.72, 0.02], stride: 0.45, rate: 6, bob: 0.06, sway: 0.11, shadow: [2.3, 2.6], scale: 1.18 };
+}
+
+function ostrich() {
+  const coat = '#4a3a4a', wing = '#6a5466', white = '#fff6e8', skin = '#f4b8a0', leg = '#e89a80';
+  const b = [];
+  b.push(E(ball(12, 8), coat, xf(0, 2.05, -0.1, 0.72, 0.68, 0.98)));
+  for (const s of [-1, 1]) {
+    b.push(E(ball(9, 6), wing, xf(s * 0.66, 2.1, -0.15, 0.16, 0.42, 0.72, 0.2, 0, 0)));
+    for (let i = 0; i < 3; i++) b.push(E(ball(6, 4), white, xf(s * 0.68, 1.98 - i * 0.1, -0.62 - i * 0.14, 0.1, 0.13, 0.3, 0.35))); // wing tips
+  }
+  for (const [x, y, z, r] of [[0, 2.35, -1.05, 0.34], [-0.25, 2.12, -1.1, 0.28], [0.25, 2.12, -1.1, 0.28], [0, 1.95, -1.15, 0.24]]) b.push(E(ball(8, 6), white, xf(x, y, z, r))); // fluffy tail
+  const head = [];
+  const [ng, nm] = rod([0, 0, 0], [0, 1.45, 0.34], 0.17, 0.11, 8);
+  head.push(E(ng, skin, nm));
+  head.push(E(ball(10, 4), white, xf(0, 0.05, 0.01, 0.3, 0.13, 0.3))); // collar
+  head.push(E(ball(10, 7), skin, xf(0, 1.6, 0.4, 0.29, 0.27, 0.31)));
+  head.push(E(ball(8, 5), '#ffb02a', xf(0, 1.5, 0.74, 0.17, 0.08, 0.24))); // beak
+  eyes(head, 0.16, 1.68, 0.6, 0.11);
+  cheeks(head, 0.22, 1.5, 0.6, 0.07);
+  for (let i = -1; i <= 1; i++) head.push(E(cone(0.05, 0.3, 4), coat, xf(i * 0.09, 1.94, 0.34, 1, 1, 1, -0.2, 0, -i * 0.4))); // a tuft
+  const legs = [];
+  for (const x of [-0.3, 0.3]) legs.push({ x, y: 1.6, z: -0.05, geo: mergeParts([E(ball(8, 5), coat, xf(0, -0.08, 0, 0.23, 0.3, 0.27)), E(cyl(0.09, 0.07, 1.5, 6), leg, xf(0, -0.8, 0)), E(ball(6, 4), leg, xf(0, -0.82, 0, 0.11)), E(ball(8, 4), leg, xf(0, -1.54, 0.16, 0.18, 0.07, 0.34))]) });
+  return { body: mergeParts(b), legs, headGeo: mergeParts(head), head: [0, 2.3, 0.62], stride: 0.55, rate: 4.6, bob: 0.08, shadow: [2.0, 3.2] };
+}
+
+const BUILD = { elephant, tortoise, camel, crab, penguin, ostrich };
 const geoCache = new Map();
 const spec = (kind) => (geoCache.has(kind) ? geoCache.get(kind) : (geoCache.set(kind, BUILD[kind]()), geoCache.get(kind)));
 const animalMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -127,6 +198,7 @@ const animalMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShadin
 function makeAnimal(kind) {
   const s = spec(kind), root = new THREE.Group(), bob = new THREE.Group();
   root.add(bob);
+  if (s.scale) bob.scale.setScalar(s.scale);
   const add = (geo, p, parent = bob) => {
     const piv = new THREE.Group(), m = new THREE.Mesh(geo, animalMat);
     piv.position.set(...p);
@@ -181,6 +253,27 @@ function signTexture(kind) {
       g.strokeStyle = '#ffd23f'; g.lineWidth = 6;
       for (const [a, b2] of [[[120, 168], [120, 112]], [[80, 168], [70, 130]], [[160, 168], [170, 130]]]) line([a, b2], 6);
       g.fillStyle = '#ffd23f'; el(212, 146, 4.5, 4.5);
+    } else if (kind === 'crab') {
+      el(128, 156, 56, 36);
+      for (const s of [-1, 1]) {
+        line([[128 + s * 44, 140], [128 + s * 72, 104]], 15); el(128 + s * 76, 86, 21, 24);
+        for (const y of [156, 176]) line([[128 + s * 46, y], [128 + s * 80, y + 8], [128 + s * 88, y + 30]], 10);
+        line([[128 + s * 18, 128], [128 + s * 22, 96]], 9); el(128 + s * 22, 92, 13, 13);
+      }
+      g.fillStyle = g.strokeStyle = '#ffd23f';
+      for (const s of [-1, 1]) line([[128 + s * 76, 86], [128 + s * 76, 56]], 8); // claw notches
+      for (const s of [-1, 1]) el(128 + s * 22, 92, 4.5, 4.5);
+    } else if (kind === 'penguin') {
+      el(128, 142, 44, 62); el(128, 76, 30, 30);
+      for (const s of [-1, 1]) { line([[128 + s * 38, 112], [128 + s * 66, 158]], 17); el(128 + s * 22, 204, 24, 9); }
+      g.fillStyle = '#ffd23f'; el(128, 154, 26, 42); el(117, 70, 5, 5); el(139, 70, 5, 5);
+      g.beginPath(); g.moveTo(117, 82); g.lineTo(139, 82); g.lineTo(128, 96); g.closePath(); g.fill();
+    } else if (kind === 'ostrich') {
+      el(110, 130, 48, 34); el(64, 116, 20, 24);
+      line([[146, 122], [176, 60]], 14); el(188, 56, 20, 15);
+      line([[200, 58], [222, 64]], 9); // beak
+      for (const x of [96, 126]) line([[x, 154], [x + 8, 184], [x, 212], [x + 18, 214]], 10);
+      g.fillStyle = '#ffd23f'; el(192, 52, 4, 4);
     } else {
       el(112, 142, 62, 32);
       el(88, 100, 20, 24); el(130, 98, 20, 24); // humps
@@ -232,6 +325,10 @@ export function buildCrossings(track) {
     group.add(new THREE.Mesh(geo, m));
   }
 
+  // The road's heading at each crossing, for an animal that walks sideways.
+  const roads = list.map((c) => ({ s: c.s, h: pointAt(track, c.s, 0).h }));
+  const roadAt = (s) => { for (const r of roads) if (Math.abs(r.s - s) < 4) return r.h; return 0; };
+
   let last = [];
   const hits = (x, z) => last.find((a) => Math.hypot(a.x - x, a.z - z) < a.r + 2.4) ?? null;
   return {
@@ -255,11 +352,12 @@ export function buildCrossings(track) {
         if (!rig.visible) continue;
         rig.position.set(a.x, -0.05, a.z);
         rig.rotation.y = a.h;
+        if (s.sideways && Math.sin(a.h - roadAt(a.s)) < 0) rig.rotation.y += Math.PI;
         u.walk += ((a.walking ? 1 : 0) - u.walk) * Math.min(1, dt * 6); // ease between idle and walking
         u.phase += dt * s.rate * (0.25 + 0.75 * u.walk);
         const ph = u.phase, w = u.walk, idle = 1 - w;
         u.bob.position.y = Math.abs(Math.sin(ph)) * s.bob * w + Math.sin(ph * 0.5) * 0.012 * idle;
-        u.bob.rotation.z = Math.sin(ph) * 0.035 * w;
+        u.bob.rotation.z = Math.sin(ph) * (s.sway ?? 0.035) * w;
         u.bob.rotation.x = Math.sin(ph * 2) * 0.02 * w;
         u.legs.forEach((l, j) => { l.rotation.x = Math.sin(ph + (j === 0 || j === 3 ? 0 : Math.PI)) * s.stride * w; });
         if (u.trunk) u.trunk.rotation.x = Math.sin(ph * 0.5) * 0.14 + Math.sin(ph) * 0.1 * w;
