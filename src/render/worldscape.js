@@ -36,9 +36,50 @@ const peak = (a, r, rand, lo, hi, w0, h0, h1) => {
   return [[cone, lo, xf(Math.sin(a) * r, h / 2 - 6, Math.cos(a) * r, w, h, w * 0.7, 0, rand() * 3, 0)], [cone, hi, xf(Math.sin(a) * r, h * 0.62 - 6 + h * 0.1, Math.cos(a) * r, w * 0.5, h * 0.55, w * 0.36, 0, rand() * 3, 0)]];
 };
 
-// Ground type: 'savanna' | 'jungle' | 'dunes'
+// Ground type: 'savanna' | 'jungle' | 'dunes' | 'coast' | 'snow' | 'canyon'
 export function horizon(kind, T, L, rand) {
   const haze = T.skyBottom;
+  if (kind === 'coast') {
+    // low green islands out at sea, and a few white sails nearer in
+    const isles = ring(rand, [
+      { n: 9, r0: 870, r1: 940, mix: 0.5, tint: '#3a7aa0', tintHi: '#6ab0b8' },
+      { n: 7, r0: 730, r1: 800, mix: 0.25, tint: '#3a8a5a', tintHi: '#78c070' },
+    ], haze, (a, r, rand2, lo, hi) => hump(a, r, rand2, lo, hi, 55, 25, 70));
+    const sails = ring(rand, [{ n: 11, r0: 560, r1: 680, mix: 0.1, tint: '#ffffff', tintHi: '#ff8a70' }], haze, (a, r, rand2, lo, hi) => {
+      const s = 0.8 + rand2() * 0.6, x = Math.sin(a) * r, z = Math.cos(a) * r;
+      return [[cyl(1, 0.6, 1, 6), '#8a4a32', xf(x, 2 * s, z, 9 * s, 4 * s, 4 * s)], [cone, rand2() < 0.5 ? lo : hi, xf(x, 15 * s, z, 7 * s, 22 * s, 1.5 * s, 0, a, 0)]];
+    });
+    const out = new THREE.Group();
+    out.add(isles, sails);
+    return out;
+  }
+  if (kind === 'snow') {
+    // blue ranges with white summits, then a line of dark pines
+    const g = ring(rand, [
+      { n: 18, r0: 890, r1: 950, mix: 0.5, tint: '#6a80c0', tintHi: '#ffffff' },
+      { n: 20, r0: 800, r1: 860, mix: 0.28, tint: '#7a98cc', tintHi: '#ffffff' },
+    ], haze, (a, r, rand2, lo, hi) => peak(a, r, rand2, lo, hi, 130, 90, 190));
+    const pines = ring(rand, [{ n: 90, r0: 690, r1: 780, mix: 0.2, tint: '#2a5a5a', tintHi: '#ffffff' }], haze, (a, r, rand2, lo, hi) => {
+      const s = 0.7 + rand2() * 0.9, x = Math.sin(a) * r, z = Math.cos(a) * r;
+      return [[cone, lo, xf(x, 15 * s, z, 9 * s, 34 * s, 9 * s)], [cone, hi, xf(x, 27 * s, z, 3.4 * s, 11 * s, 3.4 * s)]];
+    });
+    const out = new THREE.Group();
+    out.add(g, pines);
+    return out;
+  }
+  if (kind === 'canyon') {
+    // two rings of banded mesas and needles
+    const g = ring(rand, [
+      { n: 20, r0: 880, r1: 950, mix: 0.48, tint: '#8a3a6a', tintHi: '#c06a70' },
+      { n: 24, r0: 740, r1: 830, mix: 0.22, tint: '#b04a2a', tintHi: '#f09a5a' },
+    ], haze, (a, r, rand2, lo, hi) => {
+      const x = Math.sin(a) * r, z = Math.cos(a) * r, needle = rand2() < 0.25, w = needle ? 12 + rand2() * 14 : 45 + rand2() * 70, h = needle ? 70 + rand2() * 80 : 45 + rand2() * 90;
+      return [[cyl(0.8, 1, 1, 8), lo, xf(x, h / 2 - 6, z, w, h, w * 0.8)], [cyl(0.83, 0.85, 1, 8), hi, xf(x, h * 0.62 - 6, z, w, h * 0.13, w * 0.8)], [cyl(0.86, 0.79, 1, 8), hi, xf(x, h - 6, z, w, h * 0.1, w * 0.8)]];
+    });
+    const out = new THREE.Group();
+    out.add(g);
+    return out;
+  }
   if (kind === 'savanna') {
     // blue-violet ranges, then a low line of flat-topped acacia silhouettes in warm green
     const g = ring(rand, [
@@ -118,7 +159,41 @@ export function extras(kind, S, T, L, rand) {
     });
   };
 
-  if (kind === 'savanna') {
+  if (kind === 'coast') {
+    // rock pools, and bright beach flowers near the fence
+    pond(place(9, { s0: 4, s1: 9, r: 1.2, min: 28, max: 90, big: true, near: 0.8, fixed: true }), ['#b09c88', '#c4b29c'], '#4a9a5a', '#d8ffff');
+    flowers(['#ff5ad2', '#ffe033', '#ffffff'], 200, { s0: 0.8, s1: 1.4, r: 0.3, min: 14.8, max: 34, pow: 1.4 });
+  } else if (kind === 'snow') {
+    waterTex.dispose(); // no open water here
+    const ice = (color) => new THREE.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    // frozen ponds
+    const frozen = place(9, { s0: 6, s1: 13, r: 1.2, min: 32, max: 120, big: true, near: 0.7, fixed: true });
+    frozen.forEach((p) => (p.y = -0.07, (p.lean = 0)));
+    inst(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), frozen, ice(L.day ? '#a8dcff' : '#5a78b8'), 'mid');
+    // igloos: a dome of snow with a low doorway
+    const igloo = mergeParts([
+      [new THREE.SphereGeometry(3, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#f2f8ff', null],
+      [new THREE.TorusGeometry(2.62, 0.09, 5, 24).rotateX(Math.PI / 2), '#b8d4f0', xf(0, 1.45, 0)],
+      [new THREE.TorusGeometry(1.8, 0.09, 5, 20).rotateX(Math.PI / 2), '#b8d4f0', xf(0, 2.4, 0)],
+      [cyl(1.3, 1.3, 1.8, 10), '#e4f0fc', xf(0, 0.1, 3.1, 1, 1, 1, Math.PI / 2, 0, 0)],
+      [new THREE.CircleGeometry(0.85, 10), '#2a3a62', xf(0, 0.55, 4.02)],
+    ]);
+    inst(igloo, place(12, { s0: 0.8, s1: 1.4, r: 3.6, min: 24, max: 90, big: true, near: 0.8 }), flat(), 'big');
+    // clusters of ice crystals
+    const cr = [];
+    for (let i = 0; i < 5; i++) cr.push([new THREE.OctahedronGeometry(1, 0), ['#bff4ff', '#8fd8ff', '#d8e8ff'][i % 3], xf(Math.sin(i * 1.9) * 0.6, 0.8 + (i % 3) * 0.4, Math.cos(i * 1.9) * 0.6, 0.24, 0.8 + (i % 3) * 0.4, 0.24, 0, i, 0.15 * (i - 2))]);
+    inst(mergeParts(cr), place(46, { s0: 0.8, s1: 1.6, r: 0.9, min: 15.5, max: 80 }), lam(), 'mid');
+  } else if (kind === 'canyon') {
+    pond(place(5, { s0: 5, s1: 10, r: 1.2, min: 36, max: 120, big: true, near: 0.7, fixed: true }), ['#c4603a', '#d4764a'], '#7a9a3a', '#ffffff');
+    flowers(['#ff8a1f', '#ffe033', '#c05aff'], 180, { s0: 0.8, s1: 1.4, r: 0.3, min: 14.8, max: 36, pow: 1.4 });
+    // natural rock arches, a landmark here and there
+    const arch = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = (i / 8) * Math.PI;
+      arch.push([new THREE.IcosahedronGeometry(1, 0), i % 2 ? '#c4603a' : '#e08a56', xf(Math.cos(a) * 6, 0.8 + Math.sin(a) * 7, 0, 1.9 - Math.sin(a) * 0.5, 2 - Math.sin(a) * 0.6, 1.8, i, i * 2, 0)]);
+    }
+    inst(mergeParts(arch), place(9, { s0: 0.9, s1: 1.7, r: 8, min: 34, max: 130, big: true, near: 0.7 }), flat(), 'big');
+  } else if (kind === 'savanna') {
     pond(place(9, { s0: 6, s1: 14, r: 1.2, min: 34, max: 130, big: true, near: 0.7, fixed: true }), ['#a89c88', '#c2b49a'], '#6a8a2a', '#ffffff');
     flowers(['#ff4f9a', '#ffe033', '#ffffff', '#ff8a1f'], 340, { s0: 0.8, s1: 1.4, r: 0.3, min: 14.8, max: 40, pow: 1.4 });
     // a second, smaller kind of acacia, so the silhouette is not all one tree

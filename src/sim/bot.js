@@ -20,16 +20,24 @@ const phaseOf = (id) => [...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0)
 // Raw input; the race passes it through guide() like any guided kart.
 export function botInput(kart, race, track) {
   // Wander slowly across the road so bots do not all drive one line, but
-  // line up for a boost pad that is coming.
+  // line up for a boost pad, spring or stream that is coming.
   let want = 0.45 * Math.sin(race.time * 0.25 + phaseOf(kart.id));
   let nearest = FRUIT_SIGHT;
   for (const f of race.fruit || []) {
     const ahead = lapDelta(track, f.s, kart.s);
     if (f.active && ahead > 0 && ahead < nearest) { nearest = ahead; want = f.lat / track.half; }
   }
+  for (const u of track.streams) { // and stay in it to its end
+    const ahead = lapDelta(track, u.s0, kart.s);
+    if (ahead > -u.len && ahead < BOT.padSight) want = u.lane;
+  }
   for (const pad of track.def.boosts || []) {
     const ahead = lapDelta(track, pad.at * track.length, kart.s);
     if (ahead > 0 && ahead < BOT.padSight) want = pad.lane;
+  }
+  for (const q of track.springs) {
+    const ahead = lapDelta(track, q.s, kart.s);
+    if (ahead > 0 && ahead < BOT.padSight) want = q.lane;
   }
   // Now and then, head for a secret path: decided per racer per lap.
   const plan = race.plan[kart.id] = race.plan[kart.id]?.lap === kart.lap ? race.plan[kart.id] : { lap: kart.lap, take: track.cuts.map(() => rand(race) < TAKE_PATH), ride: track.rides.map(() => rand(race) < TAKE_RIDE) };

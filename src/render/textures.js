@@ -242,12 +242,13 @@ export function groundTexture(base, pal = {}) {
 }
 
 // Desert sand: soft wind ripples and a few darker patches. Tiles seamlessly.
-export function sandTexture(base) {
+export function sandTexture(base, pal = {}) {
+  const { lit = '255,250,230', dark = '120,100,90', rippleA = 'rgba(255,252,238,0.2)', rippleB = 'rgba(110,90,80,0.16)' } = pal;
   return canvasTexture(512, 512, (g, w, h) => {
     g.fillStyle = base;
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 22; i++) {
-      const x = Math.random() * w, y = Math.random() * h, r = 60 + Math.random() * 90, tint = Math.random() < 0.5 ? '255,250,230' : '120,100,90';
+      const x = Math.random() * w, y = Math.random() * h, r = 60 + Math.random() * 90, tint = Math.random() < 0.5 ? lit : dark;
       for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
         const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
         gr.addColorStop(0, `rgba(${tint},0.14)`);
@@ -259,7 +260,7 @@ export function sandTexture(base) {
     g.lineWidth = 2;
     for (let i = 0; i < 90; i++) { // wavy ripple lines, wrapped
       const x = Math.random() * w, y = Math.random() * h, l = 50 + Math.random() * 90, a = Math.random() * 6;
-      g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,252,238,0.2)' : 'rgba(110,90,80,0.16)';
+      g.strokeStyle = Math.random() < 0.5 ? rippleA : rippleB;
       for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
         g.beginPath();
         for (let k = 0; k <= 8; k++) g.lineTo(x + dx + (k / 8) * l, y + dy + Math.sin(a + k * 0.8) * 3);
@@ -362,14 +363,15 @@ export function poolTexture() {
 }
 
 // Fresher green grass for the verge beside the road.
-export function vergeTexture(base) {
+export function vergeTexture(base, pal = {}) {
+  const { bladeA = 'rgba(220,255,140,0.3)', bladeB = 'rgba(40,90,20,0.25)' } = pal;
   return canvasTexture(128, 128, (g, w, h) => {
     g.fillStyle = base;
     g.fillRect(0, 0, w, h);
     g.lineWidth = 1.5;
     for (let i = 0; i < 700; i++) {
       const x = Math.random() * w, y = Math.random() * h;
-      g.strokeStyle = Math.random() < 0.5 ? 'rgba(220,255,140,0.3)' : 'rgba(40,90,20,0.25)';
+      g.strokeStyle = Math.random() < 0.5 ? bladeA : bladeB;
       g.beginPath();
       g.moveTo(x, y);
       g.lineTo(x + (Math.random() - 0.5) * 3, y - 4 - Math.random() * 6);

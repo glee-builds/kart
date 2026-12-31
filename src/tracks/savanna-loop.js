@@ -14,6 +14,10 @@
 // itemRows rows of item boxes across the road at these lap fractions.
 // ramps    jumps across the whole road: `at` is the lap fraction. A kart
 //          that drives over one flies for a moment and lands with a boost.
+// springs  bouncy pads one lane wide: `at` is the lap fraction, `lane` is -1 (right edge) .. 1 (left edge).
+//          A kart that drives over one bounces into the air like off a ramp and lands with a boost.
+// streams  a strip along the road from lap fraction `from` to `to` in `lane` that carries a kart along:
+//          while a kart drives in it, it keeps a gentle boost. 40 to 90 m long.
 // shortcuts  secret paths that cut a corner: a kart driving in the outer
 //          part of the road on `side` (1 left, -1 right) as it passes lap
 //          fraction `from` is carried straight to lap fraction `to`.
@@ -27,8 +31,8 @@
 //          `style` is how it looks: 'rock' (a kopje with an acacia on top, for a
 //          day track), 'falls' (a jungle cliff with a waterfall over the
 //          mouth, which replaces the waterfall scenery hint) or 'cave'
-//          (sandstone with glowing crystals, for a night track).
-// crossings  a small herd of `animal` ('elephant' | 'tortoise' | 'camel')
+//          (sandstone with glowing crystals, for a night track) or 'ice' (a blue-white ice cave).
+// crossings  a small herd of `animal` ('elephant' | 'tortoise' | 'camel' | 'crab' | 'penguin' | 'ostrich')
 //          walks across the road at lap fraction `at` every few seconds.
 //          Touching one is a soft bump; guided steering goes round them.
 // layout   a number to raise whenever the road changes shape (a track with none is on layout 1).

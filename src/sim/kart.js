@@ -1,7 +1,7 @@
 // One kart, one step. Depends only on its arguments, so a guest can use it to
 // predict its own kart. Conventions: heading h, forward = (sin h, cos h);
 // steer +1 is RIGHT, which makes h smaller.
-import { PHYS, ITEMS, KARTS, RACERS, CATCH_UP, RAMP, SHORTCUT, ASSIST, DRAFT, FRUIT, SLIDE, RIDE, speedById } from '../config.js';
+import { PHYS, ITEMS, KARTS, RACERS, CATCH_UP, RAMP, SHORTCUT, ASSIST, DRAFT, FRUIT, SLIDE, RIDE, SPRING, STREAM, speedById } from '../config.js';
 import { locate, gridSlot, lapDelta, pointAt, bendAt } from './track.js';
 import { guide } from './assist.js';
 
@@ -90,6 +90,7 @@ export function makeKart(id, slot, track) {
     back: 0, // seconds facing or rolling the wrong way (see TURN_AROUND)
     dodge: null, // lane guided steering takes to pass an animal crossing (the race sets it)
     pad: -1, // boost pad being touched, so one pass counts once
+    stream: -1, // stream being driven in, so one entry counts once (internal, not sent)
     fruit: 0, // 0..FRUIT.max, fruit carried: each adds top speed
     trick: 0, // 1 once a trick is done in the air: the landing boost is longer
     bk: 0, // Brake was down on the last step, so a press can be told from a hold (internal, not sent)
@@ -235,11 +236,12 @@ function stepSlide(kart, raw, track, spec, dt, out) {
 }
 
 // One step. Returns what happened: { pad: boost pad index or -1, jump: took
-// off from a ramp, secret: index of a secret path entered or -1, ride: index of a ride caught or -1, trick: a trick
+// off from a ramp or a spring, spring: index of that spring or -1, stream: index of a stream
+// entered this step or -1, secret: index of a secret path entered or -1, ride: index of a ride caught or -1, trick: a trick
 // started this step, slide: a corner slide started, mini: 1 or 2 when a slide ended
 // and paid that level of boost, else 0 }.
 export function stepKart(kart, input, track, spec, dt) {
-  const out = { pad: -1, jump: false, secret: -1, ride: -1, trick: false, slide: false, mini: 0 };
+  const out = { pad: -1, jump: false, spring: -1, stream: -1, secret: -1, ride: -1, trick: false, slide: false, mini: 0 };
   const flying = kart.air > 0;
   for (const t of TIMER_KEYS) kart[t] = Math.max(0, kart[t] - dt);
   // A fresh press of the player's own Brake (read before guided steering can change it)
@@ -336,8 +338,11 @@ export function stepKart(kart, input, track, spec, dt) {
   }
   const ahead = kart.v > 0 && forward(kart, track);
 
-  // Ramps: the whole road width.
-  if (ahead && kart.v > TAKEOFF && track.ramps.some((r) => Math.abs(lapDelta(track, kart.s, r.s)) < RAMP.halfLen)) {
+  // Ramps (the whole road width) and springs (one lane): the same take-off.
+  const fast = ahead && kart.v > TAKEOFF;
+  const spring = fast ? track.springs.findIndex((q) => Math.abs(lapDelta(track, kart.s, q.s)) <= SPRING.halfLen && Math.abs(kart.lat - q.lane * track.half) <= SPRING.halfWidth) : -1;
+  if (spring >= 0 || (fast && track.ramps.some((r) => Math.abs(lapDelta(track, kart.s, r.s)) < RAMP.halfLen))) {
+    out.spring = spring;
     kart.air = RAMP.air;
     dropSlide(kart);
     out.jump = true;
@@ -364,6 +369,14 @@ export function stepKart(kart, input, track, spec, dt) {
   }
 
   stepSlide(kart, input || NEUTRAL, track, spec, dt, out); // after the ramps, paths and rides, which end it
+
+  // Streams: the boost is kept up for as long as the kart is in the strip.
+  const stream = track.streams.findIndex((u) => kart.s >= u.s0 && kart.s <= u.s1 && Math.abs(kart.lat - u.lane * track.half) <= STREAM.halfWidth);
+  if (stream >= 0) {
+    kart.boost = Math.max(kart.boost, STREAM.boost * spec.boostTime);
+    if (stream !== kart.stream) out.stream = stream;
+  }
+  kart.stream = stream;
 
   // Boost pads.
   let hit = -1;

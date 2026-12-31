@@ -106,6 +106,8 @@ export function stepRace(race, inputs, dt) {
       race.events.push({ type: 'jump', id: k.id });
       if (k.isBot) race.trickBots[k.id] = rand(race) < BOT.trick; // decided once per jump
     }
+    if (did.spring >= 0) race.events.push({ type: 'spring', id: k.id });
+    if (did.stream >= 0) race.events.push({ type: 'stream', id: k.id });
     if (did.trick) race.events.push({ type: 'trick', id: k.id });
     if (did.slide) race.events.push({ type: 'slide', id: k.id });
     if (did.mini) race.events.push({ type: 'mini', id: k.id, level: did.mini });

@@ -214,6 +214,13 @@ function woodGate(half, T, name, wood) {
 
 const basic = (o) => new THREE.MeshBasicMaterial(o);
 
+// Verge flecks where the ground beside the road is not grass.
+const VERGE_PAL = {
+  coast: { bladeA: 'rgba(255,248,210,0.35)', bladeB: 'rgba(170,125,60,0.22)' },
+  snow: { bladeA: 'rgba(255,255,255,0.55)', bladeB: 'rgba(120,160,215,0.22)' },
+  canyon: { bladeA: 'rgba(255,205,150,0.3)', bladeB: 'rgba(120,45,25,0.22)' },
+};
+
 // A small seeded random for the arches, so a track always draws the same.
 const seeded = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -421,7 +428,8 @@ export function buildTrackMesh(track) {
 
   const edge = wallLat + VERGE_W;
   // Grass between the kerb and the fence, a hair above the far ground.
-  const vm = basic({ map: tex.vergeTexture(L.verge), color: L.day ? '#ffffff' : '#b4b0e0', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const ground = track.def.scenery?.find((h) => VERGE_PAL[h.type])?.type;
+  const vm = basic({ map: tex.vergeTexture(L.verge, VERGE_PAL[ground]), color: L.day ? '#ffffff' : '#b4b0e0', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const vUV = (lat, d) => [lat / 6, d / 6];
   add(join([ribbon(track, half + KERB_W, edge, -0.03, vUV), ribbon(track, -edge, -half - KERB_W, -0.03, vUV)]), vm);
 
