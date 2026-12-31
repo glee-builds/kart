@@ -158,3 +158,16 @@ test('a first record on a track with a layout number saves that number', () => {
   createRecords(s, { a: 2 }).record({ trackId: 'a', speed: 'stampede', finished: true, time: 70, place: 1 });
   assert.deepEqual(JSON.parse(s.m.get('safarisprint.records.v1')).speeds.stampede.tracks.a, { time: 70, lap: null, place: 1, layout: 2 });
 });
+
+test('races and wins are counted for finished races only, and persist', () => {
+  const s = stub();
+  const r = createRecords(s);
+  assert.deepEqual([r.races, r.wins], [0, 0]);
+  r.record({ trackId: 'a', finished: true, time: 80, place: 1 });
+  r.record({ trackId: 'a', finished: true, time: 90, place: 4 });
+  r.record({ trackId: 'a', finished: false, time: 70, place: 1 });
+  assert.deepEqual([r.races, r.wins], [2, 1]);
+  const again = createRecords(s);
+  assert.deepEqual([again.races, again.wins], [2, 1]);
+  assert.deepEqual([createRecords(stub('{"races":-2,"wins":"x"}')).races, createRecords(stub('{"races":-2,"wins":"x"}')).wins], [0, 0]);
+});

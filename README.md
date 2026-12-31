@@ -20,7 +20,7 @@ A small, original kart racer that runs in the browser. Up to four players on the
 - **Slipstream:** drive close behind another kart, in its path, and a small meter near your place fills. When it is full the kart gets a little extra speed until you pull out or pass.
 - **Cup:** the host switches on "Cup: all tracks" in the lobby. The group races every track in the order shown on the track cards. Points go by finishing place (10, 8, 6, 5, 4, 3, 2, 1), CPU racers included. The host taps "Next race" after each one; after the last race the final standings show a winner and a cup.
 - **Lock room:** once everyone is in, the host taps "Room open" in the lobby to close the door. Nobody new can join that room until it is opened again; a guest whose connection dropped can still come back. Guests see a small "Room locked" note.
-- **Best times and trophies:** your best race time and best lap on each track, and a gold, silver or bronze trophy for your best finish (1st, 2nd or 3rd), show on the track cards. They are saved on this device only and are never sent anywhere.
+- **Best times and trophies:** your best race time and best lap on each track, and a gold, silver or bronze trophy for your best finish (1st, 2nd or 3rd), show on the track cards. They are saved on this device only and are never sent anywhere. The Records button on the title page shows them all for each speed class, with counts of races finished, wins, trophies and cups.
 
 ## Play
 

@@ -1087,3 +1087,23 @@ html, body { height: 100%; }
   .lobby .tcard .tmap { display: none; } .lobby .tcard { min-height: 44px; }
   .lobby .left { justify-content: flex-start; }
 }
+
+/* Options and Records share one row on the title page. */
+.menurow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.menurow .optsbtn { justify-content: center; }
+.menurow .optsbtn .mini { width: 22px; height: 22px; }
+/* The records page. Only the speed class and Done are tapped. */
+.recsview { display: flex; flex-direction: column; gap: clamp(6px, 1.4vh, 10px); min-height: 0; }
+.recsview .totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; text-align: center; }
+.recsview .totals .stat { display: flex; flex-direction: column; padding: 4px 2px; border-radius: 12px; background: rgba(255, 255, 255, .55); }
+.recsview .totals b { font-size: 20px; line-height: 1.1; }
+.recsview .totals small, .recrow small { font-size: 11px; font-weight: 700; color: var(--dim); }
+.recsview .seg { min-height: 48px; }
+.reclist { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+.recrow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; min-height: 30px; padding: 0 4px; font-weight: 700; font-size: 14px; }
+.recrow:nth-child(odd) { background: rgba(255, 255, 255, .4); border-radius: 8px; }
+.recrow .tro svg { width: 20px; height: 20px; display: block; }
+.recrow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recrow .tm { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; min-width: 58px; font-variant-numeric: tabular-nums; }
+@media (orientation: landscape) and (max-height: 420px) { .recrow { min-height: 24px; font-size: 13px; } .recrow .tm { flex-direction: row; gap: 4px; align-items: baseline; } }
+.recsview .seg button { min-height: 44px; }
