@@ -32,13 +32,14 @@ export const PHYS = {
 // `ramp` seconds, so a tap is a small nudge and only a long hold steers all the way. Keys and tilt are not changed.
 export const BUTTON_STEER = { start: 0.2, ramp: 1.6 };
 
-// Guided steering (the easy setting). The kart follows the road by itself;
+// Guided steering (the easy setting). The kart mostly follows the road by itself (see playerHelp);
 // the player's steering only chooses a lane.
 export const ASSIST = {
   lookahead: 0.55, // seconds of travel to aim ahead
   minLook: 7, // metres
   laneRate: 0.9, // lanes per second a CPU racer moves its target lane
   playerLaneRate: 0.55, // the same for a player: slower, so wild steering wobbles less
+  playerHelp: 0.75, // share of the steering guided steering does for a player; the rest is the player's own wheel
   laneLimit: 0.62, // fraction of the half-width the target lane may reach
   cornerSlow: 0.86, // speed factor in the tightest corners
 };

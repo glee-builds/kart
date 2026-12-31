@@ -154,3 +154,15 @@ test('stepKart leaves track and spec untouched', () => {
   for (let i = 0; i < 300; i++) stepKart(k, { steer: Math.sin(i / 20), gas: 1 }, track, sp, DT);
   assert.equal(JSON.stringify([sp, track.def, track.n, track.length, Array.from(track.px.slice(0, 50)), Array.from(track.curv.slice(0, 50))]), before);
 });
+
+test('guide: a player gets three quarters of the help and steers the rest; a computer racer gets it all', () => {
+  const me = kartSpec({ kart: 'leaf', assist: true }, 3), cpu = kartSpec({ kart: 'leaf', isBot: true }, 3);
+  assert.equal(me.help, 0.75);
+  assert.equal(cpu.help, 1);
+  const at = () => { const k = makeKart('a', 0, track); k.v = 15;
+  k.lane = 0.5; return k; };
+  const full = guide(at(), { steer: 0, gas: 1 }, track, 0, cpu).steer;
+  assert.ok(Math.abs(full) > 0.01, 'the guide is turning toward its lane');
+  assert.ok(Math.abs(guide(at(), { steer: 0, gas: 1 }, track, 0, me).steer - 0.75 * full) < 1e-9, 'hands off: three quarters of the guide');
+  assert.ok(Math.abs(guide(at(), { steer: 1, gas: 1 }, track, 0, me).steer - Math.min(1, 0.75 * full + 0.25)) < 1e-9, 'the player adds the last quarter');
+});

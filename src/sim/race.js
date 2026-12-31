@@ -117,7 +117,7 @@ export function stepRace(race, inputs, dt) {
     if (!k.finished && over >= 0) {
       k.finished = true;
       k.finishTime = race.time - over / Math.max(k.v, 1); // the moment we crossed, not the step end
-      race.specs[k.id] = { ...race.specs[k.id], assist: true, autoGas: false }; // now drives itself
+      race.specs[k.id] = { ...race.specs[k.id], assist: true, help: 1, autoGas: false }; // now drives itself
       race.finishedCount++;
       if (race.firstFinish === null) race.firstFinish = race.time;
       justFinished.push(k);
