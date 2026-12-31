@@ -28,6 +28,10 @@ export const PHYS = {
   boostSpeed: 31,
 };
 
+// The on-screen steering arrows. A press starts at `start` of full steering and grows to full over
+// `ramp` seconds, so a tap is a small nudge and only a long hold steers all the way. Keys and tilt are not changed.
+export const BUTTON_STEER = { start: 0.2, ramp: 1.6 };
+
 // Guided steering (the easy setting). The kart follows the road by itself;
 // the player's steering only chooses a lane.
 export const ASSIST = {
