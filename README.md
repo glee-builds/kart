@@ -3,7 +3,7 @@
 A small, original kart racer that runs in the browser. Up to four players on their own phones, tablets or laptops join one race with a four-letter room code. Easy computer racers fill the grid up to eight karts.
 
 - **Steer** by tilting the phone or tablet like a steering wheel (held sideways or upright; both layouts work), or with on-screen buttons, or the arrow keys. The small Exit button in the top corner (or Escape) opens "Leave the race?".
-- **Guided steering** (on by default) keeps the kart on the road; the player only picks a lane. **Auto accelerate** (on by default) means there is nothing to hold down.
+- **Guided steering** helps the kart follow the road. Options has four settings: Off, Low, Medium (the default: the player steers into the bends) and High (the kart follows the road by itself and the player only picks a lane). **Auto accelerate** (on by default) means there is nothing to hold down.
 - **Items** come from the item boxes on the track: Rocket, Mega Rocket, Bubble, Puddle, Melon, Bees, Rain Cloud and Comet. Hold the Item button to keep an item, let go to use it. Nothing stops a kart for more than about a second.
 - **Eight karts in every race:** up to four people, and computer racers fill the rest of the grid.
 - **Fruit:** lines of mangoes lie on the road. Each one you carry (up to 10) makes the kart a little faster; a hit shakes two loose.

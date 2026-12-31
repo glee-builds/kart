@@ -15,7 +15,7 @@
 // `b` (a 0/1 string, one per item box), `f` (a 0/1 string, one per fruit; the guest ignores it if its length is wrong),
 // `h` (hazards), `a` (input acks) and `e` (events, if any: pickup, jump, fruit, spill, trick, slide, mini and the rest are passed on as they come).
 // Every message is a plain JSON object with its kind in `t`.
-import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, SKIES, DEFAULT_SKY } from '../config.js';
+import { RACERS, KARTS, ASSIST, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, SKIES, DEFAULT_SKY } from '../config.js';
 import { trackById, TRACKS } from '../tracks/index.js';
 
 // Consonants only: no vowels means no rude words, and no I, O or L means no look-alikes.
@@ -41,11 +41,12 @@ export const normalizeCode = (code) => String(code || '').toUpperCase().replace(
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 export function cleanProfile(patch = {}, base = DEFAULT_PROFILE) {
   if (!isObj(patch)) patch = {};
-  const out = { name: base.name, racer: base.racer, kart: base.kart, assist: base.assist, autoGas: base.autoGas };
+  const out = { name: base.name, racer: base.racer, kart: base.kart, assist: base.assist, guide: base.guide, autoGas: base.autoGas };
   if (typeof patch.name === 'string' && patch.name.trim()) out.name = patch.name.trim().slice(0, 14);
   if (RACERS.some((r) => r.id === patch.racer)) out.racer = patch.racer;
   if (KARTS.some((k) => k.id === patch.kart)) out.kart = patch.kart;
   if (typeof patch.assist === 'boolean') out.assist = patch.assist;
+  if (typeof patch.guide === 'string' && Object.hasOwn(ASSIST.levels, patch.guide)) out.guide = patch.guide;
   if (typeof patch.autoGas === 'boolean') out.autoGas = patch.autoGas;
   return out;
 }

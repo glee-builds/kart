@@ -142,7 +142,7 @@ async function hostSession({ solo, code, profile, net }) {
       setTrack(cupTrackId(cup));
     }
     const track = trackFor(lobby.trackId, lobby.sky);
-    roster = lobby.players.map(({ id, name, racer, kart, assist, autoGas }) => ({ id, name, racer, kart, assist, autoGas, isBot: false }));
+    roster = lobby.players.map(({ id, name, racer, kart, assist, guide, autoGas }) => ({ id, name, racer, kart, assist, guide, autoGas, isBot: false }));
     if (lobby.bots) {
       if (cup && cupBots) roster.push(...cupBots.slice(0, FIELD - roster.length).map((b) => ({ ...b }))); // the same CPU racers all cup
       addBots(roster);

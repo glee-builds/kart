@@ -43,6 +43,9 @@ export const ASSIST = {
   laneRate: 0.9, // lanes per second a CPU racer moves its target lane
   playerLaneRate: 0.55, // the same for a player: slower, so wild steering wobbles less
   playerHelp: 0.75, // share of the steering guided steering does for a player; the rest is the player's own wheel
+  // The player picks how much help: the same share, by level. A profile's `guide` is one of these keys;
+  // a missing or unknown one gets playerHelp. At 1 the kart follows the road by itself.
+  levels: { low: 0.5, medium: 0.75, high: 1 },
   laneLimit: 0.62, // fraction of the half-width the target lane may reach
   cornerSlow: 0.86, // speed factor in the tightest corners
 };
@@ -210,4 +213,4 @@ export const CATCH_UP = { gap: 160, speed: 0.08 };
 // `padSight` metres away.
 export const BOT = { paces: [0.98, 0.95, 0.92, 0.89, 0.86, 0.83, 0.8], surge: 0.05, surgeEvery: 28, leadEase: 0.95, padSight: 45, rocket: 0.35, trick: 0.4 };
 
-export const DEFAULT_PROFILE = { name: 'Player', racer: 'cheetah', kart: 'leaf', assist: true, autoGas: true };
+export const DEFAULT_PROFILE = { name: 'Player', racer: 'cheetah', kart: 'leaf', assist: true, guide: 'medium', autoGas: true };

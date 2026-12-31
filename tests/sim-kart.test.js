@@ -4,7 +4,7 @@ import { buildTrack } from '../src/sim/track.js';
 import skyline from '../src/tracks/savanna-loop.js';
 import { stepKart, makeKart, kartSpec } from '../src/sim/kart.js';
 import { guide } from '../src/sim/assist.js';
-import { TICK } from '../src/config.js';
+import { TICK, ASSIST } from '../src/config.js';
 
 const track = buildTrack(skyline);
 const DT = TICK;
@@ -165,4 +165,12 @@ test('guide: a player gets three quarters of the help and steers the rest; a com
   assert.ok(Math.abs(full) > 0.01, 'the guide is turning toward its lane');
   assert.ok(Math.abs(guide(at(), { steer: 0, gas: 1 }, track, 0, me).steer - 0.75 * full) < 1e-9, 'hands off: three quarters of the guide');
   assert.ok(Math.abs(guide(at(), { steer: 1, gas: 1 }, track, 0, me).steer - Math.min(1, 0.75 * full + 0.25)) < 1e-9, 'the player adds the last quarter');
+});
+
+test('the guided steering level sets how much the guide steers; unknown levels get the usual share', () => {
+  const help = (guide) => kartSpec({ kart: 'leaf', assist: true, guide }, 3).help;
+  assert.deepEqual([help('low'), help('medium'), help('high')], [0.5, 0.75, 1]);
+  assert.equal(help(undefined), ASSIST.playerHelp);
+  assert.equal(help('toString'), ASSIST.playerHelp);
+  assert.equal(kartSpec({ kart: 'leaf', isBot: true, guide: 'low' }, 3).help, 1);
 });
