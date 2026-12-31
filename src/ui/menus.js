@@ -1,6 +1,6 @@
 // Title, lobby and results screens. Plain DOM over the 3D canvas.
 // Callbacks get the profile plus `scheme` ('tilt' | 'buttons'): main.js applies it to the controls.
-import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, speedById, MAX_LAPS, SKIES, skyById, kartUnlocked } from '../config.js';
+import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, speedById, MAX_LAPS, kartUnlocked } from '../config.js';
 import { TRACKS } from '../tracks/index.js';
 import { CODE_ALPHABET } from '../net/protocol.js';
 import { records, standings, trophyFor } from './records.js';
@@ -186,21 +186,6 @@ function speedPicker(session, speed, onPick) {
   }, svgNode(speedIcon(i)), h('b', {}, x.name), h('small', {}, x.note))));
 }
 
-// The sky: four choices beside the speed. Same pattern: the host taps, guests see the host's pick.
-// Each has a small picture (sun, sunset, moon, rain cloud) so the pick never rests on colour alone.
-const SKY_ART = {
-  usual: '<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  sunset: '<path d="M6.5 16a5.5 5.5 0 0 1 11 0Z" fill="currentColor"/><path d="M2 19.5h20M12 4.5v3M4.5 9l2 2M19.5 9l-2 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  night: '<path d="M18.5 15.5A7.5 7.5 0 0 1 8.5 5.5a7.5 7.5 0 1 0 10 10Z" fill="currentColor"/><path d="M17 3.5v3M15.5 5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-  rain: '<path d="M7 14.5a4 4 0 0 1-.4-8A5.5 5.5 0 0 1 17 7a3.8 3.8 0 0 1 .5 7.5Z" fill="currentColor"/><path d="M8 17.5l-1 3M12.5 17.5l-1 3M17 17.5l-1 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-};
-const skyIcon = (id) => `<svg class="spd sky" viewBox="0 0 24 24" aria-hidden="true">${SKY_ART[id] ?? SKY_ART.usual}</svg>`;
-function skyPicker(session, sky, onPick) {
-  const pick = session.isHost && !session.lobby.cup?.done ? true : false;
-  return h('div', { class: 'skies', role: 'group', 'aria-label': 'Sky' }, SKIES.map((x) => h(pick ? 'button' : 'div', {
-    class: 'scard', 'data-id': x.id, type: pick ? 'button' : false, 'aria-pressed': String(x.id === sky), onclick: pick ? (e) => { popOn(e.currentTarget); onPick(x.id); } : false,
-  }, svgNode(skyIcon(x.id)), h('b', {}, x.name), h('small', {}, x.note))));
-}
 
 function toggle(label, value, onChange) {
   const st = h('span', { class: 'st' });
@@ -432,11 +417,8 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
           lockToggle(!!lobby.locked, (v) => session.setOptions({ locked: v }))));
       }
       const speed = speedById(lobby.speed).id; // a lobby without a speed yet shows the default
-      const sky = skyById(lobby.sky).id; // a lobby without a sky yet shows the usual one
-      // Speed and sky share one panel: two short rows, so the lobby keeps fitting on a phone.
-      left.append(h('div', { class: 'speedbox panel' }, h('span', { class: 'label' }, session.isHost ? 'Pick a speed and a sky' : 'Speed and sky'),
-        speedPicker(session, speed, (id) => { state.speed = id; save(); session.setOptions({ speed: id }); }),
-        skyPicker(session, sky, (id) => (session.setSky ? session.setSky(id) : session.setOptions({ sky: id })))));
+      left.append(h('div', { class: 'speedbox panel' }, h('span', { class: 'label' }, session.isHost ? 'Pick a speed' : 'Speed'),
+        speedPicker(session, speed, (id) => { state.speed = id; save(); session.setOptions({ speed: id }); })));
       if (TRACKS.length > 1) left.append(h('div', { class: 'trackbox panel' }, h('span', { class: 'label' }, session.isHost ? 'Pick a track' : 'Track'),
         trackPicker(session, speed, (id) => { state.track = id; save(); session.setOptions({ trackId: id }); }),
         !session.isHost && lobby.locked ? h('span', { class: 'hint locktag' }, svgNode(LOCK(false)), 'Room locked') : null,
