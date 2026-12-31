@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPlaytime, DEFAULT_LIMIT } from '../src/ui/playtime.js';
+
+const stub = (init) => {
+  const m = new Map(init ? [['safarisprint.playtime.v1', init]] : []);
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m };
+};
+
+test('racing time counts down to the limit and no further', () => {
+  const p = createPlaytime(stub(), () => 'd1');
+  assert.equal(p.limit, DEFAULT_LIMIT);
+  assert.equal(p.remaining(), DEFAULT_LIMIT * 60);
+  p.add(60); p.add(0); p.add(-5); p.add(NaN);
+  assert.equal(p.remaining(), DEFAULT_LIMIT * 60 - 60);
+  assert.equal(p.usedMinutes(), 1);
+  assert.equal(p.over(), false);
+  p.add(DEFAULT_LIMIT * 60);
+  assert.equal(p.remaining(), 0);
+  assert.equal(p.over(), true);
+});
+
+test('a new day starts the count again and keeps the limit', () => {
+  let day = 'd1';
+  const s = stub();
+  const p = createPlaytime(s, () => day);
+  p.setLimit(15); p.add(15 * 60);
+  assert.equal(p.over(), true);
+  day = 'd2';
+  assert.equal(p.over(), false);
+  assert.equal(p.remaining(), 15 * 60);
+  assert.equal(createPlaytime(s, () => 'd3').limit, 15);
+});
+
+test('time played is remembered within the day, across a restart', () => {
+  const s = stub();
+  const p = createPlaytime(s, () => 'd1');
+  p.add(6); p.add(6);
+  assert.equal(createPlaytime(s, () => 'd1').remaining(), DEFAULT_LIMIT * 60 - 12);
+  assert.equal(createPlaytime(s, () => 'd2').remaining(), DEFAULT_LIMIT * 60);
+});
+
+test('no limit never runs out; only known limits are accepted', () => {
+  const p = createPlaytime(stub(), () => 'd1');
+  p.setLimit(0); p.add(99999);
+  assert.equal(p.over(), false);
+  assert.equal(p.remaining(), Infinity);
+  p.setLimit(17); p.setLimit('30');
+  assert.equal(p.limit, 0);
+  p.setLimit(30);
+  assert.equal(p.limit, 30);
+});
+
+test('adding time gives ten minutes from now, even after an overrun', () => {
+  const p = createPlaytime(stub(), () => 'd1');
+  p.add(DEFAULT_LIMIT * 60 + 90); // the last race ran past the limit
+  assert.equal(p.over(), true);
+  p.addTime();
+  assert.equal(p.remaining(), 600);
+  p.add(600);
+  assert.equal(p.over(), true);
+  p.addTime(); p.addTime();
+  assert.equal(p.remaining(), 1200);
+});
+
+test('bad saved data and missing storage are survivable', () => {
+  assert.equal(createPlaytime(stub('{nope'), () => 'd1').limit, DEFAULT_LIMIT);
+  const odd = createPlaytime(stub('{"limit":999,"day":"d1","used":"x","extra":-4}'), () => 'd1');
+  assert.equal(odd.limit, DEFAULT_LIMIT);
+  assert.equal(odd.remaining(), DEFAULT_LIMIT * 60);
+  const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('full'); } };
+  const p = createPlaytime(broken, () => 'd1');
+  p.add(DEFAULT_LIMIT * 60);
+  assert.equal(p.over(), true);
+  assert.equal(createPlaytime(null, () => 'd1').over(), false);
+});

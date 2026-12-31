@@ -4,6 +4,7 @@ import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPE
 import { TRACKS } from '../tracks/index.js';
 import { CODE_ALPHABET } from '../net/protocol.js';
 import { records, standings, trophyFor } from './records.js';
+import { playtime, LIMITS, EXTRA } from './playtime.js';
 
 const KEY = 'safarisprint.profile.v1';
 const NAME_MAX = 10;
@@ -220,7 +221,53 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
   const mount = (el) => { token++; killPreview(); screen?.remove(); screen = el; root.append(el); };
   const killPreview = () => { try { preview?.dispose(); } catch { /* ignore */ } preview = null; };
 
+  // A button that only works when held for two seconds: the way into the grown-ups page.
+  const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Zm0-5.7 1.3 2.6 2.8-.8.6 2.9 2.9.6-.8 2.8L21.5 12l-2.7 1.4.8 2.8-2.9.6-.6 2.9-2.8-.8L12 21.5l-1.3-2.6-2.8.8-.6-2.9-2.9-.6.8-2.8L2.5 12l2.7-1.4-.8-2.8 2.9-.6.6-2.9 2.8.8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  function holdButton(label, onHeld) {
+    const b = h('button', { class: 'btn quiet holdbtn', type: 'button', 'aria-label': `${label}. Hold for two seconds.` }, h('i', { class: 'fill' }), svgNode(GEAR), h('span', {}, label));
+    let timer = null;
+    const stop = () => { clearTimeout(timer); timer = null; b.classList.remove('holding'); };
+    const start = () => { stop(); b.classList.add('holding'); timer = setTimeout(() => { stop(); onHeld(); }, 2000); };
+    b.addEventListener('pointerdown', start);
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(type, stop);
+    b.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) start(); });
+    b.addEventListener('keyup', stop);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    return b;
+  }
+
+  // The day's play time is used up: a kind full stop until tomorrow. Only the grown-ups page leads on.
+  function showTimeUp() {
+    mount(h('div', { class: 'screen timeup' },
+      h('div', { class: 'card panel' },
+        h('h2', {}, 'All done for today!'),
+        h('p', {}, 'Great racing. The karts are resting now. See you tomorrow!'),
+        holdButton('Grown-ups: hold here', () => showParents()))));
+    const my = token;
+    const again = setInterval(() => { if (token !== my) return clearInterval(again); if (!playtime.over()) { clearInterval(again); showTitle(); } }, 20000); // a new day
+  }
+
+  // The grown-ups page: the daily limit, and ten more minutes for today.
+  function showParents() {
+    const el = h('div', { class: 'screen timeup' });
+    const paint = () => {
+      const left = playtime.remaining(), used = playtime.usedMinutes();
+      el.replaceChildren(h('div', { class: 'card panel' },
+        h('h2', {}, 'For grown-ups'),
+        h('span', { class: 'label' }, 'Play time each day'),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'Play time each day' }, LIMITS.map((m) =>
+          h('button', { type: 'button', 'aria-pressed': String(playtime.limit === m), onclick: () => { playtime.setLimit(m); paint(); } }, m ? `${m} min` : 'No limit'))),
+        h('p', { role: 'status' }, `Raced today: ${used} min. ${left === Infinity ? 'No limit is set.' : left <= 0 ? 'Time is up for today.' : `${Math.ceil(left / 60)} min left.`}`),
+        left === Infinity ? null : h('button', { class: 'btn alt', type: 'button', onclick: () => { playtime.addTime(); paint(); } }, `Add ${EXTRA} minutes today`),
+        h('p', { class: 'hint' }, 'Only time spent racing counts. A race that has started always finishes. This is kept on this device only.'),
+        h('button', { class: 'btn go', type: 'button', onclick: () => showTitle() }, 'Done')));
+    };
+    paint();
+    mount(el);
+  }
+
   function showTitle(message) {
+    if (playtime.over()) return showTimeUp();
     const my = token + 1;
     const fallback = h('div', { class: 'fallback' }, h('i'));
     const canvas = h('canvas');
@@ -293,6 +340,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         guideHint,
         toggle('Auto accelerate', !!state.autoGas, (v) => { state.autoGas = v; save(); }),
         h('div', { class: 'row' }, h('span', { class: 'label' }, 'Steering'), scheme),
+        holdButton('Grown-ups: hold here', () => showParents()),
         h('button', { class: 'btn go', type: 'button', onclick: () => showMain() }, 'Done')));
     }
 

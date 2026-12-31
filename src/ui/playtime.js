@@ -1,0 +1,56 @@
+// The daily play time limit, kept on this device only (localStorage).
+// A grown-up picks a limit in minutes (or 0 for none). Only time spent racing counts. The count starts
+// again each day, by the device's own calendar. Safe when storage is missing or full.
+const KEY = 'safarisprint.playtime.v1';
+export const LIMITS = [0, 15, 20, 30]; // minutes a day; 0 is no limit
+export const DEFAULT_LIMIT = 20;
+export const EXTRA = 10; // minutes one "add time" gives
+
+function defaultStorage() { try { return globalThis.localStorage ?? null; } catch { return null; } }
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+
+// storage: anything with getItem / setItem. today: () => a string that changes when the day does (tests pass their own).
+export function createPlaytime(storage = defaultStorage(), today = localDay) {
+  const data = { limit: DEFAULT_LIMIT, day: today(), used: 0, extra: 0 }; // used and extra in seconds
+  try {
+    const saved = JSON.parse(storage?.getItem(KEY));
+    if (saved && typeof saved === 'object') {
+      if (LIMITS.includes(saved.limit)) data.limit = saved.limit;
+      if (saved.day === data.day) {
+        if (Number.isFinite(saved.used) && saved.used > 0) data.used = saved.used;
+        if (Number.isFinite(saved.extra) && saved.extra > 0) data.extra = saved.extra;
+      }
+    }
+  } catch { /* no storage, or bad data: start fresh */ }
+  let unsaved = 0;
+  const save = () => { unsaved = 0; try { storage?.setItem(KEY, JSON.stringify(data)); } catch { /* ignore */ } };
+  const roll = () => { const d = today(); if (d !== data.day) { data.day = d; data.used = 0; data.extra = 0; save(); } };
+  const left = () => (data.limit === 0 ? Infinity : Math.max(0, data.limit * 60 + data.extra - data.used));
+
+  return {
+    get limit() { return data.limit; },
+    // seconds of racing left today (Infinity with no limit)
+    remaining() { roll(); return left(); },
+    over() { roll(); return left() <= 0; },
+    // whole minutes raced today
+    usedMinutes() { roll(); return Math.floor(data.used / 60); },
+    // dt seconds of racing. Saved every few seconds, and at once when the limit is reached.
+    add(dt) {
+      if (!(dt > 0)) return;
+      roll();
+      const was = left() > 0;
+      data.used += dt; unsaved += dt;
+      if (unsaved >= 5 || (was && left() <= 0)) save();
+    },
+    setLimit(minutes) { if (!LIMITS.includes(minutes)) return; roll(); data.limit = minutes; save(); },
+    // Ten more minutes from now, however far past the limit a last race ran.
+    addTime() {
+      roll();
+      if (data.limit === 0) return;
+      data.extra = Math.max(data.extra, data.used - data.limit * 60) + EXTRA * 60;
+      save();
+    },
+  };
+}
+
+export const playtime = createPlaytime();

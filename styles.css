@@ -1117,3 +1117,20 @@ html, body { height: 100%; }
   .optsview .seg button { min-height: 40px; }
 }
 @media (orientation: portrait) and (max-height: 500px) { .title .optsview .row > .label { display: none; } .title .optsview .hint { min-height: 0; } }
+
+/* The all-done screen and the grown-ups page (daily play time). */
+.timeup { flex-direction: column; align-items: center; justify-content: center; }
+.timeup .card { width: min(460px, 100%); padding: clamp(10px, 2.4vh, 20px); display: flex; flex-direction: column; gap: clamp(8px, 1.8vh, 14px); text-align: center; }
+.timeup h2 { margin: 0; font-size: clamp(22px, 5vh, 32px); color: var(--deep); }
+.timeup p { margin: 0; font-weight: 700; font-size: 16px; line-height: 1.3; }
+.timeup p.hint { font-size: 12px; font-weight: 600; }
+.timeup .seg { min-height: 56px; }
+.timeup .btn { min-height: 52px; }
+.holdbtn { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; font-size: 14px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.holdbtn svg { width: 20px; height: 20px; flex: none; position: relative; }
+.holdbtn span { position: relative; }
+.holdbtn .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(47, 174, 76, .35); }
+.holdbtn.holding .fill { width: 100%; transition: width 2s linear; }
+@media (orientation: landscape) and (max-height: 500px) { .optsview .holdbtn { min-height: 44px; } .timeup p.hint { display: none; } }
+.timeup .seg { min-height: 60px; }
+@media (orientation: portrait) and (max-height: 600px) { .optsview .toggle, .optsview .field { min-height: 48px; } .optsview .seg { min-height: 52px; } .optsview .seg button { min-height: 44px; } .optsview .row > .label { line-height: 1; } .title .optsview .hint { min-height: 0; } .optsview { gap: 6px; } }
