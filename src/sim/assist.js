@@ -29,7 +29,13 @@ export function guide(kart, input, track, dt, spec = {}) {
   const grip = 0.2 + 0.8 * Math.min(1, v / 5);
   let steer;
   if (Math.abs(err) > 1) steer = -Math.sign(err);
-  else steer = clamp((-v * 2 * Math.sin(err)) / dist / (PHYS.turnRate * grip), -1, 1);
+  else {
+    steer = clamp((-v * 2 * Math.sin(err)) / dist / (PHYS.turnRate * grip), -1, 1);
+    // A player gets only part of the help: the guide turns the wheel `help` of the way and the player's own
+    // steering makes up the rest, so bends need a little steering. Facing the wrong way (above) still gets full help.
+    const help = spec.help ?? 1;
+    if (help < 1) steer = clamp(help * steer + (1 - help) * (input.steer || 0), -1, 1);
+  }
 
   // Ease off for tight corners ahead (not while boosted or airborne: that would fight them).
   let gas = input.gas ? 1 : 0, brake = input.brake ? 1 : 0;

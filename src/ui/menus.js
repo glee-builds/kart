@@ -295,7 +295,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
       panel.replaceChildren(h('div', { class: 'optsview' },
         nameIn,
         toggle('Guided steering', !!state.assist, (v) => { state.assist = v; save(); }),
-        h('span', { class: 'hint' }, 'Guided steering: the kart follows the road, you pick the lane.'),
+        h('span', { class: 'hint' }, 'Guided steering helps the kart follow the road. Steer into the bends to stay on it.'),
         toggle('Auto accelerate', !!state.autoGas, (v) => { state.autoGas = v; save(); }),
         h('div', { class: 'row' }, h('span', { class: 'label' }, 'Steering'), scheme),
         h('button', { class: 'btn go', type: 'button', onclick: () => showMain() }, 'Done')));
