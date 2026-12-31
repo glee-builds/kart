@@ -9,7 +9,7 @@ import { encodeSnap, decodeSnap } from '../src/net/protocol.js';
 import { RAMP, SHORTCUT, TICK } from '../src/config.js';
 
 const DT = TICK;
-const def = { ...base, ramps: [{ at: 0.3 }], shortcuts: [{ from: 0.46, to: 0.62, side: -1 }, { from: 0.9, to: 0.1, side: 1 }] };
+const def = { ...base, ramps: [{ at: 0.198 }], shortcuts: [{ from: 0.304, to: 0.41, side: -1 }, { from: 0.9, to: 0.1, side: 1 }] };
 const track = buildTrack(def);
 const spec = (o = {}) => ({ ...kartSpec({ kart: 'leaf' }, 3), ...o });
 const ramp = track.ramps[0];

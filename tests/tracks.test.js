@@ -30,8 +30,8 @@ for (const def of TRACKS) {
 }
 
 for (const def of TRACKS) {
-  test(`${def.id} has 5 to 7 lines of 3 to 5 fruit in lanes guided steering reaches`, () => {
-    assert.ok(def.fruit?.length >= 5 && def.fruit.length <= 7, `${def.fruit?.length} lines`);
+  test(`${def.id} has 7 to 11 lines of 3 to 5 fruit in lanes guided steering reaches`, () => {
+    assert.ok(def.fruit?.length >= 7 && def.fruit.length <= 11, `${def.fruit?.length} lines`);
     for (const f of def.fruit) {
       assert.ok(f.n >= 3 && f.n <= 5);
       assert.ok(Math.abs(f.lane) <= ASSIST.laneLimit);

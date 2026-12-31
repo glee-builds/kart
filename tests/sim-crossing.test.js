@@ -23,7 +23,7 @@ function put(s, lat, v, id = 'k') {
 const midRoad = (CROSSING.margin + track.half) / CROSSING.speed;
 
 test('every savanna, jungle and dunes crossing has a herd that walks across and back', () => {
-  assert.equal(track.crossings.length, 1);
+  assert.equal(track.crossings.length, 2);
   const a0 = herdAt(track, cross, 0.01), a1 = herdAt(track, cross, midRoad);
   assert.ok(a0.every((a) => Math.abs(a.lat) > track.half), 'waits off the road');
   assert.ok(Math.abs(a1[0].lat) < 0.5 && a1[0].walking, 'leader mid-road');
@@ -123,7 +123,7 @@ test('a snapshot carries dodge and back', () => {
 });
 
 test('track-check keeps tunnels and crossings clear of things to aim for', () => {
-  const bad = checkTrack({ ...base, tunnels: [{ from: 0.8, to: 0.86 }], crossings: [{ at: 0.27, animal: 'tortoise' }] });
+  const bad = checkTrack({ ...base, tunnels: [{ from: 0.8, to: 0.86 }], crossings: [{ at: 0.18, animal: 'tortoise' }] });
   assert.ok(bad.errors.some((e) => /tunnel 0 .* ramp/.test(e)), bad.errors.join('\n'));
   assert.ok(bad.errors.some((e) => /crossing 0 .* secret path end/.test(e)), bad.errors.join('\n'));
   assert.ok(checkTrack({ ...base, tunnels: [{ from: 0.3, to: 0.32 }] }).errors.some((e) => /long/.test(e)));

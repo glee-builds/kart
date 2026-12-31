@@ -168,7 +168,8 @@ function trackPicker(session, speed, onPick) {
       onclick: pick ? (e) => { popOn(e.currentTarget); onPick(t.id); } : false,
     }, svgNode(trackSvg(t)), h('span', { class: 'nm' }, t.name),
     n >= 0 ? h('i', { class: 'ord' }, String(n + 1)) : null,
-    rec?.time != null ? h('span', { class: 'rec' }, kind ? svgNode(trophySvg(kind, rec.place)) : null, fmtTime(rec.time)) : null);
+    // A trophy can stand alone: a track whose road changed keeps its trophy but not its old best time.
+    rec?.time != null || kind ? h('span', { class: 'rec' }, kind ? svgNode(trophySvg(kind, rec.place)) : null, rec.time != null ? fmtTime(rec.time) : null) : null);
     return card;
   }));
 }
