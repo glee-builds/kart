@@ -31,7 +31,7 @@ test('a cup runs one race on every track, scores by place, and ends in the lobby
   host.setOptions({ trackId: TRACKS[1].id, laps: 1 });
   host.setOptions({ cup: true });
   const cup = host.lobby.cup;
-  assert.deepEqual(cup.order, [1, 2, 0].map((i) => TRACKS[i].id));
+  assert.deepEqual(cup.order, TRACKS.map((_, i) => TRACKS[(i + 1) % TRACKS.length].id)); // from the chosen track, wrapping round
   assert.equal(cup.of, TRACKS.length);
   assert.equal(host.lobby.trackId, TRACKS[1].id);
   host.setOptions({ trackId: TRACKS[2].id }); // ignored during a cup
