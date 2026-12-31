@@ -56,7 +56,7 @@ export function kartSpec(player, laps = Infinity, speedId) {
     tough: perk.tough || 1, padTime: perk.padTime || 1, boostTime: perk.boostTime || 1,
     catchUp: perk.catchUp || 1, luck: perk.luck || 0, immune: perk.immune || [],
     assist: !!(player.assist || player.isBot),
-    help: player.isBot ? 1 : ASSIST.playerHelp, // how much of the steering the guide does (see assist.js)
+    help: player.isBot ? 1 : Object.hasOwn(ASSIST.levels, player.guide ?? '') ? ASSIST.levels[player.guide] : ASSIST.playerHelp, // how much of the steering the guide does (see assist.js)
     autoGas: !!player.autoGas && !player.isBot, // a bot works its own pedal (see bot.js)
     laps,
   };

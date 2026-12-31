@@ -230,7 +230,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
   const profile = () => ({
     name: state.name.trim().slice(0, NAME_MAX) || racerOf(state.racer).name,
-    racer: state.racer, kart: state.kart, assist: !!state.assist, autoGas: !!state.autoGas, scheme: state.scheme,
+    racer: state.racer, kart: state.kart, assist: !!state.assist, guide: state.guide, autoGas: !!state.autoGas, scheme: state.scheme,
   });
   const mount = (el) => { token++; killPreview(); screen?.remove(); screen = el; root.append(el); };
   const killPreview = () => { try { preview?.dispose(); } catch { /* ignore */ } preview = null; };
@@ -251,6 +251,16 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     const paintScheme = () => scheme.replaceChildren(...[['tilt', 'Tilt'], ['buttons', 'Buttons']].map(([id, text]) =>
       h('button', { type: 'button', 'aria-pressed': String(state.scheme === id), onclick: () => { state.scheme = id; save(); paintScheme(); } }, text)));
     paintScheme();
+    // Guided steering: off, or one of three amounts of help (config ASSIST.levels).
+    const GUIDES = [['off', 'Off', 'You do all the steering.'], ['low', 'Low', 'A little help. You steer through every bend.'], ['medium', 'Medium', 'The kart helps on the road. Steer into the bends to stay on it.'], ['high', 'High', 'The kart follows the road by itself.']];
+    if (!GUIDES.some(([id]) => id === state.guide) || state.guide === 'off') state.guide = 'medium'; // `guide` keeps the last amount while help is off
+    const guideSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Guided steering' }), guideHint = h('span', { class: 'hint' });
+    const paintGuide = () => {
+      const now = state.assist ? state.guide : 'off';
+      guideSeg.replaceChildren(...GUIDES.map(([id, text]) => h('button', { type: 'button', 'aria-pressed': String(now === id), onclick: () => { state.assist = id !== 'off'; if (id !== 'off') state.guide = id; save(); paintGuide(); } }, text)));
+      guideHint.textContent = GUIDES.find(([id]) => id === now)[2];
+    };
+    paintGuide();
 
     const actions = h('div', { class: 'actions' },
       h('button', { class: 'btn go', type: 'button', onclick: () => onSolo(profile()) }, 'Race now'),
@@ -294,8 +304,8 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
       panel.classList.add('sub');
       panel.replaceChildren(h('div', { class: 'optsview' },
         nameIn,
-        toggle('Guided steering', !!state.assist, (v) => { state.assist = v; save(); }),
-        h('span', { class: 'hint' }, 'Guided steering helps the kart follow the road. Steer into the bends to stay on it.'),
+        h('div', { class: 'row' }, h('span', { class: 'label' }, 'Guided steering'), guideSeg),
+        guideHint,
         toggle('Auto accelerate', !!state.autoGas, (v) => { state.autoGas = v; save(); }),
         h('div', { class: 'row' }, h('span', { class: 'label' }, 'Steering'), scheme),
         h('button', { class: 'btn go', type: 'button', onclick: () => showMain() }, 'Done')));

@@ -1107,3 +1107,13 @@ html, body { height: 100%; }
 .recrow .tm { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; min-width: 58px; font-variant-numeric: tabular-nums; }
 @media (orientation: landscape) and (max-height: 420px) { .recrow { min-height: 24px; font-size: 13px; } .recrow .tm { flex-direction: row; gap: 4px; align-items: baseline; } }
 .recsview .seg button { min-height: 44px; }
+/* Options: each picker keeps its label, and what the chosen steering help does is always spelled out. */
+.title .optsview .row > .label { display: block; }
+.title .optsview .hint { display: block; min-height: 2.5em; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .optsview { grid-auto-flow: dense; }
+  .optsview .row:has([aria-label="Guided steering"]) { grid-column: 1 / -1; }
+  .title .optsview .hint { grid-column: 1 / -1; min-height: 0; }
+  .optsview .seg button { min-height: 40px; }
+}
+@media (orientation: portrait) and (max-height: 500px) { .title .optsview .row > .label { display: none; } .title .optsview .hint { min-height: 0; } }

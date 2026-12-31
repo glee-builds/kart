@@ -202,3 +202,10 @@ test('a welcome that carries no lobby fails the join', async (t) => {
   fake.onMessage((peer, m) => { if (m.t === 'hello') fake.send(peer, { t: 'welcome', id: 'p1', code, lobby: null }); });
   await assert.rejects(createSession({ mode: 'join', code, profile: prof('Ann'), net: { kind: 'local', timeout: 100 } }), /Could not join/);
 });
+
+test('cleanProfile keeps a known guided steering level and drops anything else', () => {
+  assert.equal(cleanProfile({ guide: 'low' }).guide, 'low');
+  assert.equal(cleanProfile({ guide: 'toString' }).guide, 'medium');
+  assert.equal(cleanProfile({ guide: 7 }).guide, 'medium');
+  assert.equal(cleanProfile({}, cleanProfile({ guide: 'high' })).guide, 'high');
+});
