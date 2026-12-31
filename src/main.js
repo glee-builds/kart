@@ -10,6 +10,7 @@ import { createControls } from './input/controls.js';
 import { buildTrack } from './sim/track.js';
 import { trackById } from './tracks/index.js';
 import { records, standings } from './ui/records.js';
+import { playtime } from './ui/playtime.js';
 import { RELAY_URL, ITEMS, DEFAULT_SPEED, KARTS, kartUnlocked } from './config.js';
 
 const ui = document.getElementById('ui');
@@ -64,6 +65,7 @@ function netOptions() {
 }
 
 async function open({ mode, code, profile }) {
+  if (playtime.over()) return menus.showTitle(); // today's play time is used up: the title shows the all-done screen
   // iOS only grants motion access from inside a tap, and this runs in one.
   // A kart this device has not unlocked (storage cleared, say) falls back to the first one.
   if (!kartUnlocked(KARTS.find((k) => k.id === profile.kart), records.trophies())) profile = { ...profile, kart: 'leaf' };
@@ -138,6 +140,9 @@ function onPhase(phase) {
   keepAwake(racing);
   if (phase === 'lobby') {
     checkCup();
+    // Play time used up: the race just run was the last one today. A cup in progress is allowed to finish.
+    const cup = session.lobby.cup;
+    if (playtime.over() && !(cup && !cup.done)) return leaveRace();
     hud.hide();
     controls.hide();
     menus.showLobby(session);
@@ -225,7 +230,7 @@ function tick(now) {
     idleView.track = session ? backdropFor(session.lobby.trackId) : backdrop;
     if (idleView.track !== shownTrack) renderer.setTrack((shownTrack = idleView.track));
   } else {
-    if (racing) session.setInput(controls.read());
+    if (racing) { session.setInput(controls.read()); playtime.add(dt); } // only racing counts toward the daily limit
     view = session.update(now);
     if (view.track !== shownTrack) renderer.setTrack((shownTrack = view.track));
     hud.update(view);

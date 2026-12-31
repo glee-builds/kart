@@ -4,6 +4,7 @@ import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPE
 import { TRACKS } from '../tracks/index.js';
 import { CODE_ALPHABET } from '../net/protocol.js';
 import { records, standings, trophyFor } from './records.js';
+import { playtime, EXTRA } from './playtime.js';
 
 const KEY = 'safarisprint.profile.v1';
 const NAME_MAX = 10;
@@ -220,7 +221,101 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
   const mount = (el) => { token++; killPreview(); screen?.remove(); screen = el; root.append(el); };
   const killPreview = () => { try { preview?.dispose(); } catch { /* ignore */ } preview = null; };
 
+  // A button that only works when held for two seconds: the way into the parents page.
+  const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Zm0-5.7 1.3 2.6 2.8-.8.6 2.9 2.9.6-.8 2.8L21.5 12l-2.7 1.4.8 2.8-2.9.6-.6 2.9-2.8-.8L12 21.5l-1.3-2.6-2.8.8-.6-2.9-2.9-.6.8-2.8L2.5 12l2.7-1.4-.8-2.8 2.9-.6.6-2.9 2.8.8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  function holdButton(label, onHeld) {
+    const b = h('button', { class: 'btn quiet holdbtn', type: 'button', 'aria-label': `${label}. Hold for two seconds.` }, h('i', { class: 'fill' }), svgNode(GEAR), h('span', {}, label));
+    let timer = null;
+    const stop = () => { clearTimeout(timer); timer = null; b.classList.remove('holding'); };
+    const start = () => { stop(); b.classList.add('holding'); timer = setTimeout(() => { stop(); onHeld(); }, 2000); };
+    b.addEventListener('pointerdown', start);
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(type, stop);
+    b.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) start(); });
+    b.addEventListener('keyup', stop);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    return b;
+  }
+
+  // The day's play time is used up: a kind full stop until tomorrow. Only the parents page leads on.
+  function showTimeUp() {
+    mount(h('div', { class: 'screen timeup' },
+      h('div', { class: 'card panel' },
+        h('h2', {}, 'All done for today!'),
+        h('p', {}, 'Great racing. The karts are resting now. See you tomorrow!'),
+        holdButton('Parents: hold here', () => showGate()))));
+    const my = token;
+    const again = setInterval(() => { if (token !== my) return clearInterval(again); if (!playtime.over()) { clearInterval(again); showTitle(); } }, 20000); // a new day
+  }
+
+  // After the hold, a times-table question on the game's own number pad (no phone keyboard). A wrong answer brings a new question.
+  function showGate() {
+    const el = h('div', { class: 'screen timeup' });
+    const pick = () => 6 + Math.floor(Math.random() * 4); // 6 to 9
+    let a = 0, b = 0, typed = '', note = '';
+    const ask = () => { a = pick(); b = pick(); typed = ''; };
+    const paint = () => {
+      const key = (ch) => h('button', { class: 'key', type: 'button', onclick: () => press(ch) }, ch);
+      el.replaceChildren(h('div', { class: 'card panel' },
+        h('h2', {}, 'Parents only'),
+        h('p', {}, `What is ${a} × ${b}?`),
+        h('div', { class: 'answer', role: 'status', 'aria-label': 'Your answer' }, typed || ' '),
+        note ? h('p', { class: 'hint', role: 'status' }, note) : null,
+        h('div', { class: 'keypad', role: 'group', 'aria-label': 'Numbers' }, [...'1234567890'].map(key),
+          h('button', { class: 'key del', type: 'button', 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); paint(); } }, 'Delete')),
+        h('button', { class: 'btn quiet', type: 'button', onclick: () => showTitle() }, 'Back')));
+    };
+    const press = (ch) => {
+      const want = String(a * b);
+      typed += ch; note = '';
+      if (typed.length < want.length) return paint();
+      if (typed === want) return showParents();
+      note = 'Not quite. Here is a new one.'; ask(); paint();
+    };
+    ask(); paint();
+    mount(el);
+  }
+
+  // The parents page: the daily limit, extra minutes for today, and a fresh copy of the game.
+  // Updating drops the saved game files and loads them again; records and settings are kept (they live in localStorage).
+  let version = '';
+  async function updateGame(note) {
+    if (navigator.onLine === false) { note.textContent = 'No internet right now. Try again when this device is online.'; return; }
+    note.textContent = 'Updating...';
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      await reg?.update();
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k.startsWith('safari-sprint-')).map((k) => caches.delete(k)));
+    } catch { /* no offline copy on this device: a plain reload is the update */ }
+    location.reload();
+  }
+  function showParents() {
+    const el = h('div', { class: 'screen timeup' });
+    const paint = () => {
+      const left = playtime.remaining(), used = playtime.usedMinutes();
+      el.replaceChildren(h('div', { class: 'card panel' },
+        h('h2', {}, 'For parents'),
+        h('span', { class: 'label' }, 'Play time each day'),
+        h('div', { class: 'stepper', role: 'group', 'aria-label': 'Play time each day' },
+          h('button', { type: 'button', 'aria-label': 'Five minutes less', onclick: () => { playtime.stepLimit(-1); paint(); } }, '−'),
+          h('b', {}, playtime.limit ? `${playtime.limit} min` : 'No limit'),
+          h('button', { type: 'button', 'aria-label': 'Five minutes more', onclick: () => { playtime.stepLimit(1); paint(); } }, '+')),
+        h('p', { role: 'status' }, `Raced today: ${used} min. ${left === Infinity ? 'No limit is set.' : left <= 0 ? 'Time is up for today.' : `${Math.ceil(left / 60)} min left.`}`),
+        left === Infinity ? null : h('button', { class: 'btn alt', type: 'button', onclick: () => { playtime.addTime(); paint(); } }, `Add ${EXTRA} minutes today`),
+        h('p', { class: 'hint' }, 'Only time spent racing counts. A race that has started always finishes. This is kept on this device only.'),
+        h('button', { class: 'btn', type: 'button', onclick: () => updateGame(note) }, 'Update the game'),
+        note,
+        h('button', { class: 'btn go', type: 'button', onclick: () => showTitle() }, 'Done')));
+    };
+    const note = h('p', { class: 'hint', role: 'status' }, version ? `Version ${version}` : '');
+    paint();
+    // The version is the name of the saved copy of the game files, when there is one.
+    if (!version) globalThis.caches?.keys().then((keys) => { const k = keys.find((x) => x.startsWith('safari-sprint-')); if (k) { version = k.slice('safari-sprint-'.length); if (!note.textContent) note.textContent = `Version ${version}`; } }, () => {});
+    mount(el);
+  }
+
   function showTitle(message) {
+    if (playtime.over()) return showTimeUp();
     const my = token + 1;
     const fallback = h('div', { class: 'fallback' }, h('i'));
     const canvas = h('canvas');
@@ -293,6 +388,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         guideHint,
         toggle('Auto accelerate', !!state.autoGas, (v) => { state.autoGas = v; save(); }),
         h('div', { class: 'row' }, h('span', { class: 'label' }, 'Steering'), scheme),
+        holdButton('Parents: hold here', () => showGate()),
         h('button', { class: 'btn go', type: 'button', onclick: () => showMain() }, 'Done')));
     }
 
