@@ -1043,8 +1043,8 @@ html, body { height: 100%; }
   .keypad { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
   .key.del { grid-column: 1 / -1; }
   /* With a page open the kart picture gives its room to the page. */
-  .title:has(.right.sub) .preview { display: none; }
-  .title:has(.right.sub) .left { flex: 0 0 auto; }
+  .title.subopen .preview { display: none; }
+  .title.subopen .left { flex: 0 0 auto; }
 }
 /* Short upright screens (a small phone with the browser bars showing): the three race buttons share one row. */
 @media (orientation: portrait) and (max-height: 640px) {
@@ -1112,7 +1112,7 @@ html, body { height: 100%; }
 .title .optsview .hint { display: block; min-height: 2.5em; }
 @media (orientation: landscape) and (max-height: 500px) {
   .optsview { grid-auto-flow: dense; }
-  .optsview .row:has([aria-label="Guided steering"]) { grid-column: 1 / -1; }
+  .optsview .row.wide { grid-column: 1 / -1; }
   .title .optsview .hint { grid-column: 1 / -1; min-height: 0; }
   .optsview .seg button { min-height: 40px; }
 }
