@@ -42,3 +42,14 @@ test('lying flat eases back to straight', () => {
   run(w, () => null, 2);
   assert.ok(Math.abs(w.value) < 0.01);
 });
+
+test('an on-screen arrow steers gently at first and fully after a long hold', async () => {
+  const { buttonSteer } = await import('../src/input/controls.js');
+  const { BUTTON_STEER } = await import('../src/config.js');
+  assert.equal(buttonSteer(0), BUTTON_STEER.start);
+  assert.ok(BUTTON_STEER.start <= 0.3, 'a tap is a small nudge');
+  assert.ok(buttonSteer(0.5) < 0.5, 'half a second in, still under half steering');
+  assert.ok(buttonSteer(0.4) < buttonSteer(0.8), 'it grows while held');
+  assert.equal(buttonSteer(BUTTON_STEER.ramp), 1);
+  assert.equal(buttonSteer(60), 1);
+});

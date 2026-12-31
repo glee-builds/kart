@@ -1,5 +1,6 @@
 // Keyboard, touch buttons and tilt, merged into one input: { steer, gas, brake, use }.
 import { createTilt } from './tilt.js';
+import { BUTTON_STEER } from '../config.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const isTouch = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
@@ -19,6 +20,8 @@ function wheelAngle(e) {
   if (Math.hypot(ux, uy) < 0.3) return null;
   return (Math.atan2(-ux, uy) * 180) / Math.PI;
 }
+// How hard an on-screen arrow steers after being held for `seconds`: gentle at first, full after BUTTON_STEER.ramp.
+export const buttonSteer = (seconds) => BUTTON_STEER.start + (1 - BUTTON_STEER.start) * clamp(seconds / BUTTON_STEER.ramp, 0, 1);
 const level = (a) => Math.round(a / 90) * 90; // nearest way of holding the device level
 
 export function createControls(root) {
@@ -27,6 +30,7 @@ export function createControls(root) {
   el.hidden = true;
   const keys = new Set();
   const held = { brake: 0, gas: 0, use: 0, left: 0, right: 0 };
+  const since = {}; // when each button went down, in milliseconds
   let scheme = isTouch() && typeof DeviceOrientationEvent !== 'undefined' ? 'tilt' : 'buttons';
   let autoGas = true, tiltOn = false, tilt = 0, zero = null, raw = null;
 
@@ -35,7 +39,7 @@ export function createControls(root) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = `cbtn ${cls}`; b.innerHTML = html; b.setAttribute('aria-label', name);
     const down = new Set();
-    const sync = () => { held[name] = down.size ? 1 : 0; b.classList.toggle('down', down.size > 0); };
+    const sync = () => { if (down.size && !held[name]) since[name] = performance.now(); held[name] = down.size ? 1 : 0; b.classList.toggle('down', down.size > 0); };
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); down.add(e.pointerId); sync(); });
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, (e) => { down.delete(e.pointerId); sync(); });
     b.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -87,7 +91,9 @@ export function createControls(root) {
   let listening = false;
   const api = {
     read() {
-      let steer = (keys.has('r') || held.right ? 1 : 0) - (keys.has('l') || held.left ? 1 : 0);
+      // An arrow on the screen steers gently at first and harder the longer it is held; a key steers fully at once.
+      const now = performance.now(), arrow = (name) => (held[name] ? buttonSteer((now - since[name]) / 1000) : 0);
+      let steer = (keys.has('r') ? 1 : arrow('right')) - (keys.has('l') ? 1 : arrow('left'));
       if (scheme === 'tilt' && tiltOn && !steer) steer = tilt;
       const brake = keys.has('b') || held.brake ? 1 : 0;
       const gas = !brake && (autoGas || keys.has('g') || held.gas) ? 1 : 0;
