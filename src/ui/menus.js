@@ -275,7 +275,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     mount(el);
   }
 
-  // The parents page: the daily limit, ten more minutes for today, and a fresh copy of the game.
+  // The parents page: the daily limit, extra minutes for today, and a fresh copy of the game.
   // Updating drops the saved game files and loads them again; records and settings are kept (they live in localStorage).
   let version = '';
   async function updateGame(note) {
@@ -297,9 +297,9 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         h('h2', {}, 'For parents'),
         h('span', { class: 'label' }, 'Play time each day'),
         h('div', { class: 'stepper', role: 'group', 'aria-label': 'Play time each day' },
-          h('button', { type: 'button', 'aria-label': 'Ten minutes less', onclick: () => { playtime.stepLimit(-1); paint(); } }, '−'),
+          h('button', { type: 'button', 'aria-label': 'Five minutes less', onclick: () => { playtime.stepLimit(-1); paint(); } }, '−'),
           h('b', {}, playtime.limit ? `${playtime.limit} min` : 'No limit'),
-          h('button', { type: 'button', 'aria-label': 'Ten minutes more', onclick: () => { playtime.stepLimit(1); paint(); } }, '+')),
+          h('button', { type: 'button', 'aria-label': 'Five minutes more', onclick: () => { playtime.stepLimit(1); paint(); } }, '+')),
         h('p', { role: 'status' }, `Raced today: ${used} min. ${left === Infinity ? 'No limit is set.' : left <= 0 ? 'Time is up for today.' : `${Math.ceil(left / 60)} min left.`}`),
         left === Infinity ? null : h('button', { class: 'btn alt', type: 'button', onclick: () => { playtime.addTime(); paint(); } }, `Add ${EXTRA} minutes today`),
         h('p', { class: 'hint' }, 'Only time spent racing counts. A race that has started always finishes. This is kept on this device only.'),

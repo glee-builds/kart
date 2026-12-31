@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlaytime, DEFAULT_LIMIT } from '../src/ui/playtime.js';
+import { createPlaytime, DEFAULT_LIMIT, EXTRA } from '../src/ui/playtime.js';
 
 const stub = (init) => {
   const m = new Map(init ? [['safarisprint.playtime.v1', init]] : []);
@@ -45,22 +45,22 @@ test('no limit never runs out; only known limits are accepted', () => {
   p.setLimit(0); p.add(99999);
   assert.equal(p.over(), false);
   assert.equal(p.remaining(), Infinity);
-  p.setLimit(15); p.setLimit(100); p.setLimit('30');
+  p.setLimit(17); p.setLimit(100); p.setLimit('30');
   assert.equal(p.limit, 0);
   p.setLimit(30);
   assert.equal(p.limit, 30);
 });
 
-test('adding time gives ten minutes from now, even after an overrun', () => {
+test('adding time gives five minutes from now, even after an overrun', () => {
   const p = createPlaytime(stub(), () => 'd1');
   p.add(DEFAULT_LIMIT * 60 + 90); // the last race ran past the limit
   assert.equal(p.over(), true);
   p.addTime();
-  assert.equal(p.remaining(), 600);
-  p.add(600);
+  assert.equal(p.remaining(), EXTRA * 60);
+  p.add(EXTRA * 60);
   assert.equal(p.over(), true);
   p.addTime(); p.addTime();
-  assert.equal(p.remaining(), 1200);
+  assert.equal(p.remaining(), 2 * EXTRA * 60);
 });
 
 test('bad saved data and missing storage are survivable', () => {
@@ -75,12 +75,14 @@ test('bad saved data and missing storage are survivable', () => {
   assert.equal(createPlaytime(null, () => 'd1').over(), false);
 });
 
-test('the limit steps by ten minutes from 10 to 90, then no limit, and stops at each end', () => {
+test('the limit steps by five minutes from 5 to 90, then no limit, and stops at each end', () => {
   const p = createPlaytime(stub(), () => 'd1');
-  p.stepLimit(1); assert.equal(p.limit, 30);
-  p.stepLimit(-1); p.stepLimit(-1); assert.equal(p.limit, 10);
-  p.stepLimit(-1); assert.equal(p.limit, 10);
-  for (let i = 0; i < 8; i++) p.stepLimit(1);
+  assert.equal(EXTRA, 5);
+  p.stepLimit(1); assert.equal(p.limit, 25);
+  for (let i = 0; i < 4; i++) p.stepLimit(-1);
+  assert.equal(p.limit, 5);
+  p.stepLimit(-1); assert.equal(p.limit, 5);
+  for (let i = 0; i < 17; i++) p.stepLimit(1);
   assert.equal(p.limit, 90);
   p.stepLimit(1); assert.equal(p.limit, 0);
   p.stepLimit(1); assert.equal(p.limit, 0);
