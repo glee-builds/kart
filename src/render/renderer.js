@@ -20,6 +20,7 @@ import { makeParticles, makeMarks, SHAPE } from './fxParticles.js';
 import { makeEdgeStreaks, makeGroundMarks } from './fxEdge.js';
 import { slideLevel, slideLook, squash, stretch, wobble, orbit, edgeStrength, POP_TIME, popPose } from './fxMath.js';
 import { lighten } from './kartColor.js';
+import { shownSize } from './canvasSize.js';
 import * as tex from './textures.js';
 
 const TAU = Math.PI * 2;
@@ -72,8 +73,9 @@ export function createRenderer(canvas) {
   const richFor = (t) => (rich && t?.def?.id === RICH_TRACK ? rich : undefined);
 
   function resize() {
-    const cw = canvas.clientWidth || canvas.width, ch = canvas.clientHeight || canvas.height;
-    if (!cw || !ch) return;
+    const shown = shownSize(canvas);
+    if (!shown) return; // hidden: keep the size it had
+    const [cw, ch] = shown;
     gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pr));
     gl.setSize(cw, ch, false);
     cam.setAspect(cw / ch);
@@ -612,7 +614,7 @@ export function createRenderer(canvas) {
     const nowMs = performance.now();
     if (!track) return;
     govern(nowMs, view.phase);
-    if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize();
+    if (canvas.clientWidth && (canvas.clientWidth !== w || canvas.clientHeight !== h)) resize();
     dt = Math.min(Math.max(dt, 0), 0.1);
     clock += dt;
 
