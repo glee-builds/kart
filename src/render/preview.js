@@ -2,6 +2,7 @@
 // transparent background, its own renderer and animation loop.
 import * as THREE from 'three';
 import { buildKart } from './models.js';
+import { shownSize } from './canvasSize.js';
 
 export function createPreview(canvas) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -27,14 +28,17 @@ export function createPreview(canvas) {
   let kart = null, raf = 0, last = performance.now(), wanted = null, ang = 0.6, size = '';
 
   function fit() {
-    const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height, key = w + 'x' + h;
-    if (key === size || !w || !h) return;
+    const shown = shownSize(canvas);
+    if (!shown) return false; // hidden behind a menu page: keep the size it had
+    const [w, h] = shown, key = w + 'x' + h;
+    if (key === size) return true;
     size = key;
     gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     gl.setSize(w, h, false);
     camera.aspect = w / h;
     camera.fov = camera.aspect < 1.1 ? 32 * Math.min(1.6, 1.1 / camera.aspect) : 32;
     camera.updateProjectionMatrix();
+    return true;
   }
 
   function swap() {
@@ -49,7 +53,7 @@ export function createPreview(canvas) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    fit();
+    if (!fit()) return; // nothing to draw while hidden
     swap();
     ang += dt * 0.6;
     if (kart) {
