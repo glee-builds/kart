@@ -4,7 +4,7 @@ import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPE
 import { TRACKS } from '../tracks/index.js';
 import { CODE_ALPHABET } from '../net/protocol.js';
 import { records, standings, trophyFor } from './records.js';
-import { playtime, LIMITS, EXTRA } from './playtime.js';
+import { playtime, EXTRA } from './playtime.js';
 
 const KEY = 'safarisprint.profile.v1';
 const NAME_MAX = 10;
@@ -268,8 +268,10 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
       el.replaceChildren(h('div', { class: 'card panel' },
         h('h2', {}, 'For parents'),
         h('span', { class: 'label' }, 'Play time each day'),
-        h('div', { class: 'seg', role: 'group', 'aria-label': 'Play time each day' }, LIMITS.map((m) =>
-          h('button', { type: 'button', 'aria-pressed': String(playtime.limit === m), onclick: () => { playtime.setLimit(m); paint(); } }, m ? `${m} min` : 'No limit'))),
+        h('div', { class: 'stepper', role: 'group', 'aria-label': 'Play time each day' },
+          h('button', { type: 'button', 'aria-label': 'Ten minutes less', onclick: () => { playtime.stepLimit(-1); paint(); } }, '−'),
+          h('b', {}, playtime.limit ? `${playtime.limit} min` : 'No limit'),
+          h('button', { type: 'button', 'aria-label': 'Ten minutes more', onclick: () => { playtime.stepLimit(1); paint(); } }, '+')),
         h('p', { role: 'status' }, `Raced today: ${used} min. ${left === Infinity ? 'No limit is set.' : left <= 0 ? 'Time is up for today.' : `${Math.ceil(left / 60)} min left.`}`),
         left === Infinity ? null : h('button', { class: 'btn alt', type: 'button', onclick: () => { playtime.addTime(); paint(); } }, `Add ${EXTRA} minutes today`),
         h('p', { class: 'hint' }, 'Only time spent racing counts. A race that has started always finishes. This is kept on this device only.'),

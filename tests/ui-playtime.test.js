@@ -24,12 +24,12 @@ test('a new day starts the count again and keeps the limit', () => {
   let day = 'd1';
   const s = stub();
   const p = createPlaytime(s, () => day);
-  p.setLimit(15); p.add(15 * 60);
+  p.setLimit(10); p.add(10 * 60);
   assert.equal(p.over(), true);
   day = 'd2';
   assert.equal(p.over(), false);
-  assert.equal(p.remaining(), 15 * 60);
-  assert.equal(createPlaytime(s, () => 'd3').limit, 15);
+  assert.equal(p.remaining(), 10 * 60);
+  assert.equal(createPlaytime(s, () => 'd3').limit, 10);
 });
 
 test('time played is remembered within the day, across a restart', () => {
@@ -45,7 +45,7 @@ test('no limit never runs out; only known limits are accepted', () => {
   p.setLimit(0); p.add(99999);
   assert.equal(p.over(), false);
   assert.equal(p.remaining(), Infinity);
-  p.setLimit(17); p.setLimit('30');
+  p.setLimit(15); p.setLimit(100); p.setLimit('30');
   assert.equal(p.limit, 0);
   p.setLimit(30);
   assert.equal(p.limit, 30);
@@ -73,4 +73,16 @@ test('bad saved data and missing storage are survivable', () => {
   p.add(DEFAULT_LIMIT * 60);
   assert.equal(p.over(), true);
   assert.equal(createPlaytime(null, () => 'd1').over(), false);
+});
+
+test('the limit steps by ten minutes from 10 to 90, then no limit, and stops at each end', () => {
+  const p = createPlaytime(stub(), () => 'd1');
+  p.stepLimit(1); assert.equal(p.limit, 30);
+  p.stepLimit(-1); p.stepLimit(-1); assert.equal(p.limit, 10);
+  p.stepLimit(-1); assert.equal(p.limit, 10);
+  for (let i = 0; i < 8; i++) p.stepLimit(1);
+  assert.equal(p.limit, 90);
+  p.stepLimit(1); assert.equal(p.limit, 0);
+  p.stepLimit(1); assert.equal(p.limit, 0);
+  p.stepLimit(-1); assert.equal(p.limit, 90);
 });

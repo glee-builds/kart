@@ -2,7 +2,8 @@
 // A grown-up picks a limit in minutes (or 0 for none). Only time spent racing counts. The count starts
 // again each day, by the device's own calendar. Safe when storage is missing or full.
 const KEY = 'safarisprint.playtime.v1';
-export const LIMITS = [0, 15, 20, 30]; // minutes a day; 0 is no limit
+export const STEP = 10, MAX_LIMIT = 90; // the limit moves in ten-minute steps, up to an hour and a half
+export const LIMITS = [0, ...Array.from({ length: MAX_LIMIT / STEP }, (_, i) => (i + 1) * STEP)]; // minutes a day; 0 is no limit
 export const DEFAULT_LIMIT = 20;
 export const EXTRA = 10; // minutes one "add time" gives
 
@@ -43,6 +44,11 @@ export function createPlaytime(storage = defaultStorage(), today = localDay) {
       if (unsaved >= 5 || (was && left() <= 0)) save();
     },
     setLimit(minutes) { if (!LIMITS.includes(minutes)) return; roll(); data.limit = minutes; save(); },
+    // One step down or up: 10, 20 ... 90, then no limit. It stops at each end.
+    stepLimit(dir) {
+      const order = [...LIMITS.slice(1), 0], i = order.indexOf(data.limit) + Math.sign(dir);
+      if (i >= 0 && i < order.length) this.setLimit(order[i]);
+    },
     // Ten more minutes from now, however far past the limit a last race ran.
     addTime() {
       roll();
