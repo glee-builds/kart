@@ -2,6 +2,7 @@
 // Callbacks get the profile plus `scheme` ('tilt' | 'buttons'): main.js applies it to the controls.
 import { RACERS, KARTS, DEFAULT_PROFILE, MAX_PLAYERS, FIELD, SPEEDS, DEFAULT_SPEED, speedById, SKIES, skyById, kartUnlocked } from '../config.js';
 import { TRACKS } from '../tracks/index.js';
+import { CODE_ALPHABET } from '../net/protocol.js';
 import { records, standings, trophyFor } from './records.js';
 
 const KEY = 'safarisprint.profile.v1';
@@ -256,42 +257,71 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
       h('button', { class: 'btn alt', type: 'button', onclick: () => onHost(profile()) }, 'Host a race'),
       h('button', { class: 'btn', type: 'button', onclick: () => openJoin() }, 'Join a race'));
 
+    // The room code is typed on the game's own letter pad, so the phone keyboard never covers the screen.
+    // The pad has only the letters a room code can hold. A keyboard still works where there is one.
     function openJoin() {
+      let code = '';
       const boxes = [0, 1, 2, 3].map(() => h('span'));
-      const input = h('input', { type: 'text', maxlength: 4, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', inputmode: 'text', 'aria-label': 'Room code' });
       const go = h('button', { class: 'btn go', type: 'button', disabled: true, onclick: () => submit() }, 'Join');
       const paint = () => {
-        input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-        boxes.forEach((b, i) => { b.textContent = input.value[i] ?? ''; b.classList.toggle('on', i === Math.min(input.value.length, 3)); });
-        go.toggleAttribute('disabled', input.value.length < 4);
+        boxes.forEach((b, i) => { b.textContent = code[i] ?? ''; b.classList.toggle('on', i === Math.min(code.length, 3)); });
+        go.toggleAttribute('disabled', code.length < 4);
       };
-      const submit = () => { if (input.value.length === 4) onJoin(input.value, profile()); };
-      input.addEventListener('input', paint);
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
-      const join = h('div', { class: 'join' },
-        h('div', { class: 'codebox' }, ...boxes, input), go,
-        h('button', { class: 'btn quiet', type: 'button', onclick: () => join.replaceWith(actions) }, 'Back'));
-      join.style.gridTemplateColumns = 'auto 1fr auto';
-      actions.replaceWith(join);
+      const type = (ch) => { if (code.length < 4) { code += ch; paint(); } };
+      const erase = () => { code = code.slice(0, -1); paint(); };
+      const submit = () => { if (code.length === 4) { close(); onJoin(code, profile()); } };
+      const onKey = (e) => {
+        if (!panel.isConnected) return close();
+        if (e.key === 'Enter') submit();
+        else if (e.key === 'Backspace') erase();
+        else if (e.key.length === 1 && /[a-z0-9]/i.test(e.key)) type(e.key.toUpperCase());
+      };
+      const close = () => removeEventListener('keydown', onKey);
+      const pad = h('div', { class: 'keypad', role: 'group', 'aria-label': 'Room code letters' },
+        [...CODE_ALPHABET].map((ch) => h('button', { class: 'key', type: 'button', onclick: () => type(ch) }, ch)),
+        h('button', { class: 'key del', type: 'button', 'aria-label': 'Delete', onclick: erase }, svgNode('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="m12 9.5 5 5m0-5-5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>')));
+      panel.classList.add('sub');
+      panel.replaceChildren(h('div', { class: 'joinview' },
+        h('div', { class: 'codebox', role: 'status', 'aria-label': 'Room code' }, ...boxes), pad,
+        h('div', { class: 'joinbtns' }, h('button', { class: 'btn quiet', type: 'button', onclick: () => { close(); showMain(); } }, 'Back'), go)));
+      addEventListener('keydown', onKey);
+      leave = close;
       paint();
-      input.focus();
     }
+
+    // Steering help, the steering style and the name sit on their own page, so the first page has room for big buttons.
+    function openOptions() {
+      panel.classList.add('sub');
+      panel.replaceChildren(h('div', { class: 'optsview' },
+        nameIn,
+        toggle('Guided steering', !!state.assist, (v) => { state.assist = v; save(); }),
+        h('span', { class: 'hint' }, 'Guided steering: the kart follows the road, you pick the lane.'),
+        toggle('Auto accelerate', !!state.autoGas, (v) => { state.autoGas = v; save(); }),
+        h('div', { class: 'row' }, h('span', { class: 'label' }, 'Steering'), scheme),
+        h('button', { class: 'btn go', type: 'button', onclick: () => showMain() }, 'Done')));
+    }
+
+    const optsBtn = h('button', { class: 'btn quiet optsbtn', type: 'button', onclick: () => openOptions() });
+    const panel = h('div', { class: 'right panel' });
+    let leave = null; // undoes what an open page set up (the join page listens for keys)
+    function showMain() {
+      leave?.(); leave = null;
+      panel.classList.remove('sub');
+      optsBtn.replaceChildren(svgNode('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="15.5" cy="7" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="8.5" cy="17" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>'),
+        h('span', {}, 'Options'), h('small', {}, `Guided steering ${state.assist ? 'on' : 'off'}, ${state.scheme === 'tilt' ? 'tilt' : 'buttons'}`));
+      panel.replaceChildren(
+        h('div', { class: 'row' }, h('span', { class: 'label' }, 'Racer'), racerRow),
+        h('div', { class: 'row' }, h('span', { class: 'label' }, 'Kart'), kartRow),
+        optsBtn, actions);
+    }
+    showMain();
 
     const el = h('div', { class: 'screen title' },
       h('div', { class: 'left' },
         h('div', { class: 'logo', role: 'img', 'aria-label': 'Safari Sprint' }, h('span', { class: 'a', 'aria-hidden': 'true' }, [...'Safari'].map((c, i) => h('span', { class: 'ch', style: `--i:${i}` }, c))), h('span', { class: 'b' }, 'Sprint')),
         message ? h('div', { class: 'notice', role: 'status' }, message) : null,
         previewBox),
-      h('div', { class: 'right panel' },
-        h('div', { class: 'row' }, h('span', { class: 'label' }, 'Racer'), racerRow),
-        h('div', { class: 'row' }, h('span', { class: 'label' }, 'Kart'), kartRow),
-        h('div', { class: 'row' },
-          h('div', { class: 'grid2' },
-            toggle('Guided steering', !!state.assist, (v) => { state.assist = v; save(); }),
-            toggle('Auto accelerate', !!state.autoGas, (v) => { state.autoGas = v; save(); }),
-            scheme, nameIn),
-          h('span', { class: 'hint' }, 'Guided steering: the kart follows the road, you pick the lane.')),
-        actions));
+      panel);
     mount(el);
     token = my;
     fallback.style.setProperty('--c', racerOf(state.racer).color);
@@ -310,6 +340,7 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
     token = my;
     const el = screen;
     let finalDrawn = false;
+    let pickOpen = false; // the racer and kart pickers are showing
     // The host (a solo player too) starts on the track they chose last time.
     if (session.isHost && !saved.has(session)) {
       saved.add(session);
@@ -378,8 +409,11 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
         trackPicker(session, speed, (id) => { state.track = id; save(); session.setOptions({ trackId: id }); }),
         !session.isHost && lobby.locked ? h('span', { class: 'hint locktag' }, svgNode(LOCK(false)), 'Room locked') : null,
         lobby.cup ? h('span', { class: 'hint cuptag' }, lobby.cup.done ? 'Cup finished. Start race begins a new cup.' : `Cup: race ${(lobby.cup.round ?? 0) + 1} of ${lobby.cup.of ?? TRACKS.length}`) : null));
-      el.replaceChildren(left, h('div', { class: 'right panel' }, slots, fill,
-        h('div', { class: 'row' }, racerRow), h('div', { class: 'row' }, kartRow),
+      // The racer and kart were picked on the first screen. Here they fold away behind one button, so Start race stays on the screen.
+      const pickBtn = h('button', { class: 'btn quiet pickbtn', type: 'button', 'aria-expanded': String(pickOpen), onclick: () => { pickOpen = !pickOpen; render(); } },
+        pickOpen ? 'Done choosing' : 'Change racer or kart');
+      el.replaceChildren(left, h('div', { class: 'right panel' }, slots, fill, pickBtn,
+        pickOpen ? h('div', { class: 'picks' }, h('div', { class: 'row' }, racerRow), h('div', { class: 'row' }, kartRow)) : null,
         h('div', { class: 'btns' }, leave, go)));
     };
     render();

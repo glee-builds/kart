@@ -1004,3 +1004,77 @@ html, body { height: 100%; }
   .title > *, .lobby > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
   .title .right, .lobby .right, .lobby .left { max-height: calc(100dvh - var(--sat) - var(--sab) - 12px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 }
+
+/* ---------- Title screen in three pages: pick and race, Options, Join ----------
+   The first page holds only the racer, the kart and the race buttons, so each can be big. The switches,
+   the steering style and the name are on the Options page. Join has its own letter pad, so the phone
+   keyboard never opens over it. If a page still cannot fit (a very small phone), it scrolls: nothing is cut off. */
+.title .right { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; max-height: 100%; }
+.optsbtn { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; text-align: left; }
+.optsbtn svg { width: 24px; height: 24px; flex: none; }
+.optsbtn small { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--dim); text-align: right; line-height: 1.1; }
+.optsview, .joinview { display: flex; flex-direction: column; gap: clamp(6px, 1.6vh, 12px); min-height: 0; }
+.optsview .toggle { min-height: 56px; font-size: 17px; padding: 6px 14px; }
+.optsview .seg, .optsview .field { min-height: 56px; font-size: 17px; }
+.optsview .seg button { font-size: 17px; }
+.optsview .row { gap: 4px; }
+.joinview .codebox { justify-content: center; }
+.joinview .codebox span { width: clamp(48px, 9vh, 64px); height: clamp(48px, 9vh, 64px); }
+.keypad { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.key {
+  min-height: clamp(46px, 8.4vh, 64px); border-radius: 14px; border: 3px solid var(--line); background: #fff9e8; color: var(--ink);
+  font: 900 clamp(20px, 3.6vh, 26px) var(--font); box-shadow: 0 3px 0 #b99a52; cursor: pointer; padding: 0; display: grid; place-items: center;
+}
+.key:active { transform: translateY(2px); box-shadow: 0 1px 0 #b99a52; background: #ffe9a8; }
+.key.del svg { width: 30px; height: 30px; }
+.joinbtns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+.joinbtns .btn { min-height: 56px; }
+@media (orientation: portrait) {
+  .title { overflow: hidden; }
+  .title > .right { overflow-y: auto; flex: 0 1 auto; min-height: 0; max-height: 100%; }
+  .title .left { flex: 1 1 0; }
+  .title .chips.racers { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .title .chips.racers .chip { min-height: 62px; }
+  .title .chips.karts { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .title .chips.karts .chip { min-height: 62px; }
+  .title .chips.karts .ico { max-width: 52px; }
+  .title .chips.karts .nm { font-size: 11px; }
+  .title .actions .btn { min-height: 60px; }
+  .keypad { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .key.del { grid-column: 1 / -1; }
+  /* With a page open the kart picture gives its room to the page. */
+  .title:has(.right.sub) .preview { display: none; }
+  .title:has(.right.sub) .left { flex: 0 0 auto; }
+}
+/* Short upright screens (a small phone with the browser bars showing): the three race buttons share one row. */
+@media (orientation: portrait) and (max-height: 640px) {
+  .title .actions { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .title .actions .btn:first-child { grid-column: auto; }
+  .title .actions .btn { font-size: 15px; padding: 0 4px; min-height: 56px; }
+  .title .chips.racers .chip, .title .chips.karts .chip { min-height: 56px; }
+  .key { min-height: 44px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .optsview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; align-items: center; }
+  .optsview .hint { display: none; }
+  .optsview .row { flex-direction: row; align-items: center; }
+  .optsview .row .seg { flex: 1; }
+  .optsview .toggle, .optsview .seg, .optsview .field { min-height: 48px; font-size: 15px; }
+  .optsview .btn { grid-column: 1 / -1; min-height: 50px; }
+  .joinview { gap: 6px; }
+  .joinview .codebox span { width: 44px; height: 44px; font-size: 26px; }
+  .key { min-height: 44px; }
+  .joinbtns .btn { min-height: 48px; }
+}
+
+/* Lobby: the racer and kart pickers open from one button, with room for big chips when they do. */
+.pickbtn { width: 100%; }
+.picks { display: flex; flex-direction: column; gap: 6px; }
+@media (orientation: portrait) {
+  .lobby .picks .chips.racers { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .lobby .picks .chips.racers .chip { min-height: 56px; padding: 3px 2px; }
+  .lobby .picks .chips.racers .who b { font-size: 11px; letter-spacing: 0; }
+  .lobby .picks .chips.karts { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .lobby .picks .chips.karts .chip { min-height: 56px; }
+}
+.optsview .seg { padding: 3px; }
