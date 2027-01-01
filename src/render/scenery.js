@@ -160,6 +160,15 @@ function hills(rand, L, hillCols = ['#a9a85a', '#b8a35a', '#9aa862', '#c2a964'],
     parts.push([big ? mesa : dome, big ? mesaCol : hillCols[(rand() * 4) | 0],
       xf(Math.sin(a) * r, big ? 14 : -2, Math.cos(a) * r, w * (big ? 0.55 : 1), big ? 30 + rand() * 26 : 20 + rand() * 40, w * (big ? 0.55 : 0.8), 0, rand() * 3, 0)]);
   }
+  // A second, taller ridge far behind the hills. The haze turns it pale, so the land reads as layers fading
+  // into the distance in place of one line of hills against the sky.
+  // Its own number sequence, so nothing placed after the hills moves.
+  let seed = 7;
+  const far = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2 + far() * 0.15, r = 860 + far() * 70, w = 150 + far() * 170;
+    parts.push([dome, hillCols[(far() * 4) | 0], xf(Math.sin(a) * r, -4, Math.cos(a) * r, w, 70 + far() * 90, w * 0.7, 0, far() * 3, 0)]);
+  }
   return new THREE.Mesh(mergeParts(parts), new THREE.MeshBasicMaterial({ vertexColors: true }));
 }
 
@@ -837,7 +846,7 @@ export function buildScenery(track, lib) {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPatch;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPatch = (modelMatrix * vec4(position, 1.0)).xz / 260.0;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D groundPatch; varying vec2 vPatch;')
-        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 0.66 + 0.72 * sqrt(texture2D(groundPatch, vPatch).g);');
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 0.5 + 1.07 * sqrt(texture2D(groundPatch, vPatch).g);');
     };
     if (newer === 'snow') far.add(hills(rand, L, ['#dcebfb', '#eef6ff', '#c9def5', '#e4f0fc'], '#b8d0ee'));
     else if (has('savanna')) far.add(hills(rand, L));
