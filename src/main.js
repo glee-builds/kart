@@ -11,6 +11,7 @@ import { buildTrack } from './sim/track.js';
 import { trackById } from './tracks/index.js';
 import { records, standings } from './ui/records.js';
 import { playtime } from './ui/playtime.js';
+import { createSundown } from './ui/sundown.js';
 import { RELAY_URL, ITEMS, DEFAULT_SPEED, KARTS, kartUnlocked } from './config.js';
 
 const ui = document.getElementById('ui');
@@ -26,6 +27,7 @@ const controls = createControls(ui);
 
 let session = null;
 let racing = false;
+const sundown = createSundown();
 
 // The lobby and title screens show the track turning slowly behind them.
 const backdrops = new Map();
@@ -224,6 +226,7 @@ function tick(now) {
   if (fpsBox && last) showFps(now - last);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  sundown.update(playtime.remaining(), racing);
   let view = idleView;
   // In the lobby the backdrop follows the chosen track (the host's choice, for a guest too).
   if (!session || session.phase === 'lobby') {
