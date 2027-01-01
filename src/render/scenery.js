@@ -35,13 +35,22 @@ export function look(T) {
 }
 
 // Joins [geometry, colour, matrix] parts into one vertex-coloured geometry.
+const SHADE_LOW = 0.7, SHADE_HIGH = 1.12;
 export function mergeParts(parts) {
   const pos = [], nor = [], col = [], idx = [];
   for (const [g0, color, mat] of parts) {
     const g = g0.clone(), c = new THREE.Color(color), base = pos.length / 3;
     if (mat) g.applyMatrix4(mat);
     const p = g.attributes.position, n = g.attributes.normal;
-    for (let i = 0; i < p.count; i++) pos.push(p.getX(i), p.getY(i), p.getZ(i)), nor.push(n.getX(i), n.getY(i), n.getZ(i)), col.push(c.r, c.g, c.b);
+    // Baked shading: each part is a little darker at its foot and lighter at its top, as if lit from the sky and
+    // shaded by the ground. It gives flat-coloured shapes some depth at no cost per frame.
+    let y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const tall = y1 - y0;
+    for (let i = 0; i < p.count; i++) {
+      const f = tall > 0.25 ? SHADE_LOW + (SHADE_HIGH - SHADE_LOW) * ((p.getY(i) - y0) / tall) : 1;
+      pos.push(p.getX(i), p.getY(i), p.getZ(i)), nor.push(n.getX(i), n.getY(i), n.getZ(i)), col.push(c.r * f, c.g * f, c.b * f);
+    }
     if (g.index) for (const k of g.index.array) idx.push(base + k);
     else for (let i = 0; i < p.count; i++) idx.push(base + i);
     g.dispose();
@@ -821,6 +830,15 @@ export function buildScenery(track, lib) {
     // The floor is unlit, so a night floor is tinted to moonlight by hand.
     floor = new THREE.Mesh(new THREE.PlaneGeometry(6144, 6144).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: L.day ? '#ffffff' : '#a4a2d2' }));
     floor.position.y = -0.12;
+    // Broad patches in world space (so they stay put as the floor follows the camera): one extra texture read.
+    const patch = tex.patchTexture();
+    floor.material.onBeforeCompile = (sh) => {
+      sh.uniforms.groundPatch = { value: patch };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPatch;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPatch = (modelMatrix * vec4(position, 1.0)).xz / 260.0;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D groundPatch; varying vec2 vPatch;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 0.66 + 0.72 * sqrt(texture2D(groundPatch, vPatch).g);');
+    };
     if (newer === 'snow') far.add(hills(rand, L, ['#dcebfb', '#eef6ff', '#c9def5', '#e4f0fc'], '#b8d0ee'));
     else if (has('savanna')) far.add(hills(rand, L));
     else if (has('jungle')) far.add(hills(rand, L, ['#2f7a3a', '#3b8a40', '#2a6a35', '#46964a'], '#4d7a4a'));
