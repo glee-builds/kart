@@ -241,6 +241,25 @@ export function groundTexture(base, pal = {}) {
   }, { repeat: true });
 }
 
+// Broad light and dark patches, tens of metres across, laid over the ground so it is not one flat colour
+// from the road to the horizon. Mid grey means "no change". Tiles seamlessly.
+export function patchTexture() {
+  return canvasTexture(256, 256, (g, w, h) => {
+    g.fillStyle = 'rgb(128,128,128)';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 46; i++) {
+      const x = Math.random() * w, y = Math.random() * h, r = 18 + Math.random() * 46, up = Math.random() < 0.5;
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
+        const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        gr.addColorStop(0, up ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)');
+        gr.addColorStop(1, up ? 'rgba(255,255,255,0)' : 'rgba(0,0,0,0)');
+        g.fillStyle = gr;
+        g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+  }, { repeat: true });
+}
+
 // Desert sand: soft wind ripples and a few darker patches. Tiles seamlessly.
 export function sandTexture(base, pal = {}) {
   const { lit = '255,250,230', dark = '120,100,90', rippleA = 'rgba(255,252,238,0.2)', rippleB = 'rgba(110,90,80,0.16)' } = pal;
