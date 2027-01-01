@@ -21,6 +21,7 @@ import { makeEdgeStreaks, makeGroundMarks } from './fxEdge.js';
 import { slideLevel, slideLook, squash, stretch, wobble, orbit, edgeStrength, POP_TIME, popPose } from './fxMath.js';
 import { lighten } from './kartColor.js';
 import { shownSize } from './canvasSize.js';
+import { makeSunShadows } from './sunShadows.js';
 import * as tex from './textures.js';
 
 const TAU = Math.PI * 2;
@@ -64,6 +65,8 @@ export function createRenderer(canvas) {
   // Sky/ground light, a key light (sun or moon) and a coloured fill; set per track in setTrack.
   const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), fill = new THREE.DirectionalLight();
   scene.add(hemi, key, fill);
+  const sun = makeSunShadows(gl, scene, key); // real shadows on the two higher quality levels
+  let sunLook = null;
 
   let track = null, trackMesh = null, scenery = null, tunnels = null, crossings = null, rides = null, springs = null, streams = null;
   const karts = new Map(), boxes = new Map(), hazards = new Map();
@@ -100,6 +103,7 @@ export function createRenderer(canvas) {
     scenery?.setQuality(level);
     tunnels?.setQuality(level);
     rain.setQuality(level);
+    if (sunLook) sun.set(level, sunLook.sunDir, sunLook.day);
     resize(); // the one place the pixel ratio is applied, so the canvas stays sharp and sized right
     if (!pinned) writeSaved(level);
   }
@@ -162,6 +166,9 @@ export function createRenderer(canvas) {
     key.color.set(L.sunColor);
     key.intensity = L.sunI;
     key.position.copy(L.sunDir).multiplyScalar(100);
+    sunLook = L;
+    sun.set(level, L.sunDir, L.day);
+    for (const part of [trackMesh, scenery, tunnels, crossings, rides, springs]) sun.adopt(part.group);
     fill.color.set(L.fillColor);
     fill.intensity = L.fillI;
     fill.position.set(...L.fillPos);
@@ -198,6 +205,7 @@ export function createRenderer(canvas) {
     const bubble = fx.makeBubble();
     root.add(bubble);
     scene.add(root);
+    sun.adopt(root);
     const color = RACERS.find((r) => r.id === k.racer)?.color ?? '#ffffff';
     const holder = fx.makeHolder(), cloud = fx.makeSlowCloud();
     root.add(holder.root, cloud);
@@ -386,7 +394,7 @@ export function createRenderer(canvas) {
     const rl = rideLift(track, k), ride = k.ride >= 0 ? track.rides?.[k.ride] : null;
     r.root.position.set(k.x, lift + rl, k.z);
     r.root.rotation.y = k.h;
-    shadows.add(k.x, 0.05, k.z, k.h, 1 - 0.28 * 4 * hop * (1 - hop));
+    if (!sun.on) shadows.add(k.x, 0.05, k.z, k.h, 1 - 0.28 * 4 * hop * (1 - hop)); // the round blob, where real shadows are off
     r.pitch += ((air > 0 ? -0.24 * Math.cos(Math.PI * hop) : ride?.kind === 'vine' ? -0.16 * Math.cos(Math.PI * ((k.rideT || 0) / ride.len)) : 0) - r.pitch) * Math.min(1, dt * 14);
     kicks(k, r, dt, air);
     if (ride?.kind === 'log' && speed > 2) barkDust(k, r, dt, rl);
@@ -650,6 +658,7 @@ export function createRenderer(canvas) {
     const px = h * gl.getPixelRatio();
     sparks.setView(px, cam.camera.fov);
     marks.setView(px, cam.camera.fov);
+    sun.update(me ? me.x + Math.sin(me.h) * 25 : cam.camera.position.x, me ? me.z + Math.cos(me.h) * 25 : cam.camera.position.z);
     trackMesh.update(clock);
     springs.update(clock);
     streams.update(clock);
