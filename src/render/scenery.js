@@ -77,13 +77,16 @@ function skyDome(T, L, sun) {
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       top: { value: new THREE.Color(T.skyTop) }, bottom: { value: new THREE.Color(T.skyBottom) }, glow: { value: new THREE.Color(T.glow) },
-      horizon: { value: L.horizonGlow }, sunDir: { value: L.sunDir }, sunAmt: { value: sun ? 1 : 0 },
+      horizon: { value: L.horizonGlow }, sunDir: { value: L.sunDir }, sunAmt: { value: sun ? 1 : 0 }, paleAmt: { value: L.day ? 0.45 : 0.08 },
     },
     vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 top, bottom, glow, sunDir; uniform float horizon, sunAmt; varying vec3 d;
+    fragmentShader: `uniform vec3 top, bottom, glow, sunDir; uniform float horizon, sunAmt, paleAmt; varying vec3 d;
       void main(){
         float h = max(d.y, 0.0);
-        vec3 c = mix(bottom, top, pow(h, 0.36));
+        // Three stops, not two: the horizon colour gives way quickly to a pale tint of the sky colour, which then
+        // deepens overhead. A straight blend of two unlike colours (warm horizon, blue sky) goes grey in the middle.
+        vec3 pale = mix(top, vec3(1.0), paleAmt);
+        vec3 c = mix(mix(bottom, pale, smoothstep(0.0, 0.2, h)), top, smoothstep(0.08, 0.75, h));
         c += glow * horizon * exp(-abs(d.y) * 9.0);
         float s = max(dot(d, sunDir), 0.0);
         c += vec3(1.0, 0.82, 0.5) * sunAmt * (0.3 * pow(s, 6.0) + 0.45 * pow(s, 60.0));
