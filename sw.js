@@ -3,7 +3,7 @@
 // Strategy: network-first (about 3 s), fall back to the saved copy. See docs/offline.md.
 
 // STAMP:BEGIN
-const VERSION = '7e83d32f83';
+const VERSION = 'f2a7305fc9';
 const FILES = [
   './assets/apple-touch-icon.png',
   './assets/favicon-32.png',
