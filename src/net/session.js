@@ -12,6 +12,7 @@ import { trackById, withSky, TRACKS } from '../tracks/index.js';
 import { openHost, openGuest } from './transport.js';
 import { newCup as makeCup, restartCup, seatCup, awardCup as scoreCup, advanceCup, cupTrackId } from './cup.js';
 import { makeRoomCode, normalizeCode, makeToken, cleanToken, cleanProfile, cleanInput, cleanText, cleanLobby, cleanSpeed, cleanSky, validStart, validSnap, encodeSnap, decodeSnap, KART_FIELDS } from './protocol.js';
+import { createSmoother } from './smooth.js';
 
 const MAX_CATCHUP = 0.25; // seconds of sim a single frame may run (a hidden tab must not spiral)
 const INTERP_DELAY = 0.1; // other karts are drawn this far in the past
@@ -90,6 +91,7 @@ async function hostSession({ solo, code, profile, net }) {
   let phase = 'lobby', closed = false;
   let race = null, roster = [], meKart = null;
   let acc = 0, lastNow = null, ticks = 0, pending = [];
+  const smoother = createSmoother(); // draws the karts part-way between game steps
   let clock = 0; // host seconds, advanced by update(); it skips long gaps, so held seats do not run out while the tab sleeps
   let nextPlayer = 1;
   const tokens = new Map(); // player id -> the secret its guest sent in hello
@@ -301,6 +303,7 @@ async function hostSession({ solo, code, profile, net }) {
     if (race && (phase === 'countdown' || phase === 'racing')) {
       acc += dt;
       while (acc >= TICK && race.phase !== 'finished') {
+        smoother.mark(race.karts);
         stepRace(race, inputs, TICK);
         acc -= TICK;
         ticks++;
@@ -314,6 +317,9 @@ async function hostSession({ solo, code, profile, net }) {
         ticks = 0;
       }
       view.time = race.time;
+      // What is drawn: each kart part-way between its last two steps, so motion stays even when frames and steps drift apart.
+      view.karts = smoother.blend(race.karts, race.phase === 'finished' ? 1 : acc / TICK);
+      view.me = meKart ? view.karts[race.karts.indexOf(meKart)] : null;
       if (moved) setPhase(race.phase);
     }
     return view;
