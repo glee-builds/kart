@@ -63,6 +63,20 @@ export function mergeParts(parts) {
   return out;
 }
 
+// Push each corner of a shape in or out a little, so a ball becomes a lumpy stone. Corners that share a
+// place move together (the amount comes from the place itself), so no cracks open. Same result every time.
+export function lumpy(geo, amt, seed = 1) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = Math.sin(Math.round(x * 50) * 12.9898 + Math.round(y * 50) * 78.233 + Math.round(z * 50) * 37.719 + seed * 4.1) * 43758.5453;
+    const k = 1 + (n - Math.floor(n) - 0.5) * 2 * amt;
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 const _o = new THREE.Object3D();
 // Matrix from position, scale and euler rotation.
 export function xf(x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) {
@@ -304,38 +318,56 @@ function savanna(S, hint, models) {
   S.density = hint.density ?? 1;
   const lit = lambert(), litFlat = models ? lambert() : flatLambert(); // the models are smooth
 
-  // Flat-topped acacia: a bent trunk and two layered, flat canopies.
-  const dome = domeG(), cyl = cylG;
-  const acacia = mergeParts([
-    [cyl(0.2, 0.42, 4.4), '#6e4a2c', xf(0, 2.2, 0, 1, 1, 1, 0, 0, 0.1)],
-    [cyl(0.14, 0.24, 2.6), '#6e4a2c', xf(1.1, 4.6, 0, 1, 1, 1, 0, 0, -0.75)],
-    [dome, '#6fa43a', xf(0, 6, 0, 4.6, 0.85, 4.6)],
-    [dome, '#86b940', xf(0.2, 6.5, 0.1, 3.3, 0.65, 3.3)],
-    [dome, '#5f9634', xf(2.7, 5.2, 0.5, 1.8, 0.45, 1.8)],
-  ]);
-  inst(models?.acacia ?? acacia, place(80, { s0: 0.9, s1: 1.5, r: 4.4, min: 17, max: 120, big: true, near: 0.6 }), lit, 'big');
+  // Flat-topped acacia: a flared, bent trunk that forks into three boughs, each holding a stack of flat
+  // leaf pads, with a few small pads hanging lower.
+  const dome = domeG(), cyl = cylG, BARK = '#6e4a2c', BARK2 = '#7c5533';
+  const ac = [
+    [cyl(0.42, 0.75, 0.7, 8), BARK, xf(0, 0.35, 0)],
+    [cyl(0.26, 0.42, 2.4, 8), BARK, xf(0.1, 1.85, 0, 1, 1, 1, 0, 0, 0.08)],
+    [cyl(0.2, 0.27, 1.6, 7), BARK2, xf(0.32, 3.7, 0, 1, 1, 1, 0, 0, 0.2)],
+  ];
+  for (const [a, tilt, len, px, py, pz, r] of [[0.3, 0.85, 3.0, 1.9, 5.5, 0.6, 3.4], [2.5, 0.8, 2.8, -1.5, 5.7, 1.1, 3.0], [4.4, 0.7, 2.6, -0.3, 5.9, -1.8, 3.1]]) {
+    ac.push([cyl(0.09, 0.19, len, 6), BARK2, xf(0.45 + Math.sin(a) * 0.9, 4.9, Math.cos(a) * 0.9, 1, 1, 1, Math.cos(a) * tilt, 0, -Math.sin(a) * tilt)]);
+    ac.push([dome, '#5f9634', xf(px, py, pz, r, 0.5, r)], [dome, '#79ad3c', xf(px + 0.3, py + 0.32, pz - 0.2, r * 0.74, 0.42, r * 0.74)], [dome, '#93c447', xf(px - 0.2, py + 0.6, pz + 0.3, r * 0.44, 0.32, r * 0.44)]);
+  }
+  ac.push([dome, '#86b940', xf(0.2, 6.5, 0, 2.6, 0.55, 2.6)], [dome, '#557f2e', xf(3.6, 4.7, 1.6, 1.3, 0.34, 1.3)], [dome, '#557f2e', xf(-3.0, 4.9, -1.0, 1.1, 0.3, 1.1)]);
+  inst(models?.acacia ?? mergeParts(ac), place(80, { s0: 0.9, s1: 1.5, r: 4.4, min: 17, max: 120, big: true, near: 0.6 }), lit, 'big');
 
-  // Baobab: a fat bottle trunk, stubby branches and tufty crowns.
-  const bao = [[cyl(1.6, 2.7, 9, 10), '#a58763', xf(0, 4.5, 0)], [cyl(2.1, 1.6, 2.5, 10), '#a58763', xf(0, 9.6, 0)]];
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.05, tx = Math.sin(a) * 2.6, tz = Math.cos(a) * 2.6;
-    bao.push([cyl(0.2, 0.45, 3.4), '#97795a', xf(tx * 0.5, 11.2, tz * 0.5, 1, 1, 1, Math.cos(a) * 0.85, 0, -Math.sin(a) * 0.85)]);
-    bao.push([dome, '#79ab42', xf(tx * 1.5, 12.7, tz * 1.5, 1.9, 0.9, 1.9)]);
+  // Baobab: a fat, bulging bottle trunk with root buttresses, knots, forked branches and tufty crowns.
+  const BAO = '#a58763', BAO2 = '#97795a', BAO3 = '#b39670';
+  const bao = [[cyl(2.5, 3.1, 2.2, 12), BAO2, xf(0, 1.1, 0)], [cyl(2.2, 2.5, 3.2, 12), BAO, xf(0, 3.8, 0)], [cyl(1.75, 2.2, 3.2, 12), BAO, xf(0, 7.0, 0)],
+    [cyl(2.0, 1.75, 1.6, 12), BAO3, xf(0, 9.4, 0)], [dome, BAO3, xf(0, 10.1, 0, 2.0, 0.9, 2.0)], [dome, BAO2, xf(1.9, 4.6, 0.9, 0.55, 0.7, 0.4)], [dome, BAO2, xf(-1.6, 6.4, -1.1, 0.45, 0.6, 0.4)]];
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.257 + 0.4;
+    bao.push([cyl(0.5, 1.0, 2.4, 6), BAO2, xf(Math.sin(a) * 2.6, 0.9, Math.cos(a) * 2.6, 1, 1, 1, Math.cos(a) * -0.5, 0, Math.sin(a) * 0.5)]);
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.898, t = 0.75 + (i % 3) * 0.12, len = 3.2 + (i % 2) * 0.9, sx = Math.sin(a), cz = Math.cos(a), ex = sx * (1.1 + len * 0.62), ez = cz * (1.1 + len * 0.62), ey = 10.4 + len * 0.62;
+    bao.push([cyl(0.16, 0.5, len, 6), BAO2, xf(sx * (1.1 + len * 0.31), 10.4 + len * 0.31, cz * (1.1 + len * 0.31), 1, 1, 1, cz * t, 0, -sx * t)]);
+    bao.push([cyl(0.07, 0.16, 1.5, 5), BAO2, xf(ex + cz * 0.4, ey + 0.4, ez - sx * 0.4, 1, 1, 1, cz * t - sx * 0.7, 0, -sx * t - cz * 0.7)]);
+    bao.push([dome, '#6a9a3a', xf(ex, ey + 0.5, ez, 1.7, 0.8, 1.7)], [dome, '#86b94a', xf(ex + 0.3, ey + 0.95, ez + 0.2, 1.1, 0.6, 1.1)]);
   }
   inst(models?.baobab ?? mergeParts(bao), place(16, { s0: 0.9, s1: 1.5, r: 4.4, min: 28, max: 150, big: true, near: 0.6 }), lit, 'big');
 
-  // Rocks and bigger boulders, in warm greys.
-  const rockGeo = mergeParts([[new THREE.IcosahedronGeometry(1, 0), '#a89c88', xf(0, 0.45, 0, 1, 0.7, 0.85)]]);
+  // Rocks: a lumpy main stone with a smaller one leaning on it and a pebble. Boulders add a flat cap and moss.
+  const stone = (seed) => lumpy(new THREE.IcosahedronGeometry(1, 1), 0.2, seed);
+  const pebble = (seed) => lumpy(new THREE.IcosahedronGeometry(1, 0), 0.2, seed); // the small ones need fewer faces
+  const rockGeo = mergeParts([[stone(1), '#a89c88', xf(0, 0.45, 0, 1, 0.7, 0.85)], [pebble(2), '#978a76', xf(0.85, 0.28, 0.35, 0.5, 0.42, 0.55, 0, 0.8, 0.2)], [pebble(3), '#b5a994', xf(-0.6, 0.14, 0.7, 0.26, 0.2, 0.3)]]);
+  const boulder = mergeParts([[stone(4), '#a39783', xf(0, 0.5, 0, 1, 0.8, 0.9)], [stone(5), '#b3a791', xf(0.15, 1.05, -0.1, 0.72, 0.42, 0.68, 0, 1.1, 0.12)], [stone(6), '#8f8370', xf(-0.95, 0.3, 0.3, 0.5, 0.45, 0.5)],
+    [stone(7), '#9a8e7a', xf(0.8, 0.22, 0.75, 0.36, 0.3, 0.4)], [dome, '#7f9a46', xf(0.1, 1.28, -0.1, 0.5, 0.16, 0.46)]]);
   inst(models?.rock_a ?? rockGeo, place(110, { s0: 0.5, s1: 1.5, r: 1.1, min: 15, max: 90 }), litFlat, 'small');
-  inst(models?.rock_b ?? rockGeo, place(20, { s0: 2.4, s1: 4.4, r: 1.1, min: 20, max: 130, big: true, near: 0.7 }), litFlat);
+  inst(models?.rock_b ?? boulder, place(20, { s0: 2.4, s1: 4.4, r: 1.1, min: 20, max: 130, big: true, near: 0.7 }), litFlat);
 
-  // Termite mounds: two stacked, lumpy cones.
-  const mound = mergeParts([[dome, '#b86f45', xf(0, 0, 0, 1.4, 1.7, 1.4)], [dome, '#c47a4e', xf(0.15, 1.5, 0, 0.7, 0.9, 0.7)], [dome, '#b0653c', xf(-1.4, 0, 0.5, 0.6, 0.6, 0.6)]]);
+  // Termite mounds: a lumpy main spire, side spires and a skirt of loose earth.
+  const mound = mergeParts([[lumpy(domeG(9, 6), 0.14, 8), '#b86f45', xf(0, 0, 0, 1.3, 2.1, 1.3)], [lumpy(domeG(8, 5), 0.16, 9), '#c47a4e', xf(0.2, 1.7, 0.05, 0.62, 1.15, 0.62)],
+    [lumpy(domeG(8, 5), 0.16, 10), '#b0653c', xf(-1.25, 0, 0.45, 0.62, 1.0, 0.62)], [lumpy(domeG(8, 5), 0.16, 11), '#bd7448', xf(0.9, 0, -0.9, 0.5, 0.75, 0.5)], [dome, '#a86038', xf(0, -0.05, 0, 2.2, 0.22, 2.2)]]);
   inst(models?.mound ?? mound, place(12, { s0: 0.6, s1: 1.1, r: 1.5, min: 17, max: 70, big: true }), litFlat, 'mid');
 
-  // Bushes: squashed green blobs.
-  const bush = mergeParts([[dome, '#6a9a38', xf(0, 0.45, 0, 1.1, 0.7, 1.1)], [dome, '#7cae42', xf(0.8, 0.35, 0.3, 0.7, 0.5, 0.7)]]);
-  inst(models?.bush ?? bush, place(90, { s0: 0.8, s1: 1.7, r: 1.1, min: 16, max: 80 }), lit, 'mid');
+  // Bushes: a clump of leafy blobs in three greens, with a few small blossoms.
+  const bushP = [[dome, '#5f8f34', xf(0, 0.4, 0, 1.1, 0.75, 1.1)], [dome, '#7cae42', xf(0.8, 0.32, 0.3, 0.72, 0.55, 0.72)], [dome, '#6a9a38', xf(-0.7, 0.3, 0.45, 0.66, 0.5, 0.66)],
+    [dome, '#8cbd4a', xf(0.1, 0.72, -0.15, 0.68, 0.5, 0.68)], [dome, '#567f2e', xf(-0.2, 0.25, -0.85, 0.6, 0.42, 0.6)]];
+  for (const [x, y, z, c] of [[0.5, 1.0, 0.2, '#ffd65a'], [-0.35, 1.08, -0.3, '#ff8f6a'], [0.95, 0.72, 0.55, '#ffd65a'], [-0.85, 0.68, 0.6, '#fff1c2'], [0.1, 0.62, 0.95, '#ff8f6a']]) bushP.push([domeG(6, 4), c, xf(x, y, z, 0.13)]);
+  inst(models?.bush ?? mergeParts(bushP), place(90, { s0: 0.8, s1: 1.7, r: 1.1, min: 16, max: 80 }), lit, 'mid');
 
   // Tall grass tufts: a few thin blades fanned out. Many near the fence, bigger ones further out.
   const blade = new THREE.ConeGeometry(0.06, 1, 3, 1, true).translate(0, 0.5, 0), tuft = [];
