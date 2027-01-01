@@ -78,7 +78,7 @@ test('bad saved data and missing storage are survivable', () => {
 test('the limit steps by five minutes from 5 to 90, then no limit, and stops at each end', () => {
   const p = createPlaytime(stub(), () => 'd1');
   assert.equal(EXTRA, 5);
-  p.stepLimit(1); assert.equal(p.limit, 25);
+  p.stepLimit(1); assert.equal(p.limit, 15);
   for (let i = 0; i < 4; i++) p.stepLimit(-1);
   assert.equal(p.limit, 5);
   p.stepLimit(-1); assert.equal(p.limit, 5);
@@ -87,4 +87,14 @@ test('the limit steps by five minutes from 5 to 90, then no limit, and stops at 
   p.stepLimit(1); assert.equal(p.limit, 0);
   p.stepLimit(1); assert.equal(p.limit, 0);
   p.stepLimit(-1); assert.equal(p.limit, 90);
+});
+
+test('a limit a parent set is kept; one that was only ever the default follows the default', () => {
+  const s = stub();
+  createPlaytime(s, () => 'd1').setLimit(45);
+  assert.equal(createPlaytime(s, () => 'd1').limit, 45);
+  // Saved by an earlier version, before any parent touched it: the old default of 20.
+  const old = createPlaytime(stub('{"limit":20,"day":"d1","used":30,"extra":0}'), () => 'd1');
+  assert.equal(old.limit, DEFAULT_LIMIT);
+  assert.equal(old.remaining(), DEFAULT_LIMIT * 60 - 30);
 });
