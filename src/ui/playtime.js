@@ -4,7 +4,7 @@
 const KEY = 'safarisprint.playtime.v1';
 export const STEP = 5, MAX_LIMIT = 90; // the limit moves in five-minute steps, up to an hour and a half
 export const LIMITS = [0, ...Array.from({ length: MAX_LIMIT / STEP }, (_, i) => (i + 1) * STEP)]; // minutes a day; 0 is no limit
-export const DEFAULT_LIMIT = 10;
+export const DEFAULT_LIMIT = 15;
 export const EXTRA = 5; // minutes one "add time" gives
 
 function defaultStorage() { try { return globalThis.localStorage ?? null; } catch { return null; } }

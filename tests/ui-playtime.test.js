@@ -78,7 +78,7 @@ test('bad saved data and missing storage are survivable', () => {
 test('the limit steps by five minutes from 5 to 90, then no limit, and stops at each end', () => {
   const p = createPlaytime(stub(), () => 'd1');
   assert.equal(EXTRA, 5);
-  p.stepLimit(1); assert.equal(p.limit, 15);
+  p.setLimit(10); p.stepLimit(1); assert.equal(p.limit, 15);
   for (let i = 0; i < 4; i++) p.stepLimit(-1);
   assert.equal(p.limit, 5);
   p.stepLimit(-1); assert.equal(p.limit, 5);
