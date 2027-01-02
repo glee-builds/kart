@@ -1,5 +1,5 @@
 // The daily play time limit, kept on this device only (localStorage).
-// A grown-up picks a limit in minutes (or 0 for none). Only time spent racing counts. The count starts
+// A grown-up picks a limit in minutes (or 0 for none). All time with the game open and on screen counts (main.js adds it each frame). The count starts
 // again each day, by the device's own calendar. Safe when storage is missing or full.
 const KEY = 'safarisprint.playtime.v1';
 export const STEP = 5, MAX_LIMIT = 90; // the limit moves in five-minute steps, up to an hour and a half
@@ -32,12 +32,12 @@ export function createPlaytime(storage = defaultStorage(), today = localDay) {
 
   return {
     get limit() { return data.limit; },
-    // seconds of racing left today (Infinity with no limit)
+    // seconds of play left today (Infinity with no limit)
     remaining() { roll(); return left(); },
     over() { roll(); return left() <= 0; },
-    // whole minutes raced today
+    // whole minutes played today
     usedMinutes() { roll(); return Math.floor(data.used / 60); },
-    // dt seconds of racing. Saved every few seconds, and at once when the limit is reached.
+    // dt seconds of play. Saved every few seconds, and at once when the limit is reached.
     add(dt) {
       if (!(dt > 0)) return;
       roll();
