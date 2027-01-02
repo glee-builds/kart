@@ -290,9 +290,9 @@ export function createMenus(root, { onSolo, onHost, onJoin }) {
           h('button', { type: 'button', 'aria-label': 'Five minutes less', onclick: () => { playtime.stepLimit(-1); paint(); } }, '−'),
           h('b', {}, playtime.limit ? `${playtime.limit} min` : 'No limit'),
           h('button', { type: 'button', 'aria-label': 'Five minutes more', onclick: () => { playtime.stepLimit(1); paint(); } }, '+')),
-        h('p', { role: 'status' }, `Raced today: ${used} min. ${left === Infinity ? 'No limit is set.' : left <= 0 ? 'Time is up for today.' : `${Math.ceil(left / 60)} min left.`}`),
+        h('p', { role: 'status' }, `Played today: ${used} min. ${left === Infinity ? 'No limit is set.' : left <= 0 ? 'Time is up for today.' : `${Math.ceil(left / 60)} min left.`}`),
         left === Infinity ? null : h('button', { class: 'btn alt', type: 'button', onclick: () => { playtime.addTime(); paint(); } }, `Add ${EXTRA} minutes today`),
-        h('p', { class: 'hint' }, 'Only time spent racing counts. A race that has started always finishes. This is kept on this device only.'),
+        h('p', { class: 'hint' }, 'All time with the game open counts, menus too. A race that has started always finishes. This is kept on this device only.'),
         h('button', { class: 'btn', type: 'button', onclick: () => updateGame(note) }, 'Update the game'),
         note,
         h('button', { class: 'btn go', type: 'button', onclick: () => showTitle() }, 'Done')));

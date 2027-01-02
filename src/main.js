@@ -195,6 +195,7 @@ function leave(message) {
 }
 
 let last = performance.now();
+let wasOver = playtime.over();
 let shownTrack = backdrop;
 let lastError = '';
 function frame(now) {
@@ -226,6 +227,19 @@ function tick(now) {
   if (fpsBox && last) showFps(now - last);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  // All time with the game open and on screen counts toward the daily limit: menus and waiting as well as racing.
+  // (Frames stop while the game is in the background, so that time is not counted.) Once the limit is reached
+  // only a race still running adds to it.
+  if (racing || !playtime.over()) playtime.add(dt);
+  // The moment the limit is reached outside a race: a lobby closes (unless a cup is part-way through) and the
+  // title gives way to the all-done screen. Other pages get there when the player goes back to the title.
+  const over = playtime.over();
+  if (over && !wasOver && !racing) {
+    const cup = session?.lobby?.cup;
+    if (session && session.phase === 'lobby' && !(cup && !cup.done)) leaveRace();
+    else if (!session && document.querySelector('.screen.title')) menus.showTitle();
+  }
+  wasOver = over;
   sundown.update(playtime.remaining(), racing);
   let view = idleView;
   // In the lobby the backdrop follows the chosen track (the host's choice, for a guest too).
@@ -233,7 +247,7 @@ function tick(now) {
     idleView.track = session ? backdropFor(session.lobby.trackId) : backdrop;
     if (idleView.track !== shownTrack) renderer.setTrack((shownTrack = idleView.track));
   } else {
-    if (racing) { session.setInput(controls.read()); playtime.add(dt); } // only racing counts toward the daily limit
+    if (racing) session.setInput(controls.read());
     view = session.update(now);
     if (view.track !== shownTrack) renderer.setTrack((shownTrack = view.track));
     hud.update(view);
